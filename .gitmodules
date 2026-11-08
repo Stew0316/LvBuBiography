@@ -1,0 +1,10 @@
+[submodule "BaseSource"]
+	path = BaseSource
+	url = https://github.com/Stew0316/game-source
+[submodule "addons"]
+	path = addons
+	url = https://github.com/Stew0316/game-plugin
+[submodule "effect"]
+	path = effect
+	url = https://github.com/Stew0316/pixelfx
+	branch = main
