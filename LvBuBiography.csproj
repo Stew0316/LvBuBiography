@@ -1,0 +1,15 @@
+<Project Sdk="Godot.NET.Sdk/4.7.1">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>LvBuBiography</RootNamespace>
+    <AssemblyName>LvBuBiography</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <Compile Remove="Build/**/*.cs" />
+    <Compile Include="Build/Validation/LvBuArena.Validation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBuArena.Validation.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.Validation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.Validation.cs')" />
+    <Compile Include="Build/Tools/LvBuCourtyardBaker*.cs" Condition="'$(Configuration)' == 'Debug'" />
+  </ItemGroup>
+</Project>

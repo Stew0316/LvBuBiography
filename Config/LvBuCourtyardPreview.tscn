@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://Config/LvBuCourtyard.tscn" id="1_dol23"]
+[ext_resource type="PackedScene" path="res://Resource/Models/LvBu/Classic/LvBuRealtime.glb" id="2_0i0lf"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_2pcb0"]
+radius = 0.25
+height = 1.6
+
+[node name="EditorPreview" type="Node3D" unique_id=16217413]
+
+[node name="ThreeKingdomsCourtyard" type="Node3D" parent="." unique_id=2118837586 instance=ExtResource("1_dol23")]
+
+[node name="_CharacterBody3D_2" type="CharacterBody3D" parent="." unique_id=1139285614]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1, 0.03, 1.2)
+collision_layer = 2
+floor_snap_length = 0.25
+
+[node name="_CollisionShape3D_3" type="CollisionShape3D" parent="_CharacterBody3D_2" unique_id=859116193]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+shape = SubResource("CapsuleShape3D_2pcb0")
+
+[node name="_Node3D_4" type="Node3D" parent="_CharacterBody3D_2" unique_id=92119085]
+transform = Transform3D(0.7545681, 0, -0.65622175, 0, 1, 0, 0.65622175, 0, 0.7545681, 0, 0, 0)
+
+[node name="LvBuRealtime" type="Node3D" parent="_CharacterBody3D_2/_Node3D_4" unique_id=289983836 instance=ExtResource("2_0i0lf")]
+transform = Transform3D(1.4, 0, 0, 0, 1.4, 0, 0, 0, 1.4, 0.154, 1.3972, -0.055999998)
+
+[node name="_Camera3D_6" type="Camera3D" parent="." unique_id=982098369]
+transform = Transform3D(0.92718387, -0.23574758, 0.291124, 0, 0.7771459, 0.62932044, -0.37460658, -0.58349574, 0.72055715, 6.9869757, 15.753689, 16.793371)
+projection = 1
+current = true
+size = 11.5
+near = 0.1
+far = 100.0

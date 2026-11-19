@@ -1,0 +1,12 @@
+{
+  "godot":"G:/Godot/Godot_v4.7.1-stable_mono_win64/Godot_v4.7.1-stable_mono_win64.exe",
+  "blender":"G:/GitProgram/build_windows_x64_vc17_Release/bin/Release/blender.exe",
+  "project":"LvBuBiography.csproj",
+  "generator":"Build/Tools/prepare_lvbu.py",
+  "face_generator":"Build/Tools/finish_hunyuan_head.py",
+  "inspector":"Build/Tools/inspect_lvbu_head.py",
+  "classic_scene":"res://Scene/LvBu3DPreview.tscn",
+  "arena_scene":"res://Scene/LvBuArena.tscn",
+  "classic_capture_arg":"--capture-classic",
+  "classic_bake_arg":"--bake-courtyard"
+}

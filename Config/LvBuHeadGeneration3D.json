@@ -1,0 +1,12 @@
+{
+  "source":"Build/LvBu/HeadCandidates/Head3DReference.png",
+  "local_root":"G:/3D",
+  "output":"Build/LvBu/HeadCandidates/HunyuanFront3D",
+  "method":"local Hunyuan3D-2 shape generation from a 3D concept based on both original views",
+  "steps":50,
+  "resolution":512,
+  "guidance":5.0,
+  "chunks":4000,
+  "seed":12345,
+  "threads":8
+}

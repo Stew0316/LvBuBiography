@@ -1,0 +1,17 @@
+{
+  "source":"Build/LvBu/HeadCandidates/HunyuanReference/Head.glb",
+  "directory":"Build/LvBu/HeadCandidates/HunyuanReference",
+  "height":2.0,
+  "center":[0,0,1],
+  "camera_scale":2.35,
+  "resolution":900,
+  "samples":24,
+  "color":[0.42,0.42,0.42,1],
+  "roughness":0.80,
+  "views":[
+    {"name":"Candidate_Front","offset":[0,-6,0.1]},
+    {"name":"Candidate_Quarter","offset":[-6,-6,0.1]},
+    {"name":"Candidate_Left","offset":[-6,0,0.1]},
+    {"name":"Candidate_Right","offset":[6,0,0.1]}
+  ]
+}
