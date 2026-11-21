@@ -1,6 +1,6 @@
 using Godot;
 using System.Collections.Generic;
-using C = LvBuBiography.LvBuDemo;
+using C = LvBuBiography.LightningSlashSettings;
 
 namespace LvBuBiography;
 
@@ -41,7 +41,7 @@ public partial class LightningSlash : Node3D
     }
     public void Strike(Vector3 position,bool thunder)
     {
-        _impact=position+Vector3.Up*C.RingY;_born=_time;_thunder=thunder;_refresh=0;_sparkVelocity.Clear();
+        _impact=position+Vector3.Up*C.ImpactHeight;_born=_time;_thunder=thunder;_refresh=0;_sparkVelocity.Clear();
         for(int i=0;i<C.SparkCount;i++)
         {
             float a=_random.Randf()*Mathf.Tau;
@@ -95,9 +95,9 @@ public partial class LightningSlash : Node3D
                     Line(bolt[i-1],bolt[i],C.BoltWidth,new Color(C.Core,fade));
                 }
             float radius=C.ImpactRingMax*(1-fade);
-            for(int i=0;i<C.CircleSegments;i++)
+            for(int i=0;i<C.ImpactRingSegments;i++)
             {
-                float a=i*Mathf.Tau/C.CircleSegments,b=(i+1)*Mathf.Tau/C.CircleSegments;
+                float a=i*Mathf.Tau/C.ImpactRingSegments,b=(i+1)*Mathf.Tau/C.ImpactRingSegments;
                 Line(_impact+new Vector3(Mathf.Sin(a),0,Mathf.Cos(a))*radius,_impact+new Vector3(Mathf.Sin(b),0,Mathf.Cos(b))*radius,C.BoltWidth,new Color(C.Electric,fade));
             }
             foreach(var velocity in _sparkVelocity)

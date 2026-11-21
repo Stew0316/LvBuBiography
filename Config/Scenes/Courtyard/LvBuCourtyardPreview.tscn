@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://Config/Scenes/Courtyard/LvBuCourtyard.tscn" id="1_dol23"]
+[ext_resource type="PackedScene" path="res://Resource/Characters/LvBu/LvBu.glb" id="2_0i0lf"]
+
+[node name="EditorPreview" type="Node3D" unique_id=2132322060]
+
+[node name="ThreeKingdomsCourtyard" type="Node3D" parent="." unique_id=2118837586 instance=ExtResource("1_dol23")]
+
+[node name="Visual" type="Node3D" parent="." unique_id=1239359864]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1, 0.03, 1.2)
+
+[node name="Visual" type="Node3D" parent="Visual" unique_id=1943547279]
+transform = Transform3D(0.7545681, 0, -0.65622175, 0, 1, 0, 0.65622175, 0, 0.7545681, 0, 0, 0)
+
+[node name="LvBu" type="Node3D" parent="Visual/Visual" unique_id=1306014962 instance=ExtResource("2_0i0lf")]
+transform = Transform3D(1.4, 0, 0, 0, 1.4, 0, 0, 0, 1.4, 0.154, 1.3972, -0.055999998)
+
+[node name="_Camera3D_4" type="Camera3D" parent="." unique_id=385790314]
+transform = Transform3D(0.92718387, -0.23574758, 0.291124, 0, 0.7771459, 0.62932044, -0.37460658, -0.58349574, 0.72055715, 6.9869757, 15.753689, 16.793371)
+projection = 1
+current = true
+size = 11.5
+near = 0.1
+far = 100.0

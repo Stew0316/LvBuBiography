@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "thunder_slash"
+Animation = &"Attack"
+PlaybackSpeed = 1.4
+TrailStartPhase = 0.37
+TrailEndPhase = 0.56
+ImpactPhase = 0.53
+Lightning = true

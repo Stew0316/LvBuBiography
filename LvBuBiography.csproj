@@ -10,6 +10,9 @@
     <Compile Remove="Build/**/*.cs" />
     <Compile Include="Build/Validation/LvBuArena.Validation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBuArena.Validation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.Validation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.Validation.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.ModularValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.ModularValidation.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.FarmerValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.FarmerValidation.cs')" />
     <Compile Include="Build/Tools/LvBuCourtyardBaker*.cs" Condition="'$(Configuration)' == 'Debug'" />
+    <Compile Include="Build/Tools/ExportCharacterActions.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Tools/ExportCharacterActions.cs')" />
   </ItemGroup>
 </Project>

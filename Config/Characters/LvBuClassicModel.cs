@@ -5,7 +5,8 @@ namespace LvBuBiography;
 // Three Kingdoms 原版模型：材质、权重及三段动作随 GLB 原样复制。
 public static class LvBuClassicModel
 {
-    public const string ModelPath = "res://Resource/Models/LvBu/Classic/LvBuRealtime.glb";
+    public const string ModelPath = "res://Resource/Characters/LvBu/LvBu.glb";
+    public const string ActionsPath = "res://Resource/Animations/ClassicHumanoid.tres";
     public const string AlignmentNode = "ClassicAlignment";
     public const string Idle = "Idle", Walk = "Walk", Attack = "Attack";
     public const string Head = "Head", Foot = "FootN", Weapon = "Weapon";

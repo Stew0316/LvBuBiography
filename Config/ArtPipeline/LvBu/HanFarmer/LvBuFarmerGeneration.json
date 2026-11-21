@@ -1,0 +1,12 @@
+{
+  "source": "Build/LvBu/HanFarmer/Reference.png",
+  "local_root": "G:/3D",
+  "output": "Build/LvBu/HanFarmer/Hunyuan",
+  "method": "local Hunyuan3D-2 whole-character reconstruction of the approved Han farmer design",
+  "steps": 50,
+  "resolution": 512,
+  "guidance": 5.0,
+  "chunks": 4000,
+  "seed": 12345,
+  "threads": 8
+}

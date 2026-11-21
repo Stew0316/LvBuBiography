@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="CharacterSkinDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkinDefinition.cs" id="1"]
+[ext_resource type="PackedScene" path="res://Resource/Characters/LvBu/Modular/ClassicArmor.glb" id="2"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "经典战甲"
+Outfit = ExtResource("2")
+HiddenBodyParts = Array[StringName]([&"Body_Surface", &"Body_Underwrap"])

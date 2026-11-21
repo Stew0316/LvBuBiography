@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://Scripts/LvBu/LvBu3DPreview.cs" id="1"]
-[ext_resource type="PackedScene" path="res://Config/LvBuCourtyardPreview.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://Config/Scenes/Courtyard/LvBuCourtyardPreview.tscn" id="2"]
 
 [node name="LvBu3DPreview" type="Node3D"]
 script = ExtResource("1")

@@ -3,29 +3,32 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using C = LvBuBiography.LvBuCourtyard;
-using M = LvBuBiography.LvBuClassicModel;
+using D = LvBuBiography.CharacterDefaults;
 
 namespace LvBuBiography;
 
 // 从 Three Kingdoms 的三维预览迁入；保留原始蒙皮动画与镜头，接入本项目技能。
 public partial class LvBu3DPreview : Node3D
 {
-    private CharacterBody3D _actor;
-    private Node3D _turn;
-    private Skeleton3D _skeleton;
-    private AnimationPlayer _animation;
+    [Export] public CharacterDefinition CharacterOverride { get; set; }
+    [Export] public string PreviewSubtitle { get; set; } = CharacterAppearance.Subtitle;
+    [Export] public string SlashLabel { get; set; } = C.Slash;
+    [Export] public string WalkingStatus { get; set; } = C.WalkStatus;
+    [Export] public string SlashingStatus { get; set; } = C.AttackStatus;
+    [Export] public string LightningStatus { get; set; } = C.ThunderStatus;
+    [Export] public string HelpText { get; set; } = CharacterAppearance.Help;
+    [Export] public bool StartNear { get; set; }
+    private CharacterActor _actor;
     private Camera3D _camera;
     private LightningSlash _fx;
     private Label _status;
     private Button _demoButton, _pauseButton, _slowButton;
-    private readonly Dictionary<string,string> _clips = new();
+    private Button _skinButton;
     private readonly List<ShaderMaterial> _flags = new();
-    private string _clip;
-    private bool _demo=true, _paused, _slow, _attacking, _thunder, _impacted;
-    private float _demoTime, _attackTime, _actualSpeed, _stageClock;
-    private float _heading=C.Heading, _cameraYaw=C.CameraYaw, _zoom=C.CameraSize;
-    private int _demoAttack=-1, _weaponBone, _attacks, _thunders, _trailSamples, _impacts;
-    private Vector3 _bladeTipLocal, _bladeInnerLocal;
+    private bool _demo=true, _paused, _slow;
+    private float _demoTime, _stageClock;
+    private float _cameraYaw=C.CameraYaw, _zoom=C.CameraSize;
+    private int _demoAttack=-1, _attacks, _thunders, _trailSamples, _impacts;
 
     public override void _Ready()
     {
@@ -39,29 +42,24 @@ public partial class LvBu3DPreview : Node3D
         world.Environment.GlowEnabled=true;world.Environment.GlowIntensity=C.GlowIntensity;
         BuildActor();BuildCamera();BuildInterface();
         _fx=new LightningSlash();AddChild(_fx);
+        if(StartNear){_zoom=C.NearSize;UpdateCamera();}
+        if(OS.GetCmdlineUserArgs().Contains(CharacterAppearance.StartBaseArg))
+        {ToggleSkin();_zoom=C.NearSize;UpdateCamera();}
+        SetupModularValidation();
+        SetupFarmerValidation();
         SetupValidation();
     }
     partial void SetupValidation();
+    partial void SetupModularValidation();
+    partial void SetupFarmerValidation();
 
     private void BuildActor()
     {
-        _actor=new CharacterBody3D {Position=C.Start,CollisionLayer=C.ActorLayer,CollisionMask=C.GroundLayer,FloorSnapLength=C.FloorSnap};AddChild(_actor);
-        _actor.AddChild(new CollisionShape3D {Position=Vector3.Up*C.ColliderHeight*C.Half,Shape=new CapsuleShape3D {Radius=C.ColliderRadius,Height=C.ColliderHeight}});
-        _turn=new Node3D();_actor.AddChild(_turn);
-        var model=GD.Load<PackedScene>(M.ModelPath).Instantiate<Node3D>();
-        model.Scale=Vector3.One*M.Scale;model.Position=-M.SourceFoot*M.Scale;_turn.AddChild(model);
-        _skeleton=Descendants(model).OfType<Skeleton3D>().First();
-        _animation=Descendants(model).OfType<AnimationPlayer>().First();
-        _animation.CallbackModeProcess=AnimationMixer.AnimationCallbackModeProcess.Manual;
-        foreach(string key in M.Clips)
-        {
-            _clips[key]=_animation.GetAnimationList().First(n=>n.ToString().EndsWith(key,StringComparison.OrdinalIgnoreCase));
-            _animation.GetAnimation(_clips[key]).LoopMode=key==M.Attack?Animation.LoopModeEnum.None:Animation.LoopModeEnum.Linear;
-        }
-        _weaponBone=_skeleton.FindBone(M.Weapon);
-        _bladeTipLocal=_skeleton.GetBoneGlobalRest(_weaponBone).AffineInverse()*M.SourceBladeTip;
-        _bladeInnerLocal=_bladeTipLocal*M.BladeInnerRatio;
-        UpdateHeading();SetClip(M.Idle,true);
+        _actor=GD.Load<PackedScene>(D.BaseScene).Instantiate<CharacterActor>();
+        _actor.Definition=CharacterOverride??GD.Load<CharacterDefinition>(C.CharacterPath);_actor.Position=C.Start;AddChild(_actor);
+        _actor.SetHeading(C.Heading);
+        _actor.TrailSampled+=(inner,tip)=>{_fx.AddTrail(inner,tip);_trailSamples++;};
+        _actor.SkillImpacted+=(skill,point)=>{_fx.Strike(point,skill.Lightning);_impacts++;};
     }
     private static IEnumerable<Node> Descendants(Node node)
     {
@@ -80,31 +78,21 @@ public partial class LvBu3DPreview : Node3D
         _camera.Position=focus+new Vector3(Mathf.Sin(yaw)*Mathf.Cos(pitch),Mathf.Sin(pitch),Mathf.Cos(yaw)*Mathf.Cos(pitch))*C.CameraDistance;
         _camera.Size=_zoom;_camera.LookAt(focus);
     }
-    private void UpdateHeading()=>_turn.Rotation=new(0,_heading-Mathf.Atan2(M.SourceForward.X,M.SourceForward.Z),0);
-    private void SetClip(string clip,bool restart=false)
-    {
-        if(_clip==clip && !restart)return;
-        _clip=clip;if(restart)_animation.Stop();
-        _animation.Play(_clips[clip],restart?0:M.AnimationBlend);_animation.Advance(0);
-    }
     private void Attack(bool thunder=false)
     {
-        if(_attacking || _paused)return;
-        _attacking=true;_attackTime=0;_thunder=thunder;_impacted=false;
+        if(_paused || !_actor.TryUseSkill(thunder?C.ThunderSkill:C.SlashSkill))return;
         _attacks++;if(thunder)_thunders++;
-        SetClip(M.Attack,true);
     }
     private void ResetActor(bool demo)
     {
-        _actor.Position=C.Start;_actor.Velocity=Vector3.Zero;
-        _heading=C.Heading;UpdateHeading();_attacking=false;_attackTime=0;
+        _actor.ResetActor(C.Start,C.Heading);
         _demo=demo;_demoTime=0;_demoAttack=-1;_paused=false;_slow=false;
-        _cameraYaw=C.CameraYaw;_zoom=C.CameraSize;UpdateCamera();SetClip(M.Idle,true);_fx.Clear();
+        _cameraYaw=C.CameraYaw;_zoom=C.CameraSize;UpdateCamera();_fx.Clear();
     }
     private static bool Down(Key a,Key b)=>Input.IsPhysicalKeyPressed(a)||Input.IsPhysicalKeyPressed(b);
     public override void _PhysicsProcess(double delta)
     {
-        if(_animation==null)return;
+        if(_actor?.Animator==null)return;
         float dt=(float)delta;
         var input=new Vector2((Down(Key.D,Key.Right)?1:0)-(Down(Key.A,Key.Left)?1:0),(Down(Key.S,Key.Down)?1:0)-(Down(Key.W,Key.Up)?1:0));
         if(input.LengthSquared()>0)_demo=false;
@@ -122,7 +110,7 @@ public partial class LvBu3DPreview : Node3D
                 {
                     int marker=(int)(_demoTime/C.DemoLength)*C.DemoAttackTimes.Length+i;
                     if(phase>=C.DemoAttackTimes[i] && marker>_demoAttack)
-                    {_demoAttack=marker;_heading=C.DemoHeadings[i];UpdateHeading();Attack(i==C.DemoAttackTimes.Length-1);}
+                    {_demoAttack=marker;_actor.SetHeading(C.DemoHeadings[i]);Attack(i==C.DemoAttackTimes.Length-1);}
                 }
             }
             else if(input.LengthSquared()>0)
@@ -130,40 +118,14 @@ public partial class LvBu3DPreview : Node3D
                 Vector3 right=_camera.GlobalBasis.X,down=_camera.GlobalBasis.Z;right.Y=down.Y=0;
                 direction=(right.Normalized()*input.X+down.Normalized()*input.Y).Normalized();
             }
-            float speed=C.WalkSpeed*(Input.IsPhysicalKeyPressed(Key.Shift)?C.RunMultiplier:1)*rate;
-            Vector3 velocity=_attacking?Vector3.Zero:direction*speed;
-            _actor.Velocity=new(velocity.X,_actor.IsOnFloor()?C.FloorVelocity:_actor.Velocity.Y-C.Gravity*dt,velocity.Z);
-            Vector3 before=_actor.Position;_actor.MoveAndSlide();
-            Vector3 travel=_actor.Position-before;travel.Y=0;_actualSpeed=travel.Length()/dt;
-            if(!_attacking && direction.LengthSquared()>0)
-            {_heading=Mathf.LerpAngle(_heading,Mathf.Atan2(direction.X,direction.Z),1-Mathf.Exp(-C.TurnSpeed*dt));UpdateHeading();}
-            if(_attacking)
-            {
-                _animation.Advance(dt*rate);_attackTime+=dt*rate;
-                float length=(float)_animation.GetAnimation(_clips[M.Attack]).Length;
-                UpdateSkill(_attackTime/length);
-                if(_attackTime>=length){_attacking=false;SetClip(M.Idle);}
-            }
-            else
-            {
-                bool moving=_actualSpeed>M.MovingThreshold;SetClip(moving?M.Walk:M.Idle);
-                _animation.Advance(moving?dt*_actualSpeed/(M.SourceWalkSpeed*M.Scale):dt*rate);
-            }
+            _actor.Simulate(dt,direction,Input.IsPhysicalKeyPressed(Key.Shift),rate);
             _stageClock+=dt*rate;
             foreach(var flag in _flags)flag.SetShaderParameter(C.WindParameter,_stageClock);
         }
         if(_zoom<C.FollowThreshold)UpdateCamera();
-        _status.Text=string.Join(C.StatusSeparator,_paused?C.PausedStatus:_attacking?(_thunder?C.ThunderStatus:C.AttackStatus):_clip==M.Walk?C.WalkStatus:C.IdleStatus,_demo?C.DemoStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
+        _status.Text=string.Join(C.StatusSeparator,_actor.EquippedSkin?.DisplayName??CharacterAppearance.BaseLabel,_paused?C.PausedStatus:_actor.IsActing?(_actor.ActiveSkill.Lightning?LightningStatus:SlashingStatus):_actor.IsWalking?WalkingStatus:C.IdleStatus,_demo?C.DemoStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
+        _skinButton.Text=_actor.EquippedSkin==null?CharacterAppearance.EquipArmor:CharacterAppearance.RemoveArmor;
         _demoButton.Text=_demo?C.DemoOn:C.DemoOff;_pauseButton.Text=_paused?C.Resume:C.Pause;_slowButton.Text=_slow?C.Normal:C.Slow;
-    }
-    private void UpdateSkill(float phase)
-    {
-        // 用旧版 Weapon 的蒙皮变换采样刃尖，拖尾与挥戟动画始终保持同一时序。
-        Transform3D weapon=_skeleton.GlobalTransform*_skeleton.GetBoneGlobalPose(_weaponBone);
-        Vector3 tip=weapon*_bladeTipLocal,inner=weapon*_bladeInnerLocal;
-        if(phase>=M.SweepStart && phase<=M.SweepEnd){_fx.AddTrail(inner,tip);_trailSamples++;}
-        if(!_impacted && phase>=M.ImpactPhase)
-        {_impacted=true;_impacts++;_fx.Strike(new(tip.X,_actor.GlobalPosition.Y,tip.Z),_thunder);}
     }
     public override void _UnhandledInput(InputEvent input)
     {
@@ -176,6 +138,7 @@ public partial class LvBu3DPreview : Node3D
                 case Key.P:_paused=!_paused;break;
                 case Key.R:ResetActor(false);break;
                 case Key.Tab:_demo=!_demo;if(_demo)ResetActor(true);break;
+                case Key.B:ToggleSkin();break;
                 case Key.Escape:GetTree().Quit();break;
             }
         }
@@ -196,20 +159,22 @@ public partial class LvBu3DPreview : Node3D
         titlePanel.AddThemeStyleboxOverride(C.PanelStyle,new StyleBoxFlat {BgColor=C.TitlePanel,ContentMarginLeft=C.BodySize,ContentMarginRight=C.Margin,ContentMarginTop=C.ButtonGap,ContentMarginBottom=C.MarginY});
         var title=new VBoxContainer();titlePanel.AddChild(title);
         title.AddChild(new Label {Text=C.Title,Theme=ChineseTheme(C.TitleSize),Modulate=C.TitleColor});
-        title.AddChild(new Label {Text=C.Subtitle,Theme=ChineseTheme(C.BodySize),Modulate=C.SubtitleColor});
+        title.AddChild(new Label {Text=PreviewSubtitle,Theme=ChineseTheme(C.BodySize),Modulate=C.SubtitleColor});
         var panel=new PanelContainer();root.AddChild(panel);panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomWide);
         panel.OffsetLeft=C.PanelSide;panel.OffsetRight=-C.PanelSide;panel.OffsetTop=-C.PanelHeight;panel.OffsetBottom=-C.PanelBottom;
         panel.AddThemeStyleboxOverride(C.PanelStyle,new StyleBoxFlat {BgColor=C.Panel,BorderColor=C.BorderColor,BorderWidthTop=C.Border,ContentMarginLeft=C.Margin,ContentMarginRight=C.Margin,ContentMarginTop=C.MarginY,ContentMarginBottom=C.MarginY,CornerRadiusTopLeft=C.Corner,CornerRadiusTopRight=C.Corner});
         var rows=new VBoxContainer();rows.AddThemeConstantOverride(C.Separation,C.RowGap);panel.AddChild(rows);
         var buttons=new HBoxContainer();buttons.AddThemeConstantOverride(C.Separation,C.ButtonGap);rows.AddChild(buttons);
         _demoButton=AddButton(buttons,C.DemoOn,()=>{_demo=!_demo;if(_demo)ResetActor(true);});
-        AddButton(buttons,C.Slash,()=>{_demo=false;Attack();});AddButton(buttons,C.Thunder,()=>{_demo=false;Attack(true);});
+        AddButton(buttons,SlashLabel,()=>{_demo=false;Attack();});AddButton(buttons,C.Thunder,()=>{_demo=false;Attack(true);});
         _pauseButton=AddButton(buttons,C.Pause,()=>_paused=!_paused);_slowButton=AddButton(buttons,C.Slow,()=>_slow=!_slow);
         AddButton(buttons,C.Zoom,()=>{_zoom=_zoom>C.FollowThreshold?C.NearSize:C.CameraSize;UpdateCamera();});
-        AddButton(buttons,C.Orbit,()=>{_cameraYaw+=C.CameraQuarterTurn;UpdateCamera();});AddButton(buttons,C.Reset,()=>ResetActor(false));
+        AddButton(buttons,C.Orbit,()=>{_cameraYaw+=C.CameraQuarterTurn;UpdateCamera();});
+        _skinButton=AddButton(buttons,CharacterAppearance.RemoveArmor,ToggleSkin);AddButton(buttons,C.Reset,()=>ResetActor(false));
         _status=new Label {Theme=ChineseTheme(C.BodySize),Modulate=C.StatusColor};rows.AddChild(_status);
-        rows.AddChild(new Label {Text=C.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor});
+        rows.AddChild(new Label {Text=HelpText,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor});
     }
+    private void ToggleSkin()=>_actor.EquipSkin(_actor.EquippedSkin==null?_actor.Definition.DefaultSkin:null);
     private static Button AddButton(HBoxContainer row,string text,Action action)
     {
         var button=new Button {Text=text,Theme=ChineseTheme(C.BodySize),CustomMinimumSize=C.ButtonMinimum,FocusMode=Control.FocusModeEnum.None};

@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterDefinition.cs" id="1"]
+[ext_resource type="PackedScene" path="res://Resource/Characters/LvBu/HanFarmer/FarmerBody.glb" id="2"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/PudaoSlash.tres" id="4"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/PudaoThunderSlash.tres" id="5"]
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="6"]
+[ext_resource type="Resource" path="res://Config/Characters/Skins/LvBuHanFarmer.tres" id="7"]
+[ext_resource type="PackedScene" path="res://Resource/Characters/LvBu/HanFarmer/FarmerPudao.glb" id="8"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "吕布 · 农家装"
+Model = ExtResource("2")
+DefaultSkin = ExtResource("7")
+WeaponModel = ExtResource("8")
+ModelScale = 1.4
+SourceFoot = Vector3(-0.11, -0.998, 0.04)
+SourceForward = Vector3(0.85, 0, 0.527)
+WeaponBone = &"Weapon"
+SourceBladeTip = Vector3(1.131367922, -0.389999986, 0.362538129)
+BladeInnerRatio = 0.43
+IdleAnimation = &"Idle"
+WalkAnimation = &"Walk"
+IdlePlaybackSpeed = 1.0
+AnimationBlend = 0.12
+SourceWalkSpeed = 0.25
+WalkSpeed = 0.75
+RunMultiplier = 1.7
+TurnSpeed = 12.0
+Gravity = 12.0
+ColliderRadius = 0.25
+ColliderHeight = 1.6
+FloorSnap = 0.25
+Skills = Array[ExtResource("6")]([ExtResource("4"), ExtResource("5")])

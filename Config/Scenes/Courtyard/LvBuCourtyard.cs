@@ -5,19 +5,18 @@ namespace LvBuBiography;
 // 与 Three Kingdoms 的 LvBu3DPreview 使用相同的院落、人物尺寸、灯光与默认镜头。
 public static class LvBuCourtyard
 {
-    public const string StagePath = "res://Config/LvBuCourtyard.tscn";
-    public const string EditorPreviewPath = "res://Config/LvBuCourtyardPreview.tscn";
+    public const string StagePath = "res://Config/Scenes/Courtyard/LvBuCourtyard.tscn";
+    public const string EditorPreviewPath = "res://Config/Scenes/Courtyard/LvBuCourtyardPreview.tscn";
     public const string ScenePath = "res://Scene/LvBu3DPreview.tscn";
+    public const string CharacterPath = "res://Config/Characters/LvBu.tres";
+    public const string SlashSkill = "halberd_slash", ThunderSkill = "thunder_slash";
     public const string WindowTitle = "吕布 · 三维演武院 · 雷霆斩";
     public const string CaptureArg = "--capture-classic", BakeArg = "--bake-courtyard";
     public const string Output = "res://Build/LvBu/ClassicMigration/";
     public const string WindParameter = "wind_time", PreviewNode = "EditorPreview";
     public static readonly Vector2I Window = new(1440,900);
     public static readonly Vector3 Start = new(-1.1f,0.03f,1.2f);
-    public const float Heading = 0.3f, WalkSpeed = 0.55f, RunMultiplier = 1.7f;
-    public const float Gravity = 12f, FloorVelocity = -0.1f, TurnSpeed = 12f, SlowRate = 0.35f;
-    public const float ColliderRadius = 0.25f, ColliderHeight = 1.6f, FloorSnap = 0.25f;
-    public const uint ActorLayer = 2, GroundLayer = 1;
+    public const float Heading = 0.3f, SlowRate = 0.35f;
     public const float CameraYaw = 22f, CameraPitch = 39f, CameraSize = 11.5f;
     public const float NearSize = 7.8f, FollowThreshold = 9f, MinZoom = 6.5f, MaxZoom = 17f, ZoomStep = 0.65f;
     public const float CameraDistance = 24f, CameraNear = 0.1f, CameraFar = 100f, CameraQuarterTurn = 90f;

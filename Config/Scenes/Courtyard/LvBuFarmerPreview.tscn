@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/LvBu/LvBu3DPreview.cs" id="1"]
+[ext_resource type="Resource" path="res://Config/Characters/LvBuHanFarmer.tres" id="2"]
+
+[node name="LvBuFarmerPreview" type="Node3D"]
+script = ExtResource("1")
+CharacterOverride = ExtResource("2")
+StartNear = true
+PreviewSubtitle = "吕布  /  汉风农家装 · 朴刀 · 雷霆演武"
+SlashLabel = "挥刀  J"
+WalkingStatus = "持刀行走"
+SlashingStatus = "挥刀 · 起势 / 劈斩 / 收势"
+LightningStatus = "雷霆斩 · 引雷 / 劈斩 / 收势"
+HelpText = "WASD 移动  ·  Shift 快走  ·  J 挥刀  ·  K / 空格 雷霆斩  ·  B 服装 / 底模  ·  P 暂停  ·  Tab 演示  ·  滚轮 缩放"

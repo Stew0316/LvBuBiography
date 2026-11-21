@@ -1,0 +1,432 @@
+{
+  "source": "Resource/Characters/LvBu/LvBu.glb",
+  "rig_definition": "Config/ArtPipeline/LvBu/Body/LvBuBodyRig.json",
+  "output": "Resource/Characters/LvBu/Modular",
+  "build": "Build/LvBu/Modular",
+  "body_file": "LvBuBody.glb",
+  "armor_file": "ClassicArmor.glb",
+  "weapon_file": "Halberd.glb",
+  "rig": "LvBuRig",
+  "identity": "Body_Identity",
+  "body": "Body_Surface",
+  "shorts": "Body_Underwrap",
+  "scalp": "Body_Scalp",
+  "armor": "Classic_Armor",
+  "cape": "Classic_Cape",
+  "crown": "Classic_Crown",
+  "plumes": "Classic_Plumes",
+  "weapon": "Halberd",
+  "head_cut": 0.16,
+  "crown_cut": 0.425,
+  "part_weight": 0.48,
+  "hand_n_cut": -0.414,
+  "hand_n_front": -0.384,
+  "hand_f_cut": 0.371,
+  "forward": [
+    0.85,
+    -0.527,
+    0
+  ],
+  "right": [
+    0.527,
+    0.85,
+    0
+  ],
+  "skin_color": [
+    0.57,
+    0.3,
+    0.135,
+    1
+  ],
+  "skin_roughness": 0.83,
+  "hair_color": [
+    0.006,
+    0.005,
+    0.004,
+    1
+  ],
+  "wrap_color": [
+    0.085,
+    0.064,
+    0.049,
+    1
+  ],
+  "cloth_roughness": 0.94,
+  "ring_steps": 20,
+  "sphere_steps": 20,
+  "sphere_rings": 12,
+  "voxel": 0.015,
+  "smooth_iterations": 4,
+  "smooth_factor": 0.65,
+  "decimate": 0.48,
+  "weight_falloff": 0.085,
+  "weight_count": 4,
+  "arm_weight_limit": -0.54,
+  "torso_rings": [
+    [
+      [
+        -0.11,
+        -0.04,
+        -0.51
+      ],
+      0.21,
+      0.118
+    ],
+    [
+      [
+        -0.11,
+        -0.04,
+        -0.43
+      ],
+      0.225,
+      0.13
+    ],
+    [
+      [
+        -0.11,
+        -0.04,
+        -0.34
+      ],
+      0.192,
+      0.12
+    ],
+    [
+      [
+        -0.11,
+        -0.04,
+        -0.24
+      ],
+      0.173,
+      0.115
+    ],
+    [
+      [
+        -0.11,
+        -0.045,
+        -0.14
+      ],
+      0.205,
+      0.127
+    ],
+    [
+      [
+        -0.11,
+        -0.05,
+        -0.035
+      ],
+      0.226,
+      0.14
+    ],
+    [
+      [
+        -0.105,
+        -0.055,
+        0.025
+      ],
+      0.216,
+      0.126
+    ],
+    [
+      [
+        -0.1,
+        -0.06,
+        0.075
+      ],
+      0.15,
+      0.095
+    ],
+    [
+      [
+        -0.095,
+        -0.07,
+        0.115
+      ],
+      0.085,
+      0.074
+    ],
+    [
+      [
+        -0.084,
+        -0.085,
+        0.185
+      ],
+      0.076,
+      0.07
+    ],
+    [
+      [
+        -0.075,
+        -0.1,
+        0.218
+      ],
+      0.08,
+      0.074
+    ]
+  ],
+  "upper_arm_profile": [
+    [
+      -0.16,
+      0.06
+    ],
+    [
+      0,
+      0.087
+    ],
+    [
+      0.24,
+      0.091
+    ],
+    [
+      0.55,
+      0.079
+    ],
+    [
+      0.85,
+      0.062
+    ],
+    [
+      1.08,
+      0.059
+    ]
+  ],
+  "forearm_profile": [
+    [
+      -0.14,
+      0.057
+    ],
+    [
+      0.12,
+      0.068
+    ],
+    [
+      0.35,
+      0.064
+    ],
+    [
+      0.68,
+      0.051
+    ],
+    [
+      1.14,
+      0.041
+    ]
+  ],
+  "thigh_profile": [
+    [
+      -0.16,
+      0.096
+    ],
+    [
+      0.08,
+      0.108
+    ],
+    [
+      0.3,
+      0.11
+    ],
+    [
+      0.6,
+      0.095
+    ],
+    [
+      0.86,
+      0.076
+    ],
+    [
+      1.1,
+      0.068
+    ]
+  ],
+  "shin_profile": [
+    [
+      -0.15,
+      0.064
+    ],
+    [
+      0.1,
+      0.067
+    ],
+    [
+      0.36,
+      0.075
+    ],
+    [
+      0.63,
+      0.064
+    ],
+    [
+      1.02,
+      0.045
+    ],
+    [
+      1.15,
+      0.042
+    ]
+  ],
+  "joint_radius": 0.061,
+  "foot_scale": [
+    0.069,
+    0.116,
+    0.052
+  ],
+  "foot_forward": 0.045,
+  "foot_height": -0.944,
+  "scalp_center": [
+    -0.1,
+    -0.15,
+    0.435
+  ],
+  "scalp_scale": [
+    0.16,
+    0.17,
+    0.075
+  ],
+  "wrap_top": -0.335,
+  "wrap_bottom": -0.578,
+  "wrap_thigh_radius": 0.116,
+  "render": {
+    "resolution": 900,
+    "samples": 24,
+    "world": [
+      0.1,
+      0.13,
+      0.17,
+      1
+    ],
+    "world_strength": 0.55,
+    "focus": [
+      -0.1,
+      -0.04,
+      -0.12
+    ],
+    "camera_scale": 2.0,
+    "distance": 5.0,
+    "floor": -1.004,
+    "floor_color": [
+      0.065,
+      0.081,
+      0.095,
+      1
+    ],
+    "key_position": [
+      3,
+      -4,
+      5
+    ],
+    "key_energy": 650,
+    "fill_position": [
+      -3,
+      -1,
+      2
+    ],
+    "fill_energy": 300,
+    "rim_position": [
+      1,
+      3,
+      3
+    ],
+    "rim_energy": 450,
+    "light_size": 3.0
+  },
+  "head_center": [
+    -0.09,
+    -0.15,
+    0
+  ],
+  "head_width": 0.26,
+  "head_depth": 0.38,
+  "hand_n_bottom": -0.539,
+  "hand_f_top": -0.19,
+  "hand_f_bottom": -0.355,
+  "hands": "Body_Hands",
+  "wrap_offset": 0.006,
+  "wrap_waist_center": [
+    -0.11,
+    -0.04,
+    -0.335
+  ],
+  "wrap_waist_size": [
+    0.17,
+    0.12
+  ],
+  "collar_cut": 0.23,
+  "hair_center": [
+    -0.09,
+    -0.15,
+    0.45
+  ],
+  "hair_segments": 10,
+  "hair_sides": 10,
+  "hair_width": 0.031,
+  "hair_depth": 0.02,
+  "hair_sweeps": [
+    -0.16,
+    -0.12,
+    -0.08,
+    -0.04,
+    0,
+    0.04,
+    0.08,
+    0.12,
+    0.16
+  ],
+  "hand_centers": {
+    "N": [
+      -0.27,
+      -0.447,
+      -0.466
+    ],
+    "F": [
+      0.431,
+      -0.113,
+      -0.28
+    ]
+  },
+  "hand_scale": [
+    0.06,
+    0.056,
+    0.065
+  ],
+  "thumb_scale": [
+    0.026,
+    0.034,
+    0.045
+  ],
+  "finger_radius": 0.017,
+  "finger_offsets": [
+    -0.037,
+    -0.013,
+    0.013,
+    0.037
+  ],
+  "finger_forward": 0.041,
+  "thumb_offset": [
+    -0.052,
+    0.018,
+    0.012
+  ],
+  "hair_front": 0.12,
+  "hair_back": -0.15,
+  "hair_rise": 0.12,
+  "hair_taper": 0.035,
+  "hair_edge_lower": 0.025,
+  "hair_tip_height": 0.13,
+  "wrap_half_width": 0.32,
+  "body_center": [
+    -0.11,
+    -0.04,
+    0
+  ],
+  "headgear_file": "Headgear.glb",
+  "head_low_cut": 0.235,
+  "head_low_width": 0.205,
+  "head_low_back": -0.005,
+  "wrap_arm_limit": 0.25,
+  "weld_precision": 5,
+  "near_arm_side": -0.33,
+  "far_arm_side": 0.25,
+  "far_arm_front": 0.19,
+  "arm_region_top": 0.015,
+  "near_arm_bottom": -0.56,
+  "far_arm_bottom": -0.39
+}

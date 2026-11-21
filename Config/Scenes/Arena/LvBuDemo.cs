@@ -2,7 +2,7 @@ using Godot;
 
 namespace LvBuBiography;
 
-// Scene, animation, input, colours and UI copy are kept together for art tuning.
+// 旧圆形演武台的场景、角色动作、镜头和界面。共用雷电参数见 Config/Effects。
 public static class LvBuDemo
 {
     public const string ModelPath = "res://Resource/Models/LvBu/LvBu.glb";
@@ -25,21 +25,17 @@ public static class LvBuDemo
     public const string ArmL = "Arm_L", ArmR = "Arm_R", HandL = "Hand_L", HandR = "Hand_R";
     public const string Weapon = "Weapon", LegL = "Leg_L", LegR = "Leg_R", FootL = "Foot_L", FootR = "Foot_R";
     public const string Cape = "Cape", PlumeL = "Plume_L", PlumeR = "Plume_R";
-    public const string CaptureArg = "--capture-demo", TestArg = "--test-demo", CaptureDir = "res://Build/LvBu/";
     public const string BakeArg = "--bake-stage", StagePath = "res://Scene/LvBuStage.tscn", PreviewNode = "StagePreview";
-    public const string IdleCapture = "Arena_Idle.png", AttackCapture = "Arena_Thunder.png", TestReport = "Validation.json";
-    public const string CaptureDone = "LVBU_CAPTURE_OK", TestDone = "LVBU_TEST_OK";
-    public const string HeadPreviewArg = "--head-preview", HeadCapture = "Arena_Head.png";
+    public const string HeadPreviewArg = "--head-preview";
     public const string MissingRig = "LvBu skeleton or required bone missing";
     public static readonly string[] RequiredBones = {Hips, Chest, Head, ArmL, ArmR, HandL, HandR, Weapon, LegL, LegR, FootL, FootR, Cape, PlumeL, PlumeR};
     public static readonly Color Background = new("101b2a"), Stone = new("131b27"), StoneEdge = new("0b121b");
     public static readonly Color Gold = new("c9a35d"), MutedGold = new("6c583d"), Crimson = new("8a2236");
     public static readonly Color Ink = new("0b1420e8"), Text = new("e6e8e6"), Muted = new("8e9da9");
-    public static readonly Color Electric = new("58a6ff"), ElectricHalo = new("4630c0"), Core = new("e4f6ff");
     public static readonly Color SkyTop = new("0a1526"), SkyHorizon = new("34424c"), KeyColor = new("ffe2bc");
     public static readonly Vector2 Window = new(1440,900);
     public const float ArenaRadius = 7.8f, ArenaHeight = 0.38f, ArenaBound = 6.5f, GroundRadius = 80f;
-    public const int CircleSegments = 128, PillarCount = 8, TickCount = 64;
+    public const int CircleSegments = 128, RingSegments = 4, PillarCount = 8, TickCount = 64;
     public const float OuterRing = 7.25f, InnerRing = 4.6f, CenterRing = 2.2f, RingWidth = 0.024f;
     public const float FloorY = 0f, RingY = 0.016f, RimY = -0.25f;
     public const float Roughness = 0.82f, Metalness = 0.35f, RingEmission = 0.7f;
@@ -66,22 +62,13 @@ public static class LvBuDemo
     public const float AttackArmLift = -0.35f, AttackArmRoll = -0.18f, AttackWeaponWind = -0.4f, AttackWeaponEnd = 1.25f;
     public const float AttackLean = 0.13f, AttackCrouch = -0.06f, HandLift = -0.25f;
     public const float BladeReach = 1.95f, BladeLower = 0.9f;
-    public const float DemoInterval = 4.2f, DemoInitial = 1.8f, IdleScreenshotTime = 0.8f, AttackScreenshotTime = 0.43f;
-    public const float TestEnd = 6.2f, TestMoveStart = 1.2f, TestMoveEnd = 1.8f, TestAttackTime = 2.2f;
-    public const float TestSecondAttack = 3.8f, TestZoomTime = 5.15f, TestResetTime = 5.5f;
-    public const float TestHeadTime = 4.95f, TestHeadExitTime = 5.1f;
-    public const float TestMinRigHeight = 1.2f;
-    public const float TrailLife = 0.28f, FxLife = 0.75f, BoltRefresh = 0.045f, BoltHeight = 7f, BoltJitter = 0.32f;
-    public const int TrailMax = 22, BoltSegments = 12, BranchCount = 4, SparkCount = 24;
-    public const float BoltWidth = 0.025f, HaloWidth = 0.1f, BoltEmission = 3.5f, HaloEmission = 1.1f;
-    public const float SparkSpeed = 3.2f, SparkGravity = 5f, SparkLength = 0.12f;
-    public const float ThunderDistance = 2.4f, ImpactRingMax = 2f, FlashEnergy = 4f, FlashRange = 6f;
+    public const float DemoInterval = 4.2f, DemoInitial = 1.8f;
+    public const float ThunderDistance = 2.4f;
     public const float ThunderSideOffset = -1.4f;
     public const float UiMargin = 38f, UiWidth = 300f, UiTop = 48f, UiBottom = 122f;
     public const int TitleSize = 66, SubtitleSize = 23, SmallSize = 14, BodySize = 16, ButtonSize = 15;
     public const int BorderSize = 1, CornerRadius = 5, ButtonHeight = 40;
     public const float DescriptionY = 190, ControlsY = 314, StatusY = 257, ButtonY = 590, RowGap = 50, HeaderLineY = 173;
     public static readonly string[] Fonts = {"Microsoft YaHei", "Noto Sans CJK SC"};
-    public const int RandomSeed = 187, ScreenshotFrames = 4;
     public const float Half = 0.5f, Epsilon = 0.001f, EasePower = 3f;
 }

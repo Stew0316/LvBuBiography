@@ -2,6 +2,7 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using C = LvBuBiography.LvBuDemo;
+using E = LvBuBiography.LightningSlashSettings;
 
 namespace LvBuBiography;
 
@@ -51,7 +52,7 @@ public partial class LvBuArena : Node3D
 
     private void Ring(Node3D parent,float radius,float y,Material material,float width=C.RingWidth)
     {
-        Mesh(parent,new TorusMesh {InnerRadius=radius-width,OuterRadius=radius+width,Rings=C.CircleSegments,RingSegments=C.BranchCount},new(0,y,0),material);
+        Mesh(parent,new TorusMesh {InnerRadius=radius-width,OuterRadius=radius+width,Rings=C.CircleSegments,RingSegments=C.RingSegments},new(0,y,0),material);
     }
 
     private void BuildEnvironment()
@@ -63,7 +64,7 @@ public partial class LvBuArena : Node3D
             GlowEnabled=true,GlowIntensity=C.GlowIntensity,FogEnabled=true,FogLightColor=C.Background,FogDensity=C.FogDensity};
         AddChild(new WorldEnvironment {Environment=environment});
         AddChild(new DirectionalLight3D {RotationDegrees=C.KeyRotation,LightColor=C.KeyColor,LightEnergy=C.KeyEnergy,ShadowEnabled=true});
-        AddChild(new DirectionalLight3D {RotationDegrees=C.FillRotation,LightColor=C.Electric,LightEnergy=C.FillEnergy});
+        AddChild(new DirectionalLight3D {RotationDegrees=C.FillRotation,LightColor=E.Electric,LightEnergy=C.FillEnergy});
     }
 
     private void BuildArena()
@@ -88,8 +89,8 @@ public partial class LvBuArena : Node3D
             if(p.Z>C.InnerRing) continue;
             Mesh(this,new BoxMesh{Size=new(C.PillarWidth,C.PillarHeight,C.PillarWidth)},p+Vector3.Up*C.PillarHeight*C.Half,dark);
             Mesh(this,new BoxMesh{Size=new(C.PillarWidth+C.MarkLength,C.MarkLength,C.PillarWidth+C.MarkLength)},p+Vector3.Up*C.PillarHeight,muted);
-            Mesh(this,new SphereMesh{Radius=C.LampRadius,Height=C.LampRadius*2},p+Vector3.Up*(C.PillarHeight+C.LampRadius),Material(C.Electric,C.BoltEmission));
-            AddChild(new OmniLight3D {Position=p+Vector3.Up*C.PillarHeight,LightColor=C.Electric,LightEnergy=C.RingEmission,OmniRange=C.PillarHeight*2});
+            Mesh(this,new SphereMesh{Radius=C.LampRadius,Height=C.LampRadius*2},p+Vector3.Up*(C.PillarHeight+C.LampRadius),Material(E.Electric,E.BoltEmission));
+            AddChild(new OmniLight3D {Position=p+Vector3.Up*C.PillarHeight,LightColor=E.Electric,LightEnergy=C.RingEmission,OmniRange=C.PillarHeight*2});
             if(p.Z<0)
             {
                 Mesh(this,Cylinder(C.MarkWidth,C.BannerPole),p+Vector3.Up*C.BannerPole*C.Half,muted);
@@ -147,7 +148,7 @@ public partial class LvBuArena : Node3D
         Label(root,C.Title,new(C.UiMargin,C.UiTop+C.RowGap),C.TitleSize,C.Text);
         Label(root,C.Subtitle,new(C.UiMargin,C.HeaderLineY),C.SubtitleSize,C.Gold);
         Label(root,C.Description,new(C.UiMargin,C.DescriptionY+C.RowGap),C.BodySize,C.Muted);
-        _status=Label(root,C.Ready,new(C.UiMargin,C.StatusY+C.RowGap*2),C.SmallSize,C.Electric);
+        _status=Label(root,C.Ready,new(C.UiMargin,C.StatusY+C.RowGap*2),C.SmallSize,E.Electric);
         Label(root,C.Help,new(C.UiMargin,C.ControlsY+C.RowGap*2),C.BodySize,C.Text);
         Button(root,C.AttackButton,new(C.UiMargin,C.ButtonY+C.RowGap),()=>{_demo=false;StartAttack(false);RefreshDemo();});
         Button(root,C.ThunderButton,new(C.UiMargin,C.ButtonY+C.RowGap*2),()=>{_demo=false;StartAttack(true);RefreshDemo();});
@@ -251,7 +252,7 @@ public partial class LvBuArena : Node3D
             Vector3 tip=weapon*new Vector3(0,C.BladeReach,0),inner=weapon*new Vector3(0,C.BladeLower,0);
             _fx.AddTrail(inner,tip);
         }
-        if(!_impacted && _attack>=C.SweepEnd-C.TrailLife*C.Half)
+        if(!_impacted && _attack>=C.SweepEnd-E.TrailLife*C.Half)
         {
             _impacted=true;
             Vector3 forward=_visual.GlobalBasis*Vector3.Back;
