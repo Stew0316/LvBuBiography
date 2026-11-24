@@ -71,4 +71,14 @@ public static class LvBuDemo
     public const float DescriptionY = 190, ControlsY = 314, StatusY = 257, ButtonY = 590, RowGap = 50, HeaderLineY = 173;
     public static readonly string[] Fonts = {"Microsoft YaHei", "Noto Sans CJK SC"};
     public const float Half = 0.5f, Epsilon = 0.001f, EasePower = 3f;
+    public const string FontSizeKey = "font_size", FontColorKey = "font_color", NormalStyle = "normal", HoverStyle = "hover";
+    public const float GroundDepth = ArenaHeight * 2f, RimWidth = RingWidth * 2f;
+    public const float LampHeight = LampRadius * 2f, PillarLightRange = PillarHeight * 2f, BannerTrimDepth = MarkWidth * 2f;
+    public const float PanelWidth = UiWidth + UiMargin * 2f;
+    public static readonly Vector2 StatusPosition = new(UiMargin, StatusY + RowGap * 2f);
+    public static readonly Vector2 HelpPosition = new(UiMargin, ControlsY + RowGap * 2f);
+    public static readonly Vector2 AttackButtonPosition = new(UiMargin, ButtonY + RowGap);
+    public static readonly Vector2 ThunderButtonPosition = new(UiMargin, ButtonY + RowGap * 2f);
+    public static readonly Vector2 DemoButtonPosition = new(UiMargin, ButtonY + RowGap * 3f);
+    public static readonly Vector2 ResetButtonPosition = new(UiMargin, ButtonY + RowGap * 4f);
 }

@@ -10,6 +10,8 @@ public static class LvBuCourtyardValidation
     public const float WallLimit=8.06f, RunFactor=1.3f;
     public const float OriginalWalkSpeed=0.55f, ExpectedAttackSeconds=1f, TimingTolerance=0.06f, VariantAttackSpeed=2f, VariantWalkSpeed=0.9f;
     public const int VariantFrames=50;
+    public const float ExpectedBasicSeconds=0.72f;
+    public const int ComboVariantFrames=32;
     public const string VariantName="配置复用检查";
     public static readonly Vector3 VariantPosition = new(-3f,0.03f,1.2f);
     public static readonly Vector3 WallStart=new(7.9f,0.03f,0);

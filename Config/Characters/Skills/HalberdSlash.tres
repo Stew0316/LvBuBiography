@@ -5,9 +5,13 @@
 [resource]
 script = ExtResource("1")
 Id = "halberd_slash"
-Animation = &"Attack"
-PlaybackSpeed = 1.4
+DisplayName = "一式 · 单手斜劈"
+Animation = &"AttackDiagonal"
+PlaybackSpeed = 1.0
 TrailStartPhase = 0.34
-TrailEndPhase = 0.49
-ImpactPhase = 0.49
+TrailEndPhase = 0.58
+ImpactPhase = 0.50
 Lightning = false
+ShowImpactRing = false
+
+HitKind = 0

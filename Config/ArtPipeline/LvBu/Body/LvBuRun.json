@@ -1,0 +1,45 @@
+{
+  "build": "Build/LvBu/Run",
+  "action": "Run",
+  "reference_action": "Idle",
+  "fps": 30,
+  "frames": 24,
+  "source_speed": 1.2,
+  "forward": [0.85, -0.527, 0],
+  "right": [0.527, 0.85, 0],
+  "floor": -0.998,
+  "stance": 0.38,
+  "foot_front": 0.17,
+  "foot_lift": 0.20,
+  "foot_spacing_scale": 0.70,
+  "pelvis_lower": -0.075,
+  "pelvis_bounce": 0.055,
+  "pelvis_sway": 0.012,
+  "torso_lean_degrees": 12,
+  "torso_twist_degrees": 5,
+  "head_counter_degrees": -7,
+  "arm_swing_degrees": 26,
+  "weapon_arm_swing_degrees": 11,
+  "elbow_bend_degrees": 42,
+  "foot_pitch_degrees": [-8, 22, 30],
+  "cloth_lift_degrees": 8,
+  "cloth_swing_degrees": 5,
+  "plume_swing_degrees": 5,
+  "ik_reach": 0.998,
+  "foot_weight": 0.35,
+  "sides": [{"suffix":"N", "phase":0}, {"suffix":"F", "phase":0.5}],
+  "sources": [
+    {
+      "id": "Classic",
+      "source": "Resource/Characters/LvBu/LvBu.glb",
+      "target": "Resource/Characters/LvBu/Modular/LvBuBody.glb",
+      "output": "Resource/Animations/ClassicRun.tres"
+    },
+    {
+      "id": "Farmer",
+      "source": "Resource/Characters/LvBu/HanFarmer/LvBuHanFarmer.glb",
+      "target": "Resource/Characters/LvBu/HanFarmer/FarmerBody.glb",
+      "output": "Resource/Animations/FarmerRun.tres"
+    }
+  ]
+}

@@ -11,3 +11,5 @@ TrailStartPhase = 0.34
 TrailEndPhase = 0.49
 ImpactPhase = 0.49
 Lightning = true
+HitRange = 2.8
+HitArcDegrees = 140.0

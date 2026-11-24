@@ -20,7 +20,9 @@ public partial class CharacterActor : CharacterBody3D
     public IReadOnlyDictionary<StringName,MeshInstance3D> BodyMeshes => _bodyMeshes;
     public CharacterSkillDefinition ActiveSkill { get; private set; }
     public bool IsActing => ActiveSkill != null;
-    public bool IsWalking => !IsActing && ActualSpeed > D.MovingThreshold;
+    public bool IsMoving => !IsActing && ActualSpeed > D.MovingThreshold;
+    public bool IsRunning => IsMoving && CurrentClip == Definition.RunAnimation;
+    public bool IsWalking => IsMoving && !IsRunning;
     public float ActualSpeed { get; private set; }
     public float Heading { get; private set; }
     public float ActionPhase { get; private set; }
@@ -28,6 +30,9 @@ public partial class CharacterActor : CharacterBody3D
     public IReadOnlyDictionary<string,string> Clips => _clips;
     public event Action<Vector3,Vector3> TrailSampled;
     public event Action<CharacterSkillDefinition,Vector3> SkillImpacted;
+    public event Action<CharacterSkillDefinition> SkillStarted;
+    public int NextComboStep => _nextComboIndex;
+    public bool BasicAttackQueued => _basicAttackQueued;
 
     private readonly Dictionary<string,string> _clips = new();
     private readonly Dictionary<string,CharacterSkillDefinition> _skills = new();
@@ -40,12 +45,18 @@ public partial class CharacterActor : CharacterBody3D
     private Vector3 _bladeTipLocal, _bladeInnerLocal;
     private float _actionTime, _actionLength;
     private bool _impacted;
+    private int _nextComboIndex;
+    private bool _basicAttackQueued;
 
     public override void _Ready()
     {
         if(Definition?.Model==null)throw new InvalidOperationException(D.ConfigurationMissing);
-        if(Definition.ModelScale<=0 || Definition.WalkSpeed<=0 || Definition.SourceWalkSpeed<=0 || Definition.RunMultiplier<=0 || Definition.IdlePlaybackSpeed<=0 || Definition.ColliderRadius<=0 || Definition.ColliderHeight<=0)
+        if(Definition.ModelScale<=0 || Definition.WalkSpeed<=0 || Definition.SourceWalkSpeed<=0 || Definition.SourceRunSpeed<=0 || Definition.RunMultiplier<=0 || Definition.IdlePlaybackSpeed<=0 || Definition.ColliderRadius<=0 || Definition.ColliderHeight<=0)
             throw new InvalidOperationException(D.InvalidSpeed);
+        if(Definition.WalkArmAmplitude<=0 || Definition.WalkLegAmplitude<=0 || Definition.WalkBobAmplitude<=0 ||
+           Definition.RunArmAmplitude<=0 || Definition.RunLegAmplitude<=0 || Definition.RunBobAmplitude<=0 ||
+           Definition.WalkAnimationMaxSpeed<=0 || Definition.RunAnimationMaxSpeed<=0)
+            throw new InvalidOperationException(D.InvalidWalkAmplitude);
         CollisionLayer=D.ActorLayer;CollisionMask=D.GroundLayer;FloorSnapLength=Definition.FloorSnap;
         AddChild(new CollisionShape3D {Name=D.ColliderNode,Position=Vector3.Up*Definition.ColliderHeight*D.Half,Shape=new CapsuleShape3D {Radius=Definition.ColliderRadius,Height=Definition.ColliderHeight}});
         Visual=new Node3D {Name=D.VisualNode};AddChild(Visual);
@@ -66,14 +77,40 @@ public partial class CharacterActor : CharacterBody3D
             foreach(var key in Animator.GetAnimationLibraryList())Animator.RemoveAnimationLibrary(key);
             Animator.AddAnimationLibrary(D.LibraryKey,(AnimationLibrary)Definition.Actions.Duplicate(true));
         }
+        else
+        {
+            foreach(var key in Animator.GetAnimationLibraryList())
+            {
+                var library=(AnimationLibrary)Animator.GetAnimationLibrary(key).Duplicate(true);
+                Animator.RemoveAnimationLibrary(key);Animator.AddAnimationLibrary(key,library);
+            }
+        }
         ResolveClip(Definition.IdleAnimation,true);ResolveClip(Definition.WalkAnimation,true);
+        ConfigureLocomotionAmplitude(Definition.WalkAnimation,Definition.WalkArmAmplitude,Definition.WalkLegAmplitude,Definition.WalkBobAmplitude);
+        if(Definition.RunActions!=null)
+        {
+            Animator.AddAnimationLibrary(D.RunLibraryKey,(AnimationLibrary)Definition.RunActions.Duplicate(true));
+            ResolveClip(Definition.RunAnimation,true);
+            ConfigureLocomotionAmplitude(Definition.RunAnimation,Definition.RunArmAmplitude,Definition.RunLegAmplitude,Definition.RunBobAmplitude);
+        }
+        if(Definition.CombatActions!=null)
+            Animator.AddAnimationLibrary(CharacterCombat.LibraryKey,(AnimationLibrary)Definition.CombatActions.Duplicate(true));
         foreach(var skill in Definition.Skills)
         {
             if(skill==null || string.IsNullOrWhiteSpace(skill.Id) || skill.PlaybackSpeed<=0 || skill.TrailStartPhase<0 || skill.TrailEndPhase<skill.TrailStartPhase || skill.TrailEndPhase>1 || skill.ImpactPhase<0 || skill.ImpactPhase>1 || !_skills.TryAdd(skill.Id,skill))
                 throw new InvalidOperationException(D.InvalidSkill+skill?.Id);
+            if(skill.HitRange<=0 || skill.HitHeight<=0 || skill.HitArcDegrees<=0 || skill.HitArcDegrees>Mathf.RadToDeg(Mathf.Tau))
+                throw new InvalidOperationException(AttackSettings.InvalidHitShape+skill.Id);
             ResolveClip(skill.Animation,false);
         }
+        foreach(string id in Definition.BasicCombo)
+            if(!_skills.TryGetValue(id,out var comboSkill) || comboSkill.Lightning)
+                throw new InvalidOperationException(CharacterCombat.InvalidCombo+id);
+        CompleteLocomotionTracks();
         _weaponBone=Skeleton.FindBone(Definition.WeaponBone);
+        ConfigureIdleWeaponArm();
+        ConfigureRightHand();
+        ConfigureWalkKneeLift();
         if(_weaponBone<0)throw new InvalidOperationException(D.BoneMissing+Definition.WeaponBone);
         _bladeTipLocal=Skeleton.GetBoneGlobalRest(_weaponBone).AffineInverse()*Definition.SourceBladeTip;
         _bladeInnerLocal=_bladeTipLocal*Definition.BladeInnerRatio;
@@ -153,6 +190,69 @@ public partial class CharacterActor : CharacterBody3D
         CurrentClip=clip;if(restart)Animator.Stop();
         Animator.Play(_clips[clip],restart?0:Definition.AnimationBlend);Animator.Advance(0);
     }
+    private void ConfigureLocomotionAmplitude(string clip,float armAmplitude,float legAmplitude,float bobAmplitude)
+    {
+        // 每个角色独立复制行走动画，也兼容模型内置动作，避免重复放大共享资源。
+        string key=_clips[clip];
+        var walk=(Animation)Animator.GetAnimation(key).Duplicate(true);
+        int separator=key.IndexOf(D.PathSeparator,StringComparison.Ordinal);
+        string library=separator<0?string.Empty:key[..separator];
+        string name=separator<0?key:key[(separator+D.PathSeparator.Length)..];
+        var actions=Animator.GetAnimationLibrary(library);
+        actions.RemoveAnimation(name);actions.AddAnimation(name,walk);
+        for(int track=0;track<walk.GetTrackCount();track++)
+        {
+            string bone=walk.TrackGetPath(track).GetConcatenatedSubNames();
+            float amplitude=D.WalkArmBones.Contains(bone)?armAmplitude:
+                D.WalkLegBones.Contains(bone)?legAmplitude:
+                bone==D.Pelvis?bobAmplitude:D.Unit;
+            if(Mathf.IsEqualApprox(amplitude,D.Unit) || walk.TrackGetKeyCount(track)==0)continue;
+            // 放大相对行走起始姿势的变化，保留握持角度和骨骼长度。
+            if(walk.TrackGetType(track)==Animation.TrackType.Rotation3D)
+            {
+                Quaternion origin=walk.TrackGetKeyValue(track,0).AsQuaternion().Normalized();
+                // Scale around the cycle's average pose, not an extreme first-frame stride.
+                for(int frame=1;frame<walk.TrackGetKeyCount(track);frame++)
+                    origin=origin.Slerp(walk.TrackGetKeyValue(track,frame).AsQuaternion().Normalized(),D.Unit/(frame+D.Unit)).Normalized();
+                for(int frame=0;frame<walk.TrackGetKeyCount(track);frame++)
+                {
+                    Quaternion pose=walk.TrackGetKeyValue(track,frame).AsQuaternion().Normalized();
+                    walk.TrackSetKeyValue(track,frame,origin.Slerp(pose,amplitude).Normalized());
+                }
+            }
+            else if(walk.TrackGetType(track)==Animation.TrackType.Position3D)
+            {
+                Vector3 origin=Vector3.Zero;
+                for(int frame=0;frame<walk.TrackGetKeyCount(track);frame++)
+                    origin+=walk.TrackGetKeyValue(track,frame).AsVector3();
+                origin/=walk.TrackGetKeyCount(track);
+                for(int frame=0;frame<walk.TrackGetKeyCount(track);frame++)
+                    walk.TrackSetKeyValue(track,frame,origin+(walk.TrackGetKeyValue(track,frame).AsVector3()-origin)*amplitude);
+            }
+        }
+    }
+    private void CompleteLocomotionTracks()
+    {
+        if(Definition.RunActions==null)return;
+        var run=Animator.GetAnimation(_clips[Definition.RunAnimation]);
+        // 老动作省略了静止骨骼的轨道。补全静止姿势，使跑步前倾能平滑恢复。
+        foreach(string key in _clips.Values)
+        {
+            var animation=Animator.GetAnimation(key);
+            for(int track=0;track<run.GetTrackCount();track++)
+            {
+                var path=run.TrackGetPath(track);var type=run.TrackGetType(track);
+                if(animation.FindTrack(path,type)>=0)continue;
+                int bone=Skeleton.FindBone(path.GetConcatenatedSubNames());
+                if(bone<0)continue;
+                var rest=Skeleton.GetBoneRest(bone);
+                if(type!=Animation.TrackType.Position3D && type!=Animation.TrackType.Rotation3D)continue;
+                int added=animation.AddTrack(type);animation.TrackSetPath(added,path);
+                if(type==Animation.TrackType.Position3D)animation.PositionTrackInsertKey(added,0,rest.Origin);
+                else animation.RotationTrackInsertKey(added,0,rest.Basis.GetRotationQuaternion());
+            }
+        }
+    }
     public void SetHeading(float radians)
     {
         Heading=radians;
@@ -166,13 +266,28 @@ public partial class CharacterActor : CharacterBody3D
     public bool TryUseSkill(string id)
     {
         if(IsActing || !_skills.TryGetValue(id,out var skill))return false;
+        _basicAttackQueued=false;
+        int comboIndex=Definition.BasicCombo.IndexOf(id);
+        _nextComboIndex=comboIndex<0?0:(comboIndex+1)%Definition.BasicCombo.Count;
         ActiveSkill=skill;_actionTime=0;ActionPhase=0;_impacted=false;
         _actionLength=(float)Animator.GetAnimation(_clips[skill.Animation]).Length;
-        Play(skill.Animation,true);return true;
+        Play(skill.Animation,true);SkillStarted?.Invoke(skill);return true;
+    }
+    public bool TryUseBasicAttack()
+    {
+        if(Definition.BasicCombo.Count==0)return false;
+        if(IsActing)
+        {
+            // One buffered press only: repeated input cannot skip stages or build an endless queue.
+            if(!Definition.BasicCombo.Contains(ActiveSkill.Id) || _basicAttackQueued)return false;
+            _basicAttackQueued=true;return true;
+        }
+        return TryUseSkill(Definition.BasicCombo[_nextComboIndex]);
     }
     public void ResetActor(Vector3 position,float heading)
     {
         Position=position;Velocity=Vector3.Zero;ActualSpeed=0;ActiveSkill=null;_actionTime=0;ActionPhase=0;
+        _nextComboIndex=0;_basicAttackQueued=false;
         SetHeading(heading);Play(Definition.IdleAnimation,true);
     }
     public Vector3 BladeTip => (Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_weaponBone))*_bladeTipLocal;
@@ -197,15 +312,24 @@ public partial class CharacterActor : CharacterBody3D
             if(ActionPhase>=skill.TrailStartPhase && previousPhase<skill.TrailEndPhase)
                 TrailSampled?.Invoke(weapon*_bladeInnerLocal,tip);
             if(!_impacted && ActionPhase>=skill.ImpactPhase)
-            {_impacted=true;SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
-            if(_actionTime>=_actionLength){ActiveSkill=null;Play(Definition.IdleAnimation);}
+            {_impacted=true;AttackResolver.Resolve(this,skill);SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
+            if(_actionTime>=_actionLength)
+            {
+                ActiveSkill=null;
+                if(_basicAttackQueued)TryUseBasicAttack();
+                else Play(Definition.IdleAnimation);
+            }
         }
         else
         {
             bool moving=ActualSpeed>D.MovingThreshold;
-            Play(moving?Definition.WalkAnimation:Definition.IdleAnimation);
-            // 步频依据碰撞后的实际位移计算，加速不靠脚底滑动实现。
-            Animator.Advance(moving?delta*ActualSpeed/(Definition.SourceWalkSpeed*Definition.ModelScale):delta*playbackRate*Definition.IdlePlaybackSpeed);
+            bool run=moving && running && _clips.ContainsKey(Definition.RunAnimation);
+            Play(moving?(run?Definition.RunAnimation:Definition.WalkAnimation):Definition.IdleAnimation);
+            float sourceSpeed=run?Definition.SourceRunSpeed:Definition.SourceWalkSpeed*Definition.WalkLegAmplitude;
+            // 步行和跑步各自按制作时的步幅匹配实际位移，堵墙后停止踏步。
+            float maxAnimationSpeed=run?Definition.RunAnimationMaxSpeed:Definition.WalkAnimationMaxSpeed;
+            float animationSpeed=Mathf.Min(ActualSpeed/(sourceSpeed*Definition.ModelScale),maxAnimationSpeed*playbackRate);
+            Animator.Advance(moving?delta*animationSpeed:delta*playbackRate*Definition.IdlePlaybackSpeed);
         }
     }
 }

@@ -5,6 +5,7 @@
 Characters/                         角色运行配置
   CharacterDefaults.cs              共用移动、碰撞、动画和骨骼挂点默认值
   CharacterAppearance.cs            身体/服装装配约定与换装界面文案
+  CharacterCombat.cs                连击动作库与普攻入口约定
   LvBuClassicModel.cs                原版吕布的模型、骨骼和动作信息
   LvBu.tres                         战甲版角色入口
   LvBuHanFarmer.tres                 农家版角色入口
@@ -26,7 +27,11 @@ Effects/                            多个角色、场景共用的特效
 
 ArtPipeline/LvBu/                   吕布的模型制作参数
   Body/                             原始模型处理、骨架定义、身体与战甲拆分
+    LvBuHandBinding.json             左手手指表面归属、戟杆分离及手腕接缝绑定
+    LvBuRun.json                     跑步循环的触地、抬脚、前倾、摆臂与导出配置
+    LvBuCombo.json                   单手斜劈、单手横砍、单手直刺、双手重劈的握点、轨迹和重心
   Head/                             头部生成、雕刻、上色、检查与对照方案
+    LvBuHeadgearPlacement.json       飘带侧移、冠顶弧面补齐及细金边的形状与材质配置
   HanFarmer/                        农家模型生成、服装处理、朴刀及持刀动作
     LvBuFarmerGeneration.json       本地混元生成参数
     LvBuFarmerBuild.json            农家模型比例、上色、部件与动作适配
@@ -36,6 +41,8 @@ Validation/                         验证输入、阈值和截图参数
   LvBuCourtyardValidation.cs         当前演武院
   LvBuModularValidation.cs           身体/战甲穿脱
   LvBuFarmerValidation.cs            农家版与朴刀
+  LvBuRunValidation.cs               跑步切换、循环连续性和动作截图
+  LvBuComboValidation.cs             四段循环、输入缓存、单/双手握点与动作预览
   LvBuArenaValidation.cs             旧圆形演武台
   检查程序放在 Build/Validation，报告和截图也放在 Build。
 
@@ -45,7 +52,19 @@ Tools/                              本机制作与启动环境
 常见调整入口
 
 角色移动速度：Characters/LvBu.tres 或 Characters/LvBuHanFarmer.tres
+待机持戟外展：Characters/LvBu.tres 的 IdleWeaponArmOutwardDegrees（当前 50°）；CharacterIdlePose.cs 控制持戟臂骨骼及起手、收招过渡区间。仅调整实例动作，出手阶段保持原姿势；Build/LvBu/IdlePose 保存前后预览与 --capture-idle 检查结果。
+胸甲与持戟臂连接：ArtPipeline/LvBu/Body/LvBuArmorBinding.json；Build/Tools/repair_lvbu_armor.py 分离原网格粘连的腋下区域、补齐内侧表面，并清除胸甲上的手臂权重。模块化模型重新生成时也会应用；原始备份、可编辑源文件、报告和前后预览在 Build/LvBu/ArmorBinding。
+右手持戟：Characters/LvBu.tres 的 UseRightHand；CharacterHandedPose.cs 配置双手握点、肘部朝向和重击辅助握杆时段。按角色实际臂长适配整套动作，武器骨骼改为右掌的子骨骼，模型外观和左右装饰保留原位；戟的网格只绑定 Weapon，避免换手拉长。右手版预览与日志在 Build/LvBu/RightHand。
+左手手指：ArtPipeline/LvBu/Body/LvBuHandBinding.json；Build/Tools/repair_lvbu_hands.py 将误分入戟模型的原始手指表面归回左手，清除手心内的杆身并补齐独立戟杆，统一手背与手腕接缝权重。palm_fill 补齐原先被戟杆占据的手心内部，cuff_finish 收拢手指下方过长的袖口尖角。CharacterHandedPose.cs 的 FreeHandRollDegrees 与 FreeForearmTwistShare 控制空闲手掌朝向和前臂分担的扭转；重击辅助握杆保留原握点。制作源、备份、近景与检查结果在 Build/LvBu/Hands，模块化模型重新生成时自动应用修复。
+行走动作幅度：同一角色配置的 WalkArmAmplitude（摆臂）、WalkLegAmplitude（迈腿/抬脚）、WalkBobAmplitude（身体起伏）；步频随速度和步幅同步调整。
+跑步动作：角色配置的 RunActions 引用独立 Run 动作库，Shift 切换；SourceRunSpeed 为制作步幅对应的速度，RunMultiplier 控制实际奔跑速度。
+跑步制作：ArtPipeline/LvBu/Body/LvBuRun.json；Build/Tools/export_run_rest.gd 导出目标骨架，Blender 运行 Build/Tools/build_lvbu_run.py 生成动作。可编辑源文件与验证截图在 Build/LvBu/Run。
+跑步双脚横向间距：LvBuRun.json 的 foot_spacing_scale，当前为原间距的 70%；仅调整跑步，步行保持原宽度。
+头冠飘带位置：ArtPipeline/LvBu/Head/LvBuHeadgearPlacement.json；Build/Tools/place_lvbu_headgear.py 从原始拆分模型切出左手侧完整飘带后整体平移，重新导出 Headgear.glb。另一侧飘带保留原位；原切口封闭。整套模型重新生成时也会应用该配置，近景与制作文件在 Build/LvBu/HeadgearPlacement。
+冠顶收边：同一配置的 crown_top 控制浅弧面高度、轮廓及细金边材质；Build/Tools/finish_lvbu_crown_top.py 只在冠顶切口补面，不还原或移动飘带。修改前备份、导入日志和游戏预览放在 Build/LvBu/CrownTop。
 技能动作速度和雷电时点：Characters/Skills/
+四段普攻：LvBu.tres 的 CombatActions 与 BasicCombo；连续按 J / 左键依次斜劈、横砍、直刺、双手重劈，第四击后回到第一击。动作中允许预存一次下一击；R 复位或使用雷霆斩重置序号。
+普攻制作：ArtPipeline/LvBu/Body/LvBuCombo.json；Build/Tools/build_lvbu_combo.py 使用 Blender 烘焙独立 ClassicCombo.tres。前三击副手保持空手，重击由副手搭杆并保持固定握距。源文件、报告、预览均在 Build/LvBu/Combo；--capture-combo 运行游戏内验证。
 雷电和刀光的外观：Effects/LightningSlashSettings.cs
 演武院视角和演示节奏：Scenes/Courtyard/LvBuCourtyard.cs
 农家版朴刀造型和握刀姿势：ArtPipeline/LvBu/HanFarmer/LvBuFarmerPudao.json

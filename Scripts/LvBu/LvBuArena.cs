@@ -70,9 +70,9 @@ public partial class LvBuArena : Node3D
     private void BuildArena()
     {
         var stone=Material(C.Stone);var dark=Material(C.StoneEdge);var gold=Material(C.Gold,C.RingEmission);var muted=Material(C.MutedGold);
-        Mesh(this,Cylinder(C.GroundRadius,C.ArenaHeight),new(0,-C.ArenaHeight*2,0),dark);
+        Mesh(this,Cylinder(C.GroundRadius,C.ArenaHeight),new(0,-C.GroundDepth,0),dark);
         Mesh(this,Cylinder(C.ArenaRadius,C.ArenaHeight),new(0,-C.ArenaHeight*C.Half,0),stone);
-        Ring(this,C.ArenaRadius,C.RimY,muted,C.RingWidth*2);
+        Ring(this,C.ArenaRadius,C.RimY,muted,C.RimWidth);
         Ring(this,C.OuterRing,C.RingY,gold);Ring(this,C.InnerRing,C.RingY,muted);Ring(this,C.CenterRing,C.RingY,muted);
         for(int i=0;i<C.TickCount;i++)
         {
@@ -89,13 +89,13 @@ public partial class LvBuArena : Node3D
             if(p.Z>C.InnerRing) continue;
             Mesh(this,new BoxMesh{Size=new(C.PillarWidth,C.PillarHeight,C.PillarWidth)},p+Vector3.Up*C.PillarHeight*C.Half,dark);
             Mesh(this,new BoxMesh{Size=new(C.PillarWidth+C.MarkLength,C.MarkLength,C.PillarWidth+C.MarkLength)},p+Vector3.Up*C.PillarHeight,muted);
-            Mesh(this,new SphereMesh{Radius=C.LampRadius,Height=C.LampRadius*2},p+Vector3.Up*(C.PillarHeight+C.LampRadius),Material(E.Electric,E.BoltEmission));
-            AddChild(new OmniLight3D {Position=p+Vector3.Up*C.PillarHeight,LightColor=E.Electric,LightEnergy=C.RingEmission,OmniRange=C.PillarHeight*2});
+            Mesh(this,new SphereMesh{Radius=C.LampRadius,Height=C.LampHeight},p+Vector3.Up*(C.PillarHeight+C.LampRadius),Material(E.Electric,E.BoltEmission));
+            AddChild(new OmniLight3D {Position=p+Vector3.Up*C.PillarHeight,LightColor=E.Electric,LightEnergy=C.RingEmission,OmniRange=C.PillarLightRange});
             if(p.Z<0)
             {
                 Mesh(this,Cylinder(C.MarkWidth,C.BannerPole),p+Vector3.Up*C.BannerPole*C.Half,muted);
                 var flag=Mesh(this,new BoxMesh{Size=new(C.BannerWidth,C.BannerHeight,C.MarkWidth)},p+new Vector3(C.BannerWidth*C.Half,C.BannerPole-C.BannerHeight*C.Half,0),Material(C.Crimson));
-                Mesh(this,new BoxMesh{Size=new(C.MarkWidth,C.BannerHeight*C.Half,C.MarkWidth*2)},flag.Position,muted);
+                Mesh(this,new BoxMesh{Size=new(C.MarkWidth,C.BannerHeight*C.Half,C.BannerTrimDepth)},flag.Position,muted);
             }
         }
     }
@@ -128,32 +128,32 @@ public partial class LvBuArena : Node3D
     private Label Label(Control parent,string text,Vector2 position,int size,Color color)
     {
         var label=new Label {Text=text,Position=position,MouseFilter=Control.MouseFilterEnum.Ignore};
-        label.AddThemeFontSizeOverride("font_size",size);label.AddThemeColorOverride("font_color",color);parent.AddChild(label);return label;
+        label.AddThemeFontSizeOverride(C.FontSizeKey,size);label.AddThemeColorOverride(C.FontColorKey,color);parent.AddChild(label);return label;
     }
     private Button Button(Control parent,string text,Vector2 position,Action action)
     {
         var button=new Button {Text=text,Position=position,Size=new(C.UiWidth,C.ButtonHeight),FocusMode=Control.FocusModeEnum.None};
         var style=new StyleBoxFlat {BgColor=C.Ink,BorderColor=C.MutedGold,BorderWidthLeft=C.BorderSize,BorderWidthRight=C.BorderSize,BorderWidthTop=C.BorderSize,BorderWidthBottom=C.BorderSize,
             CornerRadiusTopLeft=C.CornerRadius,CornerRadiusTopRight=C.CornerRadius,CornerRadiusBottomLeft=C.CornerRadius,CornerRadiusBottomRight=C.CornerRadius};
-        button.AddThemeStyleboxOverride("normal",style);var hover=(StyleBoxFlat)style.Duplicate();hover.BorderColor=C.Gold;button.AddThemeStyleboxOverride("hover",hover);
-        button.AddThemeFontSizeOverride("font_size",C.ButtonSize);button.Pressed+=action;parent.AddChild(button);return button;
+        button.AddThemeStyleboxOverride(C.NormalStyle,style);var hover=(StyleBoxFlat)style.Duplicate();hover.BorderColor=C.Gold;button.AddThemeStyleboxOverride(C.HoverStyle,hover);
+        button.AddThemeFontSizeOverride(C.FontSizeKey,C.ButtonSize);button.Pressed+=action;parent.AddChild(button);return button;
     }
 
     private void BuildUi()
     {
         var layer=new CanvasLayer();AddChild(layer);var root=new Control{MouseFilter=Control.MouseFilterEnum.Ignore};root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);layer.AddChild(root);
         var theme=new Theme {DefaultFont=new SystemFont {FontNames=C.Fonts},DefaultFontSize=C.BodySize};root.Theme=theme;
-        var panel=new ColorRect {Color=new Color(C.Background,C.PanelOpacity),Position=new(0,0),Size=new(C.UiWidth+C.UiMargin*2,C.Window.Y),MouseFilter=Control.MouseFilterEnum.Ignore};root.AddChild(panel);
+        var panel=new ColorRect {Color=new Color(C.Background,C.PanelOpacity),Position=new(0,0),Size=new(C.PanelWidth,C.Window.Y),MouseFilter=Control.MouseFilterEnum.Ignore};root.AddChild(panel);
         Label(root,C.Eyebrow,new(C.UiMargin,C.UiTop),C.SmallSize,C.Gold);
         Label(root,C.Title,new(C.UiMargin,C.UiTop+C.RowGap),C.TitleSize,C.Text);
         Label(root,C.Subtitle,new(C.UiMargin,C.HeaderLineY),C.SubtitleSize,C.Gold);
         Label(root,C.Description,new(C.UiMargin,C.DescriptionY+C.RowGap),C.BodySize,C.Muted);
-        _status=Label(root,C.Ready,new(C.UiMargin,C.StatusY+C.RowGap*2),C.SmallSize,E.Electric);
-        Label(root,C.Help,new(C.UiMargin,C.ControlsY+C.RowGap*2),C.BodySize,C.Text);
-        Button(root,C.AttackButton,new(C.UiMargin,C.ButtonY+C.RowGap),()=>{_demo=false;StartAttack(false);RefreshDemo();});
-        Button(root,C.ThunderButton,new(C.UiMargin,C.ButtonY+C.RowGap*2),()=>{_demo=false;StartAttack(true);RefreshDemo();});
-        _demoButton=Button(root,C.DemoOff,new(C.UiMargin,C.ButtonY+C.RowGap*3),()=>{_demo=!_demo;_demoTimer=0;RefreshDemo();});
-        Button(root,C.ViewButton,new(C.UiMargin,C.ButtonY+C.RowGap*4),Reset);
+        _status=Label(root,C.Ready,C.StatusPosition,C.SmallSize,E.Electric);
+        Label(root,C.Help,C.HelpPosition,C.BodySize,C.Text);
+        Button(root,C.AttackButton,C.AttackButtonPosition,()=>{_demo=false;StartAttack(false);RefreshDemo();});
+        Button(root,C.ThunderButton,C.ThunderButtonPosition,()=>{_demo=false;StartAttack(true);RefreshDemo();});
+        _demoButton=Button(root,C.DemoOff,C.DemoButtonPosition,()=>{_demo=!_demo;_demoTimer=0;RefreshDemo();});
+        Button(root,C.ViewButton,C.ResetButtonPosition,Reset);
         var footer=Label(root,C.Footer,new(C.UiMargin,C.Window.Y-C.UiMargin),C.SmallSize,C.Muted);
     }
     private void RefreshDemo()=>_demoButton.Text=_demo?C.DemoOn:C.DemoOff;

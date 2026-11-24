@@ -21,11 +21,12 @@ public partial class LvBu3DPreview : Node3D
     private CharacterActor _actor;
     private Camera3D _camera;
     private LightningSlash _fx;
+    private TrainingDummy _dummy;
     private Label _status;
     private Button _demoButton, _pauseButton, _slowButton;
     private Button _skinButton;
     private readonly List<ShaderMaterial> _flags = new();
-    private bool _demo=true, _paused, _slow;
+    private bool _demo, _paused, _slow;
     private float _demoTime, _stageClock;
     private float _cameraYaw=C.CameraYaw, _zoom=C.CameraSize;
     private int _demoAttack=-1, _attacks, _thunders, _trailSamples, _impacts;
@@ -41,6 +42,8 @@ public partial class LvBu3DPreview : Node3D
         var world=Descendants(stage).OfType<WorldEnvironment>().First();
         world.Environment.GlowEnabled=true;world.Environment.GlowIntensity=C.GlowIntensity;
         BuildActor();BuildCamera();BuildInterface();
+        _dummy=GD.Load<PackedScene>(TrainingDummySettings.ScenePath).Instantiate<TrainingDummy>();
+        _dummy.Name=TrainingDummySettings.NodeName;_dummy.Position=TrainingDummySettings.Spawn;AddChild(_dummy);
         _fx=new LightningSlash();AddChild(_fx);
         if(StartNear){_zoom=C.NearSize;UpdateCamera();}
         if(OS.GetCmdlineUserArgs().Contains(CharacterAppearance.StartBaseArg))
@@ -48,10 +51,16 @@ public partial class LvBu3DPreview : Node3D
         SetupModularValidation();
         SetupFarmerValidation();
         SetupValidation();
+        SetupRunValidation();
+        SetupComboValidation();
+        SetupIdlePoseValidation();
     }
     partial void SetupValidation();
     partial void SetupModularValidation();
     partial void SetupFarmerValidation();
+    partial void SetupRunValidation();
+    partial void SetupComboValidation();
+    partial void SetupIdlePoseValidation();
 
     private void BuildActor()
     {
@@ -59,7 +68,8 @@ public partial class LvBu3DPreview : Node3D
         _actor.Definition=CharacterOverride??GD.Load<CharacterDefinition>(C.CharacterPath);_actor.Position=C.Start;AddChild(_actor);
         _actor.SetHeading(C.Heading);
         _actor.TrailSampled+=(inner,tip)=>{_fx.AddTrail(inner,tip);_trailSamples++;};
-        _actor.SkillImpacted+=(skill,point)=>{_fx.Strike(point,skill.Lightning);_impacts++;};
+        _actor.SkillImpacted+=(skill,point)=>{_fx.Strike(point,skill.Lightning,skill.ShowImpactRing);_impacts++;};
+        _actor.SkillStarted+=skill=>{_attacks++;if(skill.Lightning)_thunders++;};
     }
     private static IEnumerable<Node> Descendants(Node node)
     {
@@ -80,12 +90,15 @@ public partial class LvBu3DPreview : Node3D
     }
     private void Attack(bool thunder=false)
     {
-        if(_paused || !_actor.TryUseSkill(thunder?C.ThunderSkill:C.SlashSkill))return;
-        _attacks++;if(thunder)_thunders++;
+        if(_paused)return;
+        if(thunder)_actor.TryUseSkill(C.ThunderSkill);
+        else if(_actor.Definition.BasicCombo.Count>0)_actor.TryUseBasicAttack();
+        else _actor.TryUseSkill(C.SlashSkill);
     }
     private void ResetActor(bool demo)
     {
         _actor.ResetActor(C.Start,C.Heading);
+        _dummy.ResetFeedback();
         _demo=demo;_demoTime=0;_demoAttack=-1;_paused=false;_slow=false;
         _cameraYaw=C.CameraYaw;_zoom=C.CameraSize;UpdateCamera();_fx.Clear();
     }
@@ -98,6 +111,7 @@ public partial class LvBu3DPreview : Node3D
         if(input.LengthSquared()>0)_demo=false;
         _fx.ProcessMode=_paused?ProcessModeEnum.Disabled:ProcessModeEnum.Inherit;
         float rate=_slow?C.SlowRate:1;_fx.PlaybackRate=rate;
+        _dummy.ProcessMode=_paused?ProcessModeEnum.Disabled:ProcessModeEnum.Inherit;_dummy.PlaybackRate=rate;
         if(!_paused)
         {
             Vector3 direction=Vector3.Zero;
@@ -106,11 +120,13 @@ public partial class LvBu3DPreview : Node3D
                 _demoTime+=dt*rate;float phase=_demoTime%C.DemoLength;
                 if(phase>=C.DemoMoveStart && phase<C.DemoMoveEnd)direction=C.DemoDirection;
                 if(phase>=C.DemoReturnStart && phase<C.DemoReturnEnd)direction=-C.DemoDirection;
-                for(int i=0;i<C.DemoAttackTimes.Length;i++)
+                var attackTimes=_actor.Definition.BasicCombo.Count>0?C.DemoAttackTimes:C.SingleDemoAttackTimes;
+                var headings=_actor.Definition.BasicCombo.Count>0?C.DemoHeadings:C.SingleDemoHeadings;
+                for(int i=0;i<attackTimes.Length;i++)
                 {
-                    int marker=(int)(_demoTime/C.DemoLength)*C.DemoAttackTimes.Length+i;
-                    if(phase>=C.DemoAttackTimes[i] && marker>_demoAttack)
-                    {_demoAttack=marker;_actor.SetHeading(C.DemoHeadings[i]);Attack(i==C.DemoAttackTimes.Length-1);}
+                    int marker=(int)(_demoTime/C.DemoLength)*attackTimes.Length+i;
+                    if(phase>=attackTimes[i] && marker>_demoAttack)
+                    {_demoAttack=marker;_actor.SetHeading(headings[i]);Attack(i==attackTimes.Length-1);}
                 }
             }
             else if(input.LengthSquared()>0)
@@ -119,11 +135,13 @@ public partial class LvBu3DPreview : Node3D
                 direction=(right.Normalized()*input.X+down.Normalized()*input.Y).Normalized();
             }
             _actor.Simulate(dt,direction,Input.IsPhysicalKeyPressed(Key.Shift),rate);
+
             _stageClock+=dt*rate;
             foreach(var flag in _flags)flag.SetShaderParameter(C.WindParameter,_stageClock);
         }
         if(_zoom<C.FollowThreshold)UpdateCamera();
-        _status.Text=string.Join(C.StatusSeparator,_actor.EquippedSkin?.DisplayName??CharacterAppearance.BaseLabel,_paused?C.PausedStatus:_actor.IsActing?(_actor.ActiveSkill.Lightning?LightningStatus:SlashingStatus):_actor.IsWalking?WalkingStatus:C.IdleStatus,_demo?C.DemoStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
+        string attackStatus=string.IsNullOrEmpty(_actor.ActiveSkill?.DisplayName)?SlashingStatus:_actor.ActiveSkill.DisplayName;
+        _status.Text=string.Join(C.StatusSeparator,_actor.EquippedSkin?.DisplayName??CharacterAppearance.BaseLabel,_paused?C.PausedStatus:_actor.IsActing?(_actor.ActiveSkill.Lightning?LightningStatus:attackStatus):_actor.IsRunning?C.RunStatus:_actor.IsWalking?WalkingStatus:C.IdleStatus,_demo?C.DemoStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
         _skinButton.Text=_actor.EquippedSkin==null?CharacterAppearance.EquipArmor:CharacterAppearance.RemoveArmor;
         _demoButton.Text=_demo?C.DemoOn:C.DemoOff;_pauseButton.Text=_paused?C.Resume:C.Pause;_slowButton.Text=_slow?C.Normal:C.Slow;
     }
@@ -160,6 +178,7 @@ public partial class LvBu3DPreview : Node3D
         var title=new VBoxContainer();titlePanel.AddChild(title);
         title.AddChild(new Label {Text=C.Title,Theme=ChineseTheme(C.TitleSize),Modulate=C.TitleColor});
         title.AddChild(new Label {Text=PreviewSubtitle,Theme=ChineseTheme(C.BodySize),Modulate=C.SubtitleColor});
+        title.AddChild(new Label {Text=TrainingDummySettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor});
         var panel=new PanelContainer();root.AddChild(panel);panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomWide);
         panel.OffsetLeft=C.PanelSide;panel.OffsetRight=-C.PanelSide;panel.OffsetTop=-C.PanelHeight;panel.OffsetBottom=-C.PanelBottom;
         panel.AddThemeStyleboxOverride(C.PanelStyle,new StyleBoxFlat {BgColor=C.Panel,BorderColor=C.BorderColor,BorderWidthTop=C.Border,ContentMarginLeft=C.Margin,ContentMarginRight=C.Margin,ContentMarginTop=C.MarginY,ContentMarginBottom=C.MarginY,CornerRadiusTopLeft=C.Corner,CornerRadiusTopRight=C.Corner});

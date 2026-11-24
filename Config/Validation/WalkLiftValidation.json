@@ -1,0 +1,1 @@
+{"characters":["res://Config/Characters/LvBu.tres","res://Config/Characters/LvBuHanFarmer.tres"],"base_scene":"res://Scene/Characters/CharacterBase.tscn","samples":60,"tolerance":0.003,"min_knee_raise":0.005,"lift_fraction":0.8,"feet":["FootN","FootF"],"knees":["ShinN","ShinF"],"other_clips":["Idle","Run","Attack"],"output":"res://Build/TrainingDummy/WalkLiftAudit.json"}

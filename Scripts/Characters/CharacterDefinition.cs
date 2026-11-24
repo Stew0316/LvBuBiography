@@ -14,18 +14,35 @@ public partial class CharacterDefinition : Resource
     [Export] public PackedScene HeadgearModel { get; set; }
     [Export] public Godot.Collections.Array<StringName> HeadgearHiddenBodyParts { get; set; } = new();
     [Export] public AnimationLibrary Actions { get; set; }
+    [Export] public AnimationLibrary RunActions { get; set; }
+    [Export] public AnimationLibrary CombatActions { get; set; }
+    [Export] public Godot.Collections.Array<string> BasicCombo { get; set; } = new();
     [Export] public float ModelScale { get; set; } = D.Unit;
     [Export] public Vector3 SourceFoot { get; set; }
     [Export] public Vector3 SourceForward { get; set; } = D.SourceForward;
     [Export] public StringName WeaponBone { get; set; } = D.Weapon;
     [Export] public Vector3 SourceBladeTip { get; set; }
+    [Export] public StringName IdleWeaponArmBone { get; set; } = CharacterIdlePose.WeaponArm;
+    [Export] public float IdleWeaponArmOutwardDegrees { get; set; }
+    [Export] public bool UseRightHand { get; set; }
     [Export] public float BladeInnerRatio { get; set; } = D.BladeInnerRatio;
     [Export] public StringName IdleAnimation { get; set; } = D.Idle;
     [Export] public StringName WalkAnimation { get; set; } = D.Walk;
+    [Export] public StringName RunAnimation { get; set; } = D.Run;
     [Export] public float IdlePlaybackSpeed { get; set; } = D.Unit;
     [Export] public float AnimationBlend { get; set; } = D.AnimationBlend;
     [Export] public float SourceWalkSpeed { get; set; } = D.SourceWalkSpeed;
+    [Export] public float SourceRunSpeed { get; set; } = D.SourceRunSpeed;
     [Export] public float WalkSpeed { get; set; } = D.WalkSpeed;
+    [Export] public float WalkArmAmplitude { get; set; } = D.Unit;
+    [Export] public float WalkLegAmplitude { get; set; } = D.Unit;
+    [Export] public float WalkBobAmplitude { get; set; } = D.Unit;
+    [Export] public float WalkFootLiftHeight { get; set; }
+    [Export] public float RunArmAmplitude { get; set; } = D.Unit;
+    [Export] public float RunLegAmplitude { get; set; } = D.Unit;
+    [Export] public float RunBobAmplitude { get; set; } = D.Unit;
+    [Export] public float WalkAnimationMaxSpeed { get; set; } = D.WalkAnimationMaxSpeed;
+    [Export] public float RunAnimationMaxSpeed { get; set; } = D.RunAnimationMaxSpeed;
     [Export] public float RunMultiplier { get; set; } = D.RunMultiplier;
     [Export] public float TurnSpeed { get; set; } = D.TurnSpeed;
     [Export] public float Gravity { get; set; } = D.Gravity;

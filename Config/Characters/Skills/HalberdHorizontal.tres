@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "halberd_horizontal"
+DisplayName = "二式 · 单手横砍"
+Animation = &"AttackHorizontal"
+PlaybackSpeed = 1.0
+TrailStartPhase = 0.34
+TrailEndPhase = 0.61
+ImpactPhase = 0.46
+ShowImpactRing = false
+
+HitKind = 0

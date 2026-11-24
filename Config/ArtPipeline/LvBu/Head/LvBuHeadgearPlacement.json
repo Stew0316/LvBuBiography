@@ -1,0 +1,79 @@
+{
+  "asset": "Resource/Characters/LvBu/Modular/Headgear.glb",
+  "source_blend": "Build/LvBu/Modular/LvBu_Modular.blend",
+  "build": "Build/LvBu/HeadgearPlacement",
+  "meshes": [
+    "Classic_Crown",
+    "Classic_Plumes"
+  ],
+  "left_mount": {
+    "lateral_offset": 0.15,
+    "forward_offset": -0.13,
+    "height_offset": -0.13,
+    "root_side_min": -0.27,
+    "root_forward_min": -0.25,
+    "mount_cut_height": 0.65,
+    "weld_distance": 1e-05,
+    "plane_tolerance": 0.0001
+  },
+  "review": {
+    "resolution": [
+      1200,
+      800
+    ],
+    "samples": 24,
+    "focus": [
+      -0.34,
+      0.03,
+      0.63
+    ],
+    "camera_scale": 1.85,
+    "views": [
+      {
+        "name": "Front",
+        "offset": [
+          0.85,
+          -0.527,
+          0
+        ]
+      },
+      {
+        "name": "Left",
+        "offset": [
+          0.527,
+          0.85,
+          0
+        ]
+      },
+      {
+        "name": "Top",
+        "offset": [
+          0.15,
+          -0.1,
+          1
+        ]
+      }
+    ]
+  },
+  "cap": {
+    "material": "CrownClosedMount",
+    "color": [
+      0.045,
+      0.038,
+      0.03,
+      1
+    ],
+    "roughness": 0.72
+  },
+  "crown_top": {
+    "enabled": true,
+    "profile": [[0.94,0.010],[0.78,0.034],[0.43,0.055]],
+    "height": 0.064,
+    "metallic": 0.35,
+    "rim_material": "CrownTopGoldEdge",
+    "rim_color": [0.46,0.245,0.055,1],
+    "rim_roughness": 0.5,
+    "rim_metallic": 0.65,
+    "weight_count": 4
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "asset": "Resource/Characters/LvBu/Modular/ClassicArmor.glb",
+  "weapon_asset": "Resource/Characters/LvBu/Modular/Halberd.glb",
+  "weapon_backup": "Build/LvBu/ArmorBinding/Halberd.original.glb",
+  "weapon_bone": "Weapon",
+  "cape_mesh": "Classic_Cape",
+  "hands_mesh": "Body_Hands",
+  "backup": "Build/LvBu/ArmorBinding/ClassicArmor.original.glb",
+  "build": "Build/LvBu/ArmorBinding",
+  "meshes": ["Classic_Armor", "Classic_Cape", "Body_Hands"],
+  "center": [-0.11, -0.04, 0],
+  "right": [0.527, 0.85, 0],
+  "forward": [0.85, -0.527, 0],
+  "torso_profile": [
+    [-0.55, 0.25, 0.29],
+    [-0.40, 0.25, 0.29],
+    [-0.24, 0.235, 0.26],
+    [-0.12, 0.22, 0.26],
+    [-0.03, 0.18, 0.27],
+    [0.07, 0.12, 0.26]
+  ],
+  "side_blend": 0.055,
+  "front_blend": 0.055,
+  "bottom_fade": [-0.61, -0.55],
+  "top_fade": [0.07, 0.13],
+  "spine_blend": [-0.36, -0.22],
+  "chest_blend": [-0.16, -0.04],
+  "arm_prefixes": ["UpperArm", "Forearm", "Hand"],
+  "torso_bones": ["Pelvis", "Spine", "Chest"],
+  "max_weights": 4,
+  "joint_blend": 0.055,
+  "epsilon": 0.000001,
+  "detach": {
+    "mesh": "Classic_Armor",
+    "bones": ["UpperArmF", "ForearmF", "HandF"],
+    "side": 1,
+    "profile": [[-0.42,0.38,0.42],[-0.32,0.33,0.35],[-0.20,0.27,0.30],[-0.10,0.25,0.31],[0.0,0.20,0.31],[0.13,0.12,0.31]],
+    "height": [-0.42,0.15],
+    "minimum_side": 0.10,
+    "minimum_front": -0.16,
+    "weld_distance": 0.000001,
+    "cap_color": [0.075,0.035,0.02,1],
+    "cap_roughness": 0.90,
+    "cap_material": "ArmorUnderarmLining",
+    "marker": "DetachedArmSurface",
+    "other": {
+      "bones": ["UpperArmN","ForearmN","HandN"],
+      "side": -1,
+      "profile": [[-0.58,0.32,0.45],[-0.40,0.31,0.45],[-0.24,0.29,0.45],[-0.10,0.25,0.45],[0.0,0.20,0.45],[0.13,0.12,0.45]],
+      "height": [-0.58,0.15],
+      "minimum_side": 0.10,
+      "minimum_front": -0.16
+    }
+  },
+  "review": {
+    "resolution": [900,1000],
+    "focus": [-0.11,-0.04,-0.20],
+    "distance": 5.0,
+    "size": 1.35,
+    "colors": {"UpperArmF":[0.1,0.2,1,1],"ForearmF":[0.1,1,1,1],"HandF":[1,0.1,1,1],"UpperArmN":[0.1,1,0.1,1],"ForearmN":[1,1,0.1,1]},
+    "default_color": [0.55,0.55,0.55,1]
+  }
+}
