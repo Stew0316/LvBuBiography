@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "weiyan_drag_wave"
+DisplayName = "拖刀破阵"
+Animation = &"WeiYanDragWave"
+TrailStartPhase = 0.4
+TrailEndPhase = 0.65
+ImpactPhase = 0.57
+HitKind = 1
+HitRange = 2.5
+HitArcDegrees = 100
+ShowImpactRing = false
+BladeWave = true
+AdvanceDistance = 1.4
+AdvanceStartPhase = 0.2
+AdvanceEndPhase = 0.42

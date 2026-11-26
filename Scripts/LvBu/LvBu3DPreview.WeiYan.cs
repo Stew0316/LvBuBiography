@@ -1,0 +1,62 @@
+using Godot;
+using C = LvBuBiography.LvBuCourtyard;
+using W = LvBuBiography.WeiYanSettings;
+
+namespace LvBuBiography;
+
+public partial class LvBu3DPreview
+{
+    private CharacterActor _lvBu, _weiYan;
+    private Button _attackButton, _thunderButton;
+    private Label _characterSubtitle;
+
+    private void BuildWeiYan()
+    {
+        if(CharacterOverride!=null)return;
+        _lvBu=_actor;
+        var definition=(CharacterDefinition)GD.Load<CharacterDefinition>(W.DefinitionPath).Duplicate();
+        // Movement follows Lv Bu's current resource, including future tuning.
+        definition.WalkSpeed=_lvBu.Definition.WalkSpeed;
+        definition.RunMultiplier=_lvBu.Definition.RunMultiplier;
+        definition.TurnSpeed=_lvBu.Definition.TurnSpeed;
+        definition.Gravity=_lvBu.Definition.Gravity;
+        _weiYan=GD.Load<PackedScene>(CharacterDefaults.BaseScene).Instantiate<CharacterActor>();
+        _weiYan.Name=W.NodeName;_weiYan.Definition=definition;_weiYan.Position=W.Spawn;
+        AddChild(_weiYan);_weiYan.SetHeading(C.Heading);
+        _weiYan.TrailSampled+=(inner,tip)=>_bladeFx.AddTrail(inner,tip);
+        _weiYan.SkillImpacted+=(skill,point)=>{if(skill.BladeWave)_bladeFx.Launch(_weiYan);};
+    }
+
+    private CharacterActor Companion=>_weiYan==null?null:(_actor==_weiYan?_lvBu:_weiYan);
+
+    private void SwitchCharacter()
+    {
+        if(_weiYan==null || _actor.IsActing)return;
+        _actor.Velocity=Vector3.Zero;
+        _actor=Companion;
+        _demo=false;_demoTime=0;_demoAttack=-1;
+        _fx?.Clear();_bladeFx?.Clear();UpdateCamera();UpdateCharacterControls();
+    }
+
+    private void SimulateCompanion(float delta,float rate)=>Companion?.Simulate(delta,Vector3.Zero,false,rate);
+
+    private void ResetCompanion()
+    {
+        if(_weiYan==null)return;
+        _lvBu.ResetActor(C.Start,C.Heading);_weiYan.ResetActor(W.Spawn,C.Heading);
+        UpdateCamera();
+    }
+
+    private void UpdateCharacterControls()
+    {
+        bool isWeiYan=_actor==_weiYan;
+        _attackButton.Text=isWeiYan?W.AttackLabel:SlashLabel;_thunderButton.Text=isWeiYan?W.SkillLabel:C.Thunder;
+        _attackButton.Disabled=_actor.Definition.Skills.Count==0;
+        _thunderButton.Disabled=_actor.GetSkill(_actor.Definition.SpecialSkill)==null;
+        _skinButton.Disabled=_actor.Definition.DefaultSkin==null;
+        _characterSubtitle.Text=isWeiYan?W.Subtitle:PreviewSubtitle;
+        if(isWeiYan)_status.Text=_status.Text.Replace(CharacterAppearance.BaseLabel,W.Appearance).Replace(WalkingStatus,W.WalkStatus);
+    }
+}
+
+

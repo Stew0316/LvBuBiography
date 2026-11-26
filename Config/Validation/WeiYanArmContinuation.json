@@ -1,0 +1,23 @@
+{
+  "before": "Build/WeiYan/ArmFix/Continuation/Before.blend",
+  "current": "Build/WeiYan/Combat/WeiYan_Combat.blend",
+  "output": "Build/WeiYan/ArmFix/Continuation",
+  "action": "WeiYanDragWave",
+  "model": "res://Resource/Characters/WeiYan/WeiYan.glb",
+  "combat_config": "res://Config/ArtPipeline/WeiYan/WeiYanCombat.json",
+  "runtime_report": "RuntimeArmValidation.json",
+  "bones": ["UpperArmL", "ForearmL", "HandL", "Weapon"],
+  "regression_phases": {"Idle": 0, "Walk": 0.25, "Run": 0.25, "WeiYanDiagonal": 0.5, "WeiYanSweep": 0.51, "WeiYanHeavy": 0.6},
+  "phases": [0, 0.22, 0.4, 0.49, 0.58, 0.72, 0.86, 1],
+  "region_min": [0.3, -0.7, 0.95],
+  "region_max": [0.9, 0.1, 1.7],
+  "weapon_exclusion_weight": 0.5,
+  "stretch_ratio": 2,
+  "stretch_length": 0.04,
+  "worst_edges": 8,
+  "subframes": 4,
+  "angle_tolerance_degrees": 0.1,
+  "max_grip_error": 0.002,
+  "max_rotation_step_degrees": 12,
+  "max_length_error": 0.001
+}

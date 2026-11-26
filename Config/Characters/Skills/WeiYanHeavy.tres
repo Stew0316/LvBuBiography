@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "weiyan_heavy"
+DisplayName = "踏步重劈"
+Animation = &"WeiYanHeavy"
+TrailStartPhase = 0.47
+TrailEndPhase = 0.65
+ImpactPhase = 0.6
+HitKind = 0
+HitRange = 2.55
+HitArcDegrees = 75
+ShowImpactRing = false
+BladeWave = false
+AdvanceDistance = 0.4
+AdvanceStartPhase = 0.42
+AdvanceEndPhase = 0.6

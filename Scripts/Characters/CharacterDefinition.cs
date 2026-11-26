@@ -7,6 +7,7 @@ namespace LvBuBiography;
 [GlobalClass]
 public partial class CharacterDefinition : Resource
 {
+    [Export] public string SpecialSkill { get; set; } = CharacterCombat.DefaultSpecialSkill;
     [Export] public string DisplayName { get; set; } = string.Empty;
     [Export] public PackedScene Model { get; set; }
     [Export] public CharacterSkinDefinition DefaultSkin { get; set; }

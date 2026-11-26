@@ -13,6 +13,10 @@ public partial class CharacterSkillDefinition : Resource
     [Export] public float TrailStartPhase { get; set; } = D.TrailStart;
     [Export] public float TrailEndPhase { get; set; } = D.TrailEnd;
     [Export] public float ImpactPhase { get; set; } = D.ImpactPhase;
+    [Export] public bool BladeWave { get; set; }
+    [Export] public float AdvanceDistance { get; set; }
+    [Export] public float AdvanceStartPhase { get; set; }
+    [Export] public float AdvanceEndPhase { get; set; } = D.Unit;
     [Export] public bool Lightning { get; set; }
     [Export] public AttackKind HitKind { get; set; } = AttackKind.Skill;
     [Export] public float HitRange { get; set; } = AttackSettings.Range;

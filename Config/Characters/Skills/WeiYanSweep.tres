@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "weiyan_sweep"
+DisplayName = "反手横扫"
+Animation = &"WeiYanSweep"
+TrailStartPhase = 0.24
+TrailEndPhase = 0.55
+ImpactPhase = 0.5
+HitKind = 0
+HitRange = 2.45
+HitArcDegrees = 165
+ShowImpactRing = false
+BladeWave = false
+AdvanceDistance = 0.12
+AdvanceStartPhase = 0.24
+AdvanceEndPhase = 0.51

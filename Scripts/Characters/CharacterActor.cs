@@ -93,11 +93,16 @@ public partial class CharacterActor : CharacterBody3D
             ResolveClip(Definition.RunAnimation,true);
             ConfigureLocomotionAmplitude(Definition.RunAnimation,Definition.RunArmAmplitude,Definition.RunLegAmplitude,Definition.RunBobAmplitude);
         }
+        else if(Animator.GetAnimationList().Any(name=>name.ToString()==Definition.RunAnimation.ToString() || name.ToString().EndsWith(D.PathSeparator+Definition.RunAnimation,StringComparison.Ordinal)))
+        {
+            ResolveClip(Definition.RunAnimation,true);
+            ConfigureLocomotionAmplitude(Definition.RunAnimation,Definition.RunArmAmplitude,Definition.RunLegAmplitude,Definition.RunBobAmplitude);
+        }
         if(Definition.CombatActions!=null)
             Animator.AddAnimationLibrary(CharacterCombat.LibraryKey,(AnimationLibrary)Definition.CombatActions.Duplicate(true));
         foreach(var skill in Definition.Skills)
         {
-            if(skill==null || string.IsNullOrWhiteSpace(skill.Id) || skill.PlaybackSpeed<=0 || skill.TrailStartPhase<0 || skill.TrailEndPhase<skill.TrailStartPhase || skill.TrailEndPhase>1 || skill.ImpactPhase<0 || skill.ImpactPhase>1 || !_skills.TryAdd(skill.Id,skill))
+            if(skill==null || string.IsNullOrWhiteSpace(skill.Id) || skill.PlaybackSpeed<=0 || skill.AdvanceDistance<0 || skill.AdvanceStartPhase<0 || skill.AdvanceEndPhase>1 || skill.AdvanceEndPhase<=skill.AdvanceStartPhase || skill.TrailStartPhase<0 || skill.TrailEndPhase<skill.TrailStartPhase || skill.TrailEndPhase>1 || skill.ImpactPhase<0 || skill.ImpactPhase>1 || !_skills.TryAdd(skill.Id,skill))
                 throw new InvalidOperationException(D.InvalidSkill+skill?.Id);
             if(skill.HitRange<=0 || skill.HitHeight<=0 || skill.HitArcDegrees<=0 || skill.HitArcDegrees>Mathf.RadToDeg(Mathf.Tau))
                 throw new InvalidOperationException(AttackSettings.InvalidHitShape+skill.Id);
@@ -233,7 +238,7 @@ public partial class CharacterActor : CharacterBody3D
     }
     private void CompleteLocomotionTracks()
     {
-        if(Definition.RunActions==null)return;
+        if(!_clips.ContainsKey(Definition.RunAnimation))return;
         var run=Animator.GetAnimation(_clips[Definition.RunAnimation]);
         // 老动作省略了静止骨骼的轨道。补全静止姿势，使跑步前倾能平滑恢复。
         foreach(string key in _clips.Values)
@@ -298,6 +303,14 @@ public partial class CharacterActor : CharacterBody3D
         direction.Y=0;direction=direction.LimitLength();
         float speed=Definition.WalkSpeed*(running?Definition.RunMultiplier:1)*playbackRate;
         Vector3 movement=IsActing?Vector3.Zero:direction*speed;
+        if(IsActing && ActiveSkill.AdvanceDistance>0)
+        {
+            var skill=ActiveSkill;
+            float next=Mathf.Min(D.Unit,(_actionTime+delta*playbackRate*skill.PlaybackSpeed)/_actionLength);
+            float Advance(float phase)=>Mathf.SmoothStep(0,D.Unit,Mathf.Clamp((phase-skill.AdvanceStartPhase)/(skill.AdvanceEndPhase-skill.AdvanceStartPhase),0,D.Unit));
+            float advance=(Advance(next)-Advance(ActionPhase))*skill.AdvanceDistance;
+            movement=Vector3.Back.Rotated(Vector3.Up,Heading)*advance/delta;
+        }
         Velocity=new(movement.X,IsOnFloor()?D.FloorVelocity:Velocity.Y-Definition.Gravity*delta,movement.Z);
         Vector3 before=Position;MoveAndSlide();Vector3 travel=Position-before;travel.Y=0;ActualSpeed=travel.Length()/delta;
         if(!IsActing && direction.LengthSquared()>0)
@@ -312,7 +325,7 @@ public partial class CharacterActor : CharacterBody3D
             if(ActionPhase>=skill.TrailStartPhase && previousPhase<skill.TrailEndPhase)
                 TrailSampled?.Invoke(weapon*_bladeInnerLocal,tip);
             if(!_impacted && ActionPhase>=skill.ImpactPhase)
-            {_impacted=true;AttackResolver.Resolve(this,skill);SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
+            {_impacted=true;if(!skill.BladeWave)AttackResolver.Resolve(this,skill);SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
             if(_actionTime>=_actionLength)
             {
                 ActiveSkill=null;

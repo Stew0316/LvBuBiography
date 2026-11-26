@@ -1,0 +1,578 @@
+{
+  "source": "G:/3D/Outputs/魏延黑绿重甲立绘_20261124_235135_427617/Model.glb",
+  "reference": "Source/魏延黑绿重甲立绘.png",
+  "build": "Build/WeiYan",
+  "output": "Resource/Characters/WeiYan/WeiYan.glb",
+  "texture": "Resource/Characters/WeiYan/WeiYan_Albedo.png",
+  "blend": "Build/WeiYan/WeiYan_Rigged.blend",
+  "cache": "Build/WeiYan/WeiYan_Surface_v2.blend",
+  "triangle_budget": 78000,
+  "face_preserve_weight": 0.9,
+  "texture_size": 2048,
+  "bake_margin": 12,
+  "uv_margin": 0.008,
+  "uv_angle": 66,
+  "scale": 1.4,
+  "center_x": -0.045,
+  "floor": -0.9990133643,
+  "projection": {
+    "cx": 640,
+    "cy": 626,
+    "scale": 612,
+    "size": 1280
+  },
+  "face": {
+    "left": 531,
+    "right": 695,
+    "top": 385,
+    "bottom": 550,
+    "front_depth": -0.21,
+    "side_depth": -0.08,
+    "mesh_y": [
+      380,
+      410,
+      440,
+      470,
+      500,
+      540,
+      560
+    ],
+    "image_y": [
+      380,
+      409,
+      439,
+      473,
+      501,
+      540,
+      560
+    ],
+    "center_x": 615,
+    "x_scale": 1.0
+  },
+  "palette": {
+    "armor": [
+      0.025,
+      0.03,
+      0.035,
+      1
+    ],
+    "green": [
+      0.018,
+      0.12,
+      0.012,
+      1
+    ],
+    "skin": [
+      0.77,
+      0.38,
+      0.18,
+      1
+    ],
+    "blade": [
+      0.18,
+      0.2,
+      0.23,
+      1
+    ],
+    "shaft": [
+      0.065,
+      0.055,
+      0.045,
+      1
+    ],
+    "hair": [
+      0.012,
+      0.009,
+      0.008,
+      1
+    ]
+  },
+  "normal_fade": [
+    0.05,
+    0.7
+  ],
+  "back_fade": [
+    0.04,
+    0.18
+  ],
+  "roughness": 0.74,
+  "metallic": 0.08,
+  "weight_falloff": 0.085,
+  "weight_smoothing": 10,
+  "weight_smooth_factor": 0.5,
+  "max_weights": 4,
+  "cape_depth": 0.045,
+  "arm_boundary_y": [
+    480,
+    600,
+    700,
+    830,
+    925
+  ],
+  "arm_boundary_x": [
+    220,
+    215,
+    220,
+    200,
+    210
+  ],
+  "weapon_shaft": [
+    [
+      990,
+      460
+    ],
+    [
+      864,
+      1230
+    ]
+  ],
+  "weapon_width": 28,
+  "weapon_blade_y": 467,
+  "weapon_blade_x": 910,
+  "weapon_tassel_x": 1000,
+  "weapon_tassel_bottom": 800,
+  "hand_box": [
+    872,
+    970,
+    735,
+    835
+  ],
+  "free_hand_box": [
+    337,
+    435,
+    830,
+    920
+  ],
+  "head_bottom": 550,
+  "shoulder_top": 478,
+  "leg_top": 990,
+  "boot_top": 1140,
+  "fps": 30,
+  "animations": {
+    "Idle": {
+      "frames": 90,
+      "stride": 0,
+      "lift": 0,
+      "bob": 0,
+      "arm": 0,
+      "lean": 0,
+      "cape": 0.025,
+      "crouch": 0
+    },
+    "Walk": {
+      "frames": 32,
+      "stride": 0.2,
+      "lift": 0.075,
+      "bob": 0.018,
+      "arm": 0.13,
+      "lean": 0.025,
+      "cape": 0.055,
+      "crouch": 0.065
+    },
+    "Run": {
+      "frames": 24,
+      "stride": 0.27,
+      "lift": 0.15,
+      "bob": 0.025,
+      "arm": 0.22,
+      "lean": 0.085,
+      "cape": 0.11,
+      "crouch": 0.11
+    }
+  },
+  "bones": [
+    [
+      "Root",
+      null,
+      [
+        615,
+        1237,
+        0
+      ],
+      [
+        615,
+        1180,
+        0
+      ]
+    ],
+    [
+      "Pelvis",
+      "Root",
+      [
+        615,
+        890,
+        -0.03
+      ],
+      [
+        615,
+        775,
+        -0.03
+      ]
+    ],
+    [
+      "Spine",
+      "Pelvis",
+      [
+        615,
+        775,
+        -0.03
+      ],
+      [
+        615,
+        660,
+        -0.07
+      ]
+    ],
+    [
+      "Chest",
+      "Spine",
+      [
+        615,
+        660,
+        -0.07
+      ],
+      [
+        615,
+        535,
+        -0.09
+      ]
+    ],
+    [
+      "Neck",
+      "Chest",
+      [
+        615,
+        535,
+        -0.1
+      ],
+      [
+        615,
+        500,
+        -0.12
+      ]
+    ],
+    [
+      "Head",
+      "Neck",
+      [
+        615,
+        500,
+        -0.12
+      ],
+      [
+        615,
+        310,
+        -0.12
+      ]
+    ],
+    [
+      "Plume",
+      "Head",
+      [
+        625,
+        265,
+        -0.13
+      ],
+      [
+        730,
+        175,
+        -0.13
+      ]
+    ],
+    [
+      "UpperArmR",
+      "Chest",
+      [
+        439,
+        550,
+        -0.13
+      ],
+      [
+        390,
+        718,
+        -0.17
+      ]
+    ],
+    [
+      "ForearmR",
+      "UpperArmR",
+      [
+        390,
+        718,
+        -0.17
+      ],
+      [
+        385,
+        845,
+        -0.23
+      ]
+    ],
+    [
+      "HandR",
+      "ForearmR",
+      [
+        385,
+        845,
+        -0.23
+      ],
+      [
+        385,
+        897,
+        -0.23
+      ]
+    ],
+    [
+      "UpperArmL",
+      "Chest",
+      [
+        792,
+        550,
+        -0.13
+      ],
+      [
+        830,
+        715,
+        -0.19
+      ]
+    ],
+    [
+      "ForearmL",
+      "UpperArmL",
+      [
+        830,
+        715,
+        -0.19
+      ],
+      [
+        912,
+        770,
+        -0.28
+      ]
+    ],
+    [
+      "HandL",
+      "ForearmL",
+      [
+        912,
+        770,
+        -0.28
+      ],
+      [
+        942,
+        790,
+        -0.28
+      ]
+    ],
+    [
+      "Weapon",
+      "HandL",
+      [
+        939,
+        786,
+        -0.3
+      ],
+      [
+        990,
+        470,
+        -0.3
+      ]
+    ],
+    [
+      "ThighR",
+      "Pelvis",
+      [
+        528,
+        900,
+        -0.09
+      ],
+      [
+        492,
+        1060,
+        -0.13
+      ]
+    ],
+    [
+      "ShinR",
+      "ThighR",
+      [
+        492,
+        1060,
+        -0.13
+      ],
+      [
+        476,
+        1174,
+        -0.18
+      ]
+    ],
+    [
+      "FootR",
+      "ShinR",
+      [
+        476,
+        1174,
+        -0.18
+      ],
+      [
+        476,
+        1210,
+        -0.3
+      ]
+    ],
+    [
+      "ThighL",
+      "Pelvis",
+      [
+        699,
+        900,
+        -0.09
+      ],
+      [
+        728,
+        1060,
+        -0.13
+      ]
+    ],
+    [
+      "ShinL",
+      "ThighL",
+      [
+        728,
+        1060,
+        -0.13
+      ],
+      [
+        747,
+        1174,
+        -0.18
+      ]
+    ],
+    [
+      "FootL",
+      "ShinL",
+      [
+        747,
+        1174,
+        -0.18
+      ],
+      [
+        747,
+        1210,
+        -0.3
+      ]
+    ],
+    [
+      "Cape",
+      "Chest",
+      [
+        615,
+        570,
+        0.06
+      ],
+      [
+        615,
+        850,
+        0.14
+      ]
+    ],
+    [
+      "CapeTail",
+      "Cape",
+      [
+        615,
+        850,
+        0.14
+      ],
+      [
+        615,
+        1130,
+        0.23
+      ]
+    ]
+  ],
+  "render": {
+    "resolution": 900,
+    "samples": 24,
+    "camera_scale": 3.25,
+    "distance": 8,
+    "focus": [
+      0,
+      0,
+      1.4
+    ],
+    "world_strength": 0.6,
+    "world": [
+      0.15,
+      0.17,
+      0.2,
+      1
+    ],
+    "light_size": 5,
+    "key_position": [
+      -3,
+      -4,
+      6
+    ],
+    "key_energy": 450,
+    "fill_position": [
+      4,
+      -3,
+      3
+    ],
+    "fill_energy": 250,
+    "rim_position": [
+      1,
+      4,
+      5
+    ],
+    "rim_energy": 450
+  },
+  "final_smoothing": 24,
+  "lower_weapon_x": 856,
+  "lower_weapon_y": 850,
+  "lower_weapon_depth": -0.22,
+  "ankle_blend": 42,
+  "tabard_half_width": 75,
+  "tabard_y": [
+    800,
+    1045
+  ],
+  "ik_reach": 0.998,
+  "cape_depth_y": [
+    500,
+    1100,
+    1200
+  ],
+  "cape_depth_values": [
+    0.045,
+    0.045,
+    0.15
+  ],
+  "leg_weight_top": 850,
+  "exclusion_penalty": 10,
+  "cape_phase_lag": 0.5,
+  "green_red_ratio": 1.3,
+  "cape_weight_span": 400,
+  "cape_side_depth": -0.15,
+  "cloth_sway_ratio": 0.3333333333333333,
+  "cape_boundary_y": [
+    650,
+    900,
+    1180
+  ],
+  "holding_arm_swing": 0.35,
+  "green_blue_ratio": 1.2,
+  "cape_boundary_x": [
+    280,
+    280,
+    190
+  ],
+  "hand_depth": -0.2,
+  "torso_twist_ratio": 0.25,
+  "weight_quantization": 255,
+  "weapon_depth": -0.15,
+  "cape_weight_start": 700,
+  "head_half_width": 182.85714285714286,
+  "plume_y": 265,
+  "trim_depth": -0.08
+}

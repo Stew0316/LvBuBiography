@@ -18,5 +18,7 @@
     <Compile Include="Build/Validation/LvBu3DPreview.IdlePoseValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.IdlePoseValidation.cs')" />
     <Compile Include="Build/Tools/LvBuCourtyardBaker*.cs" Condition="'$(Configuration)' == 'Debug'" />
     <Compile Include="Build/Tools/ExportCharacterActions.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Tools/ExportCharacterActions.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.WeiYanValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.WeiYanValidation.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.WeiYanCombatValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.WeiYanCombatValidation.cs')" />
   </ItemGroup>
 </Project>
