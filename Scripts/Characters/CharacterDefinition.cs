@@ -7,6 +7,7 @@ namespace LvBuBiography;
 [GlobalClass]
 public partial class CharacterDefinition : Resource
 {
+    [Export] public float MaxHealth { get; set; } = BattleSettings.MaxHealth;
     [Export] public string SpecialSkill { get; set; } = CharacterCombat.DefaultSpecialSkill;
     [Export] public string DisplayName { get; set; } = string.Empty;
     [Export] public PackedScene Model { get; set; }
@@ -45,6 +46,7 @@ public partial class CharacterDefinition : Resource
     [Export] public float WalkAnimationMaxSpeed { get; set; } = D.WalkAnimationMaxSpeed;
     [Export] public float RunAnimationMaxSpeed { get; set; } = D.RunAnimationMaxSpeed;
     [Export] public float RunMultiplier { get; set; } = D.RunMultiplier;
+    [Export] public float SprintMultiplier { get; set; } = D.SprintMultiplier;
     [Export] public float TurnSpeed { get; set; } = D.TurnSpeed;
     [Export] public float Gravity { get; set; } = D.Gravity;
     [Export] public float ColliderRadius { get; set; } = D.ColliderRadius;

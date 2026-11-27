@@ -20,5 +20,6 @@
     <Compile Include="Build/Tools/ExportCharacterActions.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Tools/ExportCharacterActions.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.WeiYanValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.WeiYanValidation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.WeiYanCombatValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.WeiYanCombatValidation.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.BattleValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.BattleValidation.cs')" />
   </ItemGroup>
 </Project>

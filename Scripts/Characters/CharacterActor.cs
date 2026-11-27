@@ -23,6 +23,10 @@ public partial class CharacterActor : CharacterBody3D
     public bool IsMoving => !IsActing && ActualSpeed > D.MovingThreshold;
     public bool IsRunning => IsMoving && CurrentClip == Definition.RunAnimation;
     public bool IsWalking => IsMoving && !IsRunning;
+    public bool IsSprinting { get; private set; }
+    private SprintWind _sprintWind;
+    public float GetMovementSpeed(bool sprinting) => Definition.WalkSpeed * Definition.RunMultiplier *
+        (sprinting ? Definition.SprintMultiplier : D.Unit);
     public float ActualSpeed { get; private set; }
     public float Heading { get; private set; }
     public float ActionPhase { get; private set; }
@@ -57,7 +61,11 @@ public partial class CharacterActor : CharacterBody3D
            Definition.RunArmAmplitude<=0 || Definition.RunLegAmplitude<=0 || Definition.RunBobAmplitude<=0 ||
            Definition.WalkAnimationMaxSpeed<=0 || Definition.RunAnimationMaxSpeed<=0)
             throw new InvalidOperationException(D.InvalidWalkAmplitude);
-        CollisionLayer=D.ActorLayer;CollisionMask=D.GroundLayer;FloorSnapLength=Definition.FloorSnap;
+        if(Definition.MaxHealth<=0)throw new InvalidOperationException(BattleSettings.InvalidHealth);
+        ResetBattle();
+        if(Definition.SprintMultiplier<D.Unit)throw new InvalidOperationException(D.InvalidSpeed);
+        _sprintWind=new SprintWind {Name=SprintWindSettings.NodeName};AddChild(_sprintWind);
+        CollisionLayer=D.ActorLayer|AttackSettings.TargetLayer;CollisionMask=D.GroundLayer|D.ActorLayer;FloorSnapLength=Definition.FloorSnap;
         AddChild(new CollisionShape3D {Name=D.ColliderNode,Position=Vector3.Up*Definition.ColliderHeight*D.Half,Shape=new CapsuleShape3D {Radius=Definition.ColliderRadius,Height=Definition.ColliderHeight}});
         Visual=new Node3D {Name=D.VisualNode};AddChild(Visual);
         var model=Definition.Model.Instantiate<Node3D>();
@@ -102,6 +110,7 @@ public partial class CharacterActor : CharacterBody3D
             Animator.AddAnimationLibrary(CharacterCombat.LibraryKey,(AnimationLibrary)Definition.CombatActions.Duplicate(true));
         foreach(var skill in Definition.Skills)
         {
+            if(skill!=null && skill.CooldownSeconds<0)throw new InvalidOperationException(BattleSettings.InvalidHealth);
             if(skill==null || string.IsNullOrWhiteSpace(skill.Id) || skill.PlaybackSpeed<=0 || skill.AdvanceDistance<0 || skill.AdvanceStartPhase<0 || skill.AdvanceEndPhase>1 || skill.AdvanceEndPhase<=skill.AdvanceStartPhase || skill.TrailStartPhase<0 || skill.TrailEndPhase<skill.TrailStartPhase || skill.TrailEndPhase>1 || skill.ImpactPhase<0 || skill.ImpactPhase>1 || !_skills.TryAdd(skill.Id,skill))
                 throw new InvalidOperationException(D.InvalidSkill+skill?.Id);
             if(skill.HitRange<=0 || skill.HitHeight<=0 || skill.HitArcDegrees<=0 || skill.HitArcDegrees>Mathf.RadToDeg(Mathf.Tau))
@@ -270,7 +279,8 @@ public partial class CharacterActor : CharacterBody3D
     }
     public bool TryUseSkill(string id)
     {
-        if(IsActing || !_skills.TryGetValue(id,out var skill))return false;
+        if(IsDefeated || IsActing || GetCooldownRemaining(id)>0 || !_skills.TryGetValue(id,out var skill))return false;
+        if(skill.CooldownSeconds>0)_cooldowns[id]=skill.CooldownSeconds;
         _basicAttackQueued=false;
         int comboIndex=Definition.BasicCombo.IndexOf(id);
         _nextComboIndex=comboIndex<0?0:(comboIndex+1)%Definition.BasicCombo.Count;
@@ -280,6 +290,7 @@ public partial class CharacterActor : CharacterBody3D
     }
     public bool TryUseBasicAttack()
     {
+        if(IsDefeated)return false;
         if(Definition.BasicCombo.Count==0)return false;
         if(IsActing)
         {
@@ -291,6 +302,8 @@ public partial class CharacterActor : CharacterBody3D
     }
     public void ResetActor(Vector3 position,float heading)
     {
+        ResetBattle();
+        IsSprinting=false;_sprintWind?.Clear();
         Position=position;Velocity=Vector3.Zero;ActualSpeed=0;ActiveSkill=null;_actionTime=0;ActionPhase=0;
         _nextComboIndex=0;_basicAttackQueued=false;
         SetHeading(heading);Play(Definition.IdleAnimation,true);
@@ -300,8 +313,11 @@ public partial class CharacterActor : CharacterBody3D
     public void Simulate(float delta,Vector3 direction,bool running,float playbackRate)
     {
         if(delta<=0 || playbackRate<=0)return;
+        TickCooldowns(delta*playbackRate);
+        IsSprinting=false;
+        if(IsDefeated){Velocity=Vector3.Zero;ActualSpeed=0;_sprintWind.Advance(delta*playbackRate,false,GlobalPosition,Vector3.Zero);return;}
         direction.Y=0;direction=direction.LimitLength();
-        float speed=Definition.WalkSpeed*(running?Definition.RunMultiplier:1)*playbackRate;
+        float speed=GetMovementSpeed(running)*playbackRate;
         Vector3 movement=IsActing?Vector3.Zero:direction*speed;
         if(IsActing && ActiveSkill.AdvanceDistance>0)
         {
@@ -336,13 +352,16 @@ public partial class CharacterActor : CharacterBody3D
         else
         {
             bool moving=ActualSpeed>D.MovingThreshold;
-            bool run=moving && running && _clips.ContainsKey(Definition.RunAnimation);
+            bool run=moving && _clips.ContainsKey(Definition.RunAnimation);
             Play(moving?(run?Definition.RunAnimation:Definition.WalkAnimation):Definition.IdleAnimation);
             float sourceSpeed=run?Definition.SourceRunSpeed:Definition.SourceWalkSpeed*Definition.WalkLegAmplitude;
             // 步行和跑步各自按制作时的步幅匹配实际位移，堵墙后停止踏步。
             float maxAnimationSpeed=run?Definition.RunAnimationMaxSpeed:Definition.WalkAnimationMaxSpeed;
+            if(run && running)maxAnimationSpeed*=D.SprintAnimationMultiplier;
             float animationSpeed=Mathf.Min(ActualSpeed/(sourceSpeed*Definition.ModelScale),maxAnimationSpeed*playbackRate);
             Animator.Advance(moving?delta*animationSpeed:delta*playbackRate*Definition.IdlePlaybackSpeed);
         }
+        IsSprinting=running && IsRunning && ActualSpeed>=GetMovementSpeed(false)*playbackRate*SprintWindSettings.MinimumSpeedRatio;
+        _sprintWind.Advance(delta*playbackRate,IsSprinting,GlobalPosition,travel);
     }
 }

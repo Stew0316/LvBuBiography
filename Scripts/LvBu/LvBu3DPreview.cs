@@ -58,6 +58,7 @@ public partial class LvBu3DPreview : Node3D
         SetupIdlePoseValidation();
         SetupWeiYanValidation();
         SetupWeiYanCombatValidation();
+        SetupBattleValidation();
     }
     partial void SetupValidation();
     partial void SetupModularValidation();
@@ -67,6 +68,7 @@ public partial class LvBu3DPreview : Node3D
     partial void SetupIdlePoseValidation();
     partial void SetupWeiYanValidation();
     partial void SetupWeiYanCombatValidation();
+    partial void SetupBattleValidation();
 
     private void BuildActor()
     {
@@ -159,6 +161,7 @@ public partial class LvBu3DPreview : Node3D
     {
         if(input is InputEventKey key && key.Pressed && !key.Echo)
         {
+            if(key.PhysicalKeycode==BattleSettings.AiKey){_combatAiEnabled=!_combatAiEnabled;_weiYanAi.Reset();return;}
             if(key.PhysicalKeycode==WeiYanSettings.SwitchKey){SwitchCharacter();return;}
             switch(key.PhysicalKeycode)
             {
@@ -184,12 +187,18 @@ public partial class LvBu3DPreview : Node3D
     {
         var canvas=new CanvasLayer();AddChild(canvas);
         var root=new Control {MouseFilter=Control.MouseFilterEnum.Ignore};canvas.AddChild(root);root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        if(_weiYan!=null)root.AddChild(new CharacterHealthBar {Name=BattleSettings.HealthBarNode,Actor=_weiYan,Camera=_camera});
         var titlePanel=new PanelContainer {Position=C.TitlePosition,MouseFilter=Control.MouseFilterEnum.Ignore};root.AddChild(titlePanel);
         titlePanel.AddThemeStyleboxOverride(C.PanelStyle,new StyleBoxFlat {BgColor=C.TitlePanel,ContentMarginLeft=C.BodySize,ContentMarginRight=C.Margin,ContentMarginTop=C.ButtonGap,ContentMarginBottom=C.MarginY});
         var title=new VBoxContainer();titlePanel.AddChild(title);
         title.AddChild(new Label {Text=C.Title,Theme=ChineseTheme(C.TitleSize),Modulate=C.TitleColor});
         _characterSubtitle=new Label {Text=PreviewSubtitle,Theme=ChineseTheme(C.BodySize),Modulate=C.SubtitleColor};title.AddChild(_characterSubtitle);
         title.AddChild(new Label {Text=TrainingDummySettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor});
+        if(_weiYan!=null)
+        {
+            _aiButton=AddButton(title,BattleSettings.AiOn,()=>{_combatAiEnabled=!_combatAiEnabled;_weiYanAi.Reset();});
+            title.AddChild(new Label {Text=BattleSettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor});
+        }
         var panel=new PanelContainer();root.AddChild(panel);panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomWide);
         panel.OffsetLeft=C.PanelSide;panel.OffsetRight=-C.PanelSide;panel.OffsetTop=-C.PanelHeight;panel.OffsetBottom=-C.PanelBottom;
         panel.AddThemeStyleboxOverride(C.PanelStyle,new StyleBoxFlat {BgColor=C.Panel,BorderColor=C.BorderColor,BorderWidthTop=C.Border,ContentMarginLeft=C.Margin,ContentMarginRight=C.Margin,ContentMarginTop=C.MarginY,ContentMarginBottom=C.MarginY,CornerRadiusTopLeft=C.Corner,CornerRadiusTopRight=C.Corner});
@@ -206,7 +215,7 @@ public partial class LvBu3DPreview : Node3D
         rows.AddChild(new Label {Text=_weiYan==null?HelpText:WeiYanSettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor});
     }
     private void ToggleSkin(){if(_actor.Definition.DefaultSkin!=null)_actor.EquipSkin(_actor.EquippedSkin==null?_actor.Definition.DefaultSkin:null);}
-    private static Button AddButton(HBoxContainer row,string text,Action action)
+    private static Button AddButton(BoxContainer row,string text,Action action)
     {
         var button=new Button {Text=text,Theme=ChineseTheme(C.BodySize),CustomMinimumSize=C.ButtonMinimum,FocusMode=Control.FocusModeEnum.None};
         button.Pressed+=action;row.AddChild(button);return button;

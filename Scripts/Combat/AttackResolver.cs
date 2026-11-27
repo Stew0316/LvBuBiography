@@ -22,6 +22,7 @@ public static class AttackResolver
             Shape = shape,
             Transform = new Transform3D(Basis.Identity, source.GlobalPosition + Vector3.Up * skill.HitHeight * CharacterDefaults.Half),
             CollisionMask = C.TargetLayer,
+            Exclude = new Godot.Collections.Array<Rid> { source.GetRid() },
             CollideWithBodies = true,
             CollideWithAreas = false
         };
@@ -30,7 +31,7 @@ public static class AttackResolver
         forward = forward.Normalized();
         foreach (var result in source.GetWorld3D().DirectSpaceState.IntersectShape(query, C.MaxTargets))
         {
-            if (result[C.ColliderKey].AsGodotObject() is not Node3D node || node is not IAttackTarget target) continue;
+            if (result[C.ColliderKey].AsGodotObject() is not Node3D node || node == source || node is not IAttackTarget target) continue;
             Vector3 offset = node.GlobalPosition - source.GlobalPosition;
             offset.Y = 0;
             float distance = offset.Length();

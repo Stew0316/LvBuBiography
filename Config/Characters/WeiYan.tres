@@ -22,8 +22,8 @@ SourceWalkSpeed = 1.72
 SourceRunSpeed = 3.4
 WalkAnimationMaxSpeed = 1.4
 RunAnimationMaxSpeed = 1.3
-ColliderRadius = 0.28
-ColliderHeight = 1.9
+ColliderRadius = 0.7
+ColliderHeight = 2.2
 
 BasicCombo = Array[String](["weiyan_diagonal", "weiyan_sweep", "weiyan_heavy"])
 SpecialSkill = "weiyan_drag_wave"

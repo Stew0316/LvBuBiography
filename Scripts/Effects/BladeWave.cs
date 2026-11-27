@@ -15,6 +15,7 @@ public partial class BladeWave : Node3D
     public int WaveCount=>_waves.Count;
     private sealed class Wave
     {
+        public Rid Source;
         public Vector3 Position,Forward;
         public float Age,Travel,EndedAt;
         public bool Ended,Hit;
@@ -41,7 +42,7 @@ public partial class BladeWave : Node3D
     public void Launch(CharacterActor actor)
     {
         var forward=actor.GlobalBasis*Vector3.Back.Rotated(Vector3.Up,actor.Heading);forward.Y=0;forward=forward.Normalized();
-        _waves.Add(new Wave {Position=actor.GlobalPosition+Vector3.Up*C.Height+forward*C.SpawnForward,Forward=forward});
+        _waves.Add(new Wave {Source=actor.GetRid(),Position=actor.GlobalPosition+Vector3.Up*C.Height+forward*C.SpawnForward,Forward=forward});
         TotalSpawned++;
     }
     public void Clear(){_waves.Clear();_trail.Clear();_mesh.ClearSurfaces();}
@@ -58,6 +59,7 @@ public partial class BladeWave : Node3D
             using var shape=new BoxShape3D {Size=new Vector3(C.Width,C.HitHeight,C.Depth)};
             var basis=Basis.Identity.Rotated(Vector3.Up,Mathf.Atan2(wave.Forward.X,wave.Forward.Z));
             using var query=new PhysicsShapeQueryParameters3D {Shape=shape,
+                Exclude=new Godot.Collections.Array<Rid> {wave.Source},
                 Transform=new Transform3D(basis,wave.Position),
                 CollisionMask=AttackSettings.TargetLayer|CharacterDefaults.GroundLayer,CollideWithBodies=true,CollideWithAreas=false};
             var space=GetWorld3D().DirectSpaceState;

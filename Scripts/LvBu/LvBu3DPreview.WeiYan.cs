@@ -9,6 +9,9 @@ public partial class LvBu3DPreview
     private CharacterActor _lvBu, _weiYan;
     private Button _attackButton, _thunderButton;
     private Label _characterSubtitle;
+    private readonly WeiYanCombatAi _weiYanAi = new();
+    private bool _combatAiEnabled = true;
+    private Button _aiButton;
 
     private void BuildWeiYan()
     {
@@ -38,11 +41,17 @@ public partial class LvBu3DPreview
         _fx?.Clear();_bladeFx?.Clear();UpdateCamera();UpdateCharacterControls();
     }
 
-    private void SimulateCompanion(float delta,float rate)=>Companion?.Simulate(delta,Vector3.Zero,false,rate);
+    private void SimulateCompanion(float delta,float rate)
+    {
+        if(Companion==_weiYan && _weiYan!=null)
+            _weiYanAi.Simulate(_weiYan,_lvBu,delta,rate,_combatAiEnabled && !_demo);
+        else Companion?.Simulate(delta,Vector3.Zero,false,rate);
+    }
 
     private void ResetCompanion()
     {
         if(_weiYan==null)return;
+        _weiYanAi.Reset();
         _lvBu.ResetActor(C.Start,C.Heading);_weiYan.ResetActor(W.Spawn,C.Heading);
         UpdateCamera();
     }
@@ -51,10 +60,15 @@ public partial class LvBu3DPreview
     {
         bool isWeiYan=_actor==_weiYan;
         _attackButton.Text=isWeiYan?W.AttackLabel:SlashLabel;_thunderButton.Text=isWeiYan?W.SkillLabel:C.Thunder;
-        _attackButton.Disabled=_actor.Definition.Skills.Count==0;
-        _thunderButton.Disabled=_actor.GetSkill(_actor.Definition.SpecialSkill)==null;
+        float cooldown=_actor.GetCooldownRemaining(_actor.Definition.SpecialSkill);
+        if(cooldown>0)_thunderButton.Text=string.Format(BattleSettings.CooldownFormat,_thunderButton.Text,cooldown);
+        _attackButton.Disabled=_paused || _actor.IsDefeated || _actor.Definition.Skills.Count==0;
+        _thunderButton.Disabled=_paused || _actor.IsDefeated || _actor.IsActing || cooldown>0 || _actor.GetSkill(_actor.Definition.SpecialSkill)==null;
+        if(_aiButton!=null)_aiButton.Text=_combatAiEnabled?BattleSettings.AiOn:BattleSettings.AiOff;
         _skinButton.Disabled=_actor.Definition.DefaultSkin==null;
         _characterSubtitle.Text=isWeiYan?W.Subtitle:PreviewSubtitle;
+        _status.Text+=C.StatusSeparator+string.Format(BattleSettings.HealthFormat,_actor.Definition.DisplayName,_actor.Health,_actor.Definition.MaxHealth);
+        if(_actor.IsDefeated)_status.Text+=C.StatusSeparator+BattleSettings.Defeated;
         if(isWeiYan)_status.Text=_status.Text.Replace(CharacterAppearance.BaseLabel,W.Appearance).Replace(WalkingStatus,W.WalkStatus);
     }
 }

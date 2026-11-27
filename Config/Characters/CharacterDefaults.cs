@@ -22,6 +22,8 @@ public static class CharacterDefaults
     public static readonly string[] WalkLegBones = { "ThighN", "ShinN", "FootN", "ThighF", "ShinF", "FootF" };
     public const float Unit = 1f, Half = 0.5f, AnimationBlend = 0.12f, MovingThreshold = 0.015f;
     public const float WalkSpeed = 0.75f, RunMultiplier = 1.7f, SourceWalkSpeed = 0.25f;
+    public const float SprintMultiplier = 1.5f, SprintAnimationMultiplier = 1.2f;
+    public const string SprintStatus = "疾跑 · 1.5 倍速度";
     public const float Gravity = 12f, FloorVelocity = -0.1f, TurnSpeed = 12f;
     public const float ColliderRadius = 0.25f, ColliderHeight = 1.6f, FloorSnap = 0.25f;
     public const uint ActorLayer = 2, GroundLayer = 1;

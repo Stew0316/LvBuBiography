@@ -6,6 +6,7 @@ namespace LvBuBiography;
 [GlobalClass]
 public partial class CharacterSkillDefinition : Resource
 {
+    [Export] public float CooldownSeconds { get; set; } = BattleSettings.NoCooldown;
     [Export] public string Id { get; set; } = string.Empty;
     [Export] public string DisplayName { get; set; } = string.Empty;
     [Export] public StringName Animation { get; set; } = string.Empty;
