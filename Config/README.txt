@@ -31,17 +31,6 @@ Effects/                            多个角色、场景共用的特效
   MartialSkillFxSettings.cs          横扫、突刺特效参数与发光乘色 EmissionTint
   WarGodAuraSettings.cs              武神特效参数与发光乘色 EmissionTint
 
-UI/                                 通用界面组件
-  SkewLabelSettings.cs               标签倾斜默认值、编辑范围和着色器参数名
-  SkewLabel.gdshader                 标签倾斜着色器
-
-Editor/                             编辑器插件
-  SkewLabelPluginSettings.cs         组件注册名称、脚本与图标路径
-  UidAssignerSettings.cs             UID 元数据键、菜单、错误文案与格式
-
-Common/                             通用基础设施
-  JsonSettings.cs                   JSON 工具错误文案、缩进和路径分隔符
-
 ArtPipeline/LvBu/                   吕布的模型制作参数
   Body/                             原始模型处理、骨架定义、身体与战甲拆分
     LvBuHandBinding.json             左手手指表面归属、戟杆分离及手腕接缝绑定
@@ -91,6 +80,7 @@ Tools/                              本机制作与启动环境
 
 维护约定
 
+根目录 Config 只管理主项目配置。BaseSource、addons 等子模块的静态值和配置保留在各自子模块内，不为了主项目配置抽取而修改子模块，也不让子模块依赖主项目 Config。
 新增配置先归入对应功能目录；根目录只放目录说明。
 角色、皮肤与技能继续使用 .tres；场景配置使用 .tscn；制作参数使用 .json。
 现有配置值未因这次归类调整。战甲版和农家版仍是两个独立模型。
