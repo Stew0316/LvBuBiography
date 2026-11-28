@@ -12,6 +12,8 @@
   "grip_rest": [0.345,0.115,-0.390],
   "shaft_radius": 0.014, "shaft_bottom": -0.08, "shaft_top": 0.42,
   "grip_span": [-0.06,0.20], "wrap_radius": 0.016, "wrap_pitch": 0.023,
+  "wrap_seam_pitch_ratio": 0.2, "wrap_seam_radius_multiplier": 1.03,
+  "ik_reach_ratio": 0.995,
   "ferrule_span": [0.38,0.46], "ferrule_radius": 0.024,
   "guard_span": [0.415,0.435], "guard_radius": 0.047,
   "pommel_span": [-0.10,-0.065], "pommel_radius": 0.020,

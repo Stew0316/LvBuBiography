@@ -56,10 +56,26 @@ public partial class LvBu3DPreview
         UpdateCamera();
     }
 
+    private void UpdateOrdinarySkillButton(Button button,string id,string label)
+    {
+        button.Visible=_actor.GetSkill(id)!=null;
+        float cooldown=_actor.GetCooldownRemaining(id);
+        button.Text=cooldown>0?string.Format(BattleSettings.CooldownFormat,label,cooldown):label;
+        button.Disabled=_paused || _actor.IsDefeated || _actor.IsActing || cooldown>0;
+    }
     private void UpdateCharacterControls()
     {
         bool isWeiYan=_actor==_weiYan;
-        _attackButton.Text=isWeiYan?W.AttackLabel:SlashLabel;_thunderButton.Text=isWeiYan?W.SkillLabel:C.Thunder;
+        bool hasNewSkills=_actor.GetSkill(LvBuSkillSettings.SweepId)!=null;
+        _attackButton.Text=isWeiYan?W.AttackLabel:SlashLabel;_thunderButton.Text=isWeiYan?W.SkillLabel:hasNewSkills?LvBuSkillSettings.ThunderLabel:C.Thunder;
+        UpdateOrdinarySkillButton(_sweepButton,LvBuSkillSettings.SweepId,LvBuSkillSettings.SweepLabel);
+        UpdateOrdinarySkillButton(_dashButton,LvBuSkillSettings.DashId,LvBuSkillSettings.DashLabel);
+        _helpLabel.Text=isWeiYan?W.Help:hasNewSkills?LvBuSkillSettings.Help:HelpText;
+        _ultimateButton.Visible=_rageBar.Visible=_actor.SupportsUltimate;
+        _ultimateButton.Disabled=_paused || !_actor.CanUseUltimate;
+        _ultimateButton.Text=_actor.IsUltimateActive?string.Format(WarGodSettings.DurationFormat,_actor.UltimateRemaining):
+            _actor.Rage>=WarGodSettings.MaxRage?WarGodSettings.ReadyLabel:string.Format(WarGodSettings.RageFormat,_actor.Rage,WarGodSettings.MaxRage);
+        _rageBar.Value=_actor.IsUltimateActive?_actor.UltimateRemaining/WarGodSettings.Duration*WarGodSettings.MaxRage:_actor.Rage;
         float cooldown=_actor.GetCooldownRemaining(_actor.Definition.SpecialSkill);
         if(cooldown>0)_thunderButton.Text=string.Format(BattleSettings.CooldownFormat,_thunderButton.Text,cooldown);
         _attackButton.Disabled=_paused || _actor.IsDefeated || _actor.Definition.Skills.Count==0;

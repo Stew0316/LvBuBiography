@@ -49,6 +49,9 @@ public partial class CharacterActor : CharacterBody3D
     private Vector3 _bladeTipLocal, _bladeInnerLocal;
     private float _actionTime, _actionLength;
     private bool _impacted;
+    private bool _advanceBlocked;
+    private readonly HashSet<ulong> _advanceHitTargets = new();
+    private MartialSkillFx _martialFx;
     private int _nextComboIndex;
     private bool _basicAttackQueued;
 
@@ -65,6 +68,8 @@ public partial class CharacterActor : CharacterBody3D
         ResetBattle();
         if(Definition.SprintMultiplier<D.Unit)throw new InvalidOperationException(D.InvalidSpeed);
         _sprintWind=new SprintWind {Name=SprintWindSettings.NodeName};AddChild(_sprintWind);
+        _martialFx=new MartialSkillFx();AddChild(_martialFx);
+        if(SupportsUltimate){_warGodAura=new WarGodAura();AddChild(_warGodAura);}
         CollisionLayer=D.ActorLayer|AttackSettings.TargetLayer;CollisionMask=D.GroundLayer|D.ActorLayer;FloorSnapLength=Definition.FloorSnap;
         AddChild(new CollisionShape3D {Name=D.ColliderNode,Position=Vector3.Up*Definition.ColliderHeight*D.Half,Shape=new CapsuleShape3D {Radius=Definition.ColliderRadius,Height=Definition.ColliderHeight}});
         Visual=new Node3D {Name=D.VisualNode};AddChild(Visual);
@@ -279,12 +284,15 @@ public partial class CharacterActor : CharacterBody3D
     }
     public bool TryUseSkill(string id)
     {
+        if((id==WarGodSettings.AwakenId || id==WarGodSettings.FinishId) && !_castingUltimate)return false;
         if(IsDefeated || IsActing || GetCooldownRemaining(id)>0 || !_skills.TryGetValue(id,out var skill))return false;
         if(skill.CooldownSeconds>0)_cooldowns[id]=skill.CooldownSeconds;
         _basicAttackQueued=false;
         int comboIndex=Definition.BasicCombo.IndexOf(id);
         _nextComboIndex=comboIndex<0?0:(comboIndex+1)%Definition.BasicCombo.Count;
         ActiveSkill=skill;_actionTime=0;ActionPhase=0;_impacted=false;
+        _advanceBlocked=false;_advanceHitTargets.Clear();
+        _rageFromAttack=0;
         _actionLength=(float)Animator.GetAnimation(_clips[skill.Animation]).Length;
         Play(skill.Animation,true);SkillStarted?.Invoke(skill);return true;
     }
@@ -304,22 +312,25 @@ public partial class CharacterActor : CharacterBody3D
     {
         ResetBattle();
         IsSprinting=false;_sprintWind?.Clear();
+        _martialFx?.Clear();_advanceHitTargets.Clear();_advanceBlocked=false;
         Position=position;Velocity=Vector3.Zero;ActualSpeed=0;ActiveSkill=null;_actionTime=0;ActionPhase=0;
         _nextComboIndex=0;_basicAttackQueued=false;
         SetHeading(heading);Play(Definition.IdleAnimation,true);
     }
     public Vector3 BladeTip => (Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_weaponBone))*_bladeTipLocal;
+    public Vector3 BladeInner => (Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_weaponBone))*_bladeInnerLocal;
 
     public void Simulate(float delta,Vector3 direction,bool running,float playbackRate)
     {
         if(delta<=0 || playbackRate<=0)return;
         TickCooldowns(delta*playbackRate);
+        TickUltimate(delta*playbackRate);
         IsSprinting=false;
-        if(IsDefeated){Velocity=Vector3.Zero;ActualSpeed=0;_sprintWind.Advance(delta*playbackRate,false,GlobalPosition,Vector3.Zero);return;}
+        if(IsDefeated){Velocity=Vector3.Zero;ActualSpeed=0;_sprintWind.Advance(delta*playbackRate,false,GlobalPosition,Vector3.Zero);_martialFx.Advance(delta*playbackRate,this);return;}
         direction.Y=0;direction=direction.LimitLength();
         float speed=GetMovementSpeed(running)*playbackRate;
         Vector3 movement=IsActing?Vector3.Zero:direction*speed;
-        if(IsActing && ActiveSkill.AdvanceDistance>0)
+        if(IsActing && ActiveSkill.AdvanceDistance>0 && !_advanceBlocked)
         {
             var skill=ActiveSkill;
             float next=Mathf.Min(D.Unit,(_actionTime+delta*playbackRate*skill.PlaybackSpeed)/_actionLength);
@@ -328,7 +339,10 @@ public partial class CharacterActor : CharacterBody3D
             movement=Vector3.Back.Rotated(Vector3.Up,Heading)*advance/delta;
         }
         Velocity=new(movement.X,IsOnFloor()?D.FloorVelocity:Velocity.Y-Definition.Gravity*delta,movement.Z);
-        Vector3 before=Position;MoveAndSlide();Vector3 travel=Position-before;travel.Y=0;ActualSpeed=travel.Length()/delta;
+        Vector3 before=Position, worldBefore=GlobalPosition;MoveAndSlide();Vector3 travel=Position-before;travel.Y=0;ActualSpeed=travel.Length()/delta;
+        if(IsActing && ActiveSkill.StopAdvanceOnCollision)
+            for(int i=0;i<GetSlideCollisionCount();i++)
+                if(Mathf.Abs(GetSlideCollision(i).GetNormal().Y)<LvBuSkillSettings.WallNormalThreshold)_advanceBlocked=true;
         if(!IsActing && direction.LengthSquared()>0)
             SetHeading(Mathf.LerpAngle(Heading,Mathf.Atan2(direction.X,direction.Z),1-Mathf.Exp(-Definition.TurnSpeed*delta)));
         if(IsActing)
@@ -336,12 +350,15 @@ public partial class CharacterActor : CharacterBody3D
             var skill=ActiveSkill;float previousPhase=ActionPhase;
             float step=delta*playbackRate*skill.PlaybackSpeed;Animator.Advance(step);_actionTime+=step;
             ActionPhase=Mathf.Min(1,_actionTime/_actionLength);
+            if(skill.HitDuringAdvance && ActionPhase>=skill.AdvanceStartPhase && previousPhase<skill.AdvanceEndPhase)
+                AttackResolver.ResolveTravel(this,skill,worldBefore,_advanceHitTargets);
             Transform3D weapon=Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_weaponBone);
             Vector3 tip=weapon*_bladeTipLocal;
             if(ActionPhase>=skill.TrailStartPhase && previousPhase<skill.TrailEndPhase)
                 TrailSampled?.Invoke(weapon*_bladeInnerLocal,tip);
             if(!_impacted && ActionPhase>=skill.ImpactPhase)
-            {_impacted=true;if(!skill.BladeWave)AttackResolver.Resolve(this,skill);SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
+            {_impacted=true;UltimateImpact(skill);if(!skill.BladeWave && !skill.HitDuringAdvance)AttackResolver.Resolve(this,skill);SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
+            _martialFx.Advance(delta*playbackRate,this);
             if(_actionTime>=_actionLength)
             {
                 ActiveSkill=null;
@@ -351,6 +368,7 @@ public partial class CharacterActor : CharacterBody3D
         }
         else
         {
+            _martialFx.Advance(delta*playbackRate,this);
             bool moving=ActualSpeed>D.MovingThreshold;
             bool run=moving && _clips.ContainsKey(Definition.RunAnimation);
             Play(moving?(run?Definition.RunAnimation:Definition.WalkAnimation):Definition.IdleAnimation);
@@ -363,5 +381,6 @@ public partial class CharacterActor : CharacterBody3D
         }
         IsSprinting=running && IsRunning && ActualSpeed>=GetMovementSpeed(false)*playbackRate*SprintWindSettings.MinimumSpeedRatio;
         _sprintWind.Advance(delta*playbackRate,IsSprinting,GlobalPosition,travel);
+        _warGodAura?.Advance(delta*playbackRate,this);
     }
 }

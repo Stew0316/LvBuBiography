@@ -1,0 +1,17 @@
+{
+  "output": "res://Build/ConfigExtraction/",
+  "before_argument": "--before",
+  "before_report": "CourtyardBefore.json",
+  "after_report": "CourtyardAfter.json",
+  "baker_script": "res://Build/Tools/LvBuCourtyardBaker.cs",
+  "build_method": "BuildStage",
+  "ignored_properties": ["script", "resource_path", "resource_name", "name", "owner"],
+  "shader_code_property": "code",
+  "shader_whitespace_pattern": "\\s+",
+  "label_script": "res://addons/skew_label/SkewLabel.cs",
+  "label_shader": "res://Config/UI/SkewLabel.gdshader",
+  "label_skew_parameter": "skew_x",
+  "expected_label_skew": -0.3,
+  "label_check_log": "CONFIG_EXTRACTION_LABEL_OK",
+  "report_prefix": "CONFIG_EXTRACTION_COURTYARD "
+}

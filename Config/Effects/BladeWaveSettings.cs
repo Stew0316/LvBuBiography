@@ -2,6 +2,7 @@ using Godot;
 namespace LvBuBiography;
 public static class BladeWaveSettings
 {
+    public static readonly Color EmissionTint = Colors.White;
     public static readonly Color Edge=new("e8fff0"), Core=new("a4ffd1"), Body=new("21c898"), Halo=new("147b69");
     public const float Speed=9f, Range=6f, Radius=1.3f, ArcDepth=0.55f;
     public const float SpawnForward=0f, Height=1.15f, Width=2.15f, HitHeight=1.8f, Depth=0.24f;

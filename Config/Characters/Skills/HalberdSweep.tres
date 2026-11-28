@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "halberd_sweep"
+DisplayName = "横扫千军"
+Animation = &"AttackHorizontal"
+PlaybackSpeed = 0.9
+CooldownSeconds = 4.0
+TrailStartPhase = 0.3
+TrailEndPhase = 0.65
+ImpactPhase = 0.49
+HitRange = 3.2
+HitArcDegrees = 240.0
+HitHeight = 3.0
+ShowImpactRing = false

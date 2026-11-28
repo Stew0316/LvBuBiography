@@ -7,6 +7,8 @@ namespace LvBuBiography;
 public partial class CharacterSkillDefinition : Resource
 {
     [Export] public float CooldownSeconds { get; set; } = BattleSettings.NoCooldown;
+    [Export] public bool DealsDamage { get; set; } = true;
+    [Export] public float Damage { get; set; }
     [Export] public string Id { get; set; } = string.Empty;
     [Export] public string DisplayName { get; set; } = string.Empty;
     [Export] public StringName Animation { get; set; } = string.Empty;
@@ -18,6 +20,8 @@ public partial class CharacterSkillDefinition : Resource
     [Export] public float AdvanceDistance { get; set; }
     [Export] public float AdvanceStartPhase { get; set; }
     [Export] public float AdvanceEndPhase { get; set; } = D.Unit;
+    [Export] public bool HitDuringAdvance { get; set; }
+    [Export] public bool StopAdvanceOnCollision { get; set; }
     [Export] public bool Lightning { get; set; }
     [Export] public AttackKind HitKind { get; set; } = AttackKind.Skill;
     [Export] public float HitRange { get; set; } = AttackSettings.Range;

@@ -23,10 +23,15 @@ public partial class CharacterActor : IAttackTarget
     }
 
     public void ReceiveHit(AttackKind kind)
+        => ReceiveHit(kind,kind==AttackKind.BasicAttack?BattleSettings.BasicDamage:BattleSettings.SkillDamage);
+
+    public void ReceiveHit(AttackKind kind,float damage)
     {
-        if (IsDefeated) return;
-        Health = Mathf.Max(0, Health - (kind == AttackKind.BasicAttack ? BattleSettings.BasicDamage : BattleSettings.SkillDamage));
+        if (IsDefeated || damage<=0) return;
+        Health = Mathf.Max(0, Health - damage);
+        if(SupportsUltimate && !IsUltimateSequence)Rage=Mathf.Min(WarGodSettings.MaxRage,Rage+WarGodSettings.HurtRage);
         if (!IsDefeated) return;
+        ResetUltimate();
         ActiveSkill = null;
         _basicAttackQueued = false;
         Velocity = Vector3.Zero;
@@ -38,5 +43,6 @@ public partial class CharacterActor : IAttackTarget
     {
         Health = Definition.MaxHealth;
         _cooldowns.Clear();
+        ResetUltimate();
     }
 }

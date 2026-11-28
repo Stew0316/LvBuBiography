@@ -15,6 +15,9 @@ Characters/                         角色运行配置
 Scenes/                             场景、镜头和演示界面
   Courtyard/                        当前演武院
     LvBuCourtyard.cs                场景路径、镜头、灯光、自动演示与界面
+    CourtyardBuildSettings.cs       场景生成器的灯光、材质、尺寸、布局与随机种子
+    CourtyardGrain.gdshader         场景表面颗粒与粗糙度
+    CourtyardFlag.gdshader          旗帜摆动与配色
     LvBuCourtyard.tscn              演武院环境资源
     LvBuCourtyardPreview.tscn       战甲版编辑器预览配置
     LvBuFarmerPreview.tscn          农家版演示入口配置与持刀文案
@@ -24,6 +27,20 @@ Scenes/                             场景、镜头和演示界面
 
 Effects/                            多个角色、场景共用的特效
   LightningSlashSettings.cs          雷电颜色、刀光、火花、落点光圈和闪光
+  BladeWaveSettings.cs               刀气参数与发光乘色 EmissionTint
+  MartialSkillFxSettings.cs          横扫、突刺特效参数与发光乘色 EmissionTint
+  WarGodAuraSettings.cs              武神特效参数与发光乘色 EmissionTint
+
+UI/                                 通用界面组件
+  SkewLabelSettings.cs               标签倾斜默认值、编辑范围和着色器参数名
+  SkewLabel.gdshader                 标签倾斜着色器
+
+Editor/                             编辑器插件
+  SkewLabelPluginSettings.cs         组件注册名称、脚本与图标路径
+  UidAssignerSettings.cs             UID 元数据键、菜单、错误文案与格式
+
+Common/                             通用基础设施
+  JsonSettings.cs                   JSON 工具错误文案、缩进和路径分隔符
 
 ArtPipeline/LvBu/                   吕布的模型制作参数
   Body/                             原始模型处理、骨架定义、身体与战甲拆分
@@ -38,6 +55,8 @@ ArtPipeline/LvBu/                   吕布的模型制作参数
     LvBuFarmerPudao.json            朴刀尺寸、材质、握持位置与挥刀轨迹
 
 Validation/                         验证输入、阈值和截图参数
+  BattleValidationSettings.cs        战斗、碰撞间距和防推挤验证；预期值独立于运行参数
+  ConfigExtractionValidation.json    场景生成参数抽取前后的节点与资源快照核对
   LvBuCourtyardValidation.cs         当前演武院
   LvBuModularValidation.cs           身体/战甲穿脱
   LvBuFarmerValidation.cs            农家版与朴刀
@@ -79,3 +98,10 @@ Tools/                              本机制作与启动环境
 移动资源时同步更新引用，并将已有的 .uid 一起移动，避免 Godot 资源身份改变。
 历史头部方案保留在 Head；Build/LvBu/Archive 中的历史快照维持原样，不作为当前入口。
 制作脚本、检查脚本、日志、截图和迁移记录归 Build；不放到 Config。
+
+静态值维护补充
+
+场景生成器 Build/Tools/LvBuCourtyardBaker*.cs 从 CourtyardBuildSettings.cs 和对应着色器读取参数；已保存场景仍由 LvBuCourtyard.tscn 承载。调整生成参数后需重新生成场景才会改变保存的资源。
+朴刀缠绕接缝比例、半径倍率与手臂伸展限制：ArtPipeline/LvBu/HanFarmer/LvBuFarmerPudao.json 的 wrap_seam_pitch_ratio、wrap_seam_radius_multiplier、ik_reach_ratio。
+魏延模型预览角度：ArtPipeline/WeiYan/WeiYanBuild.json 的 render.views；战斗预览镜头：WeiYanCombat.json 的 review_camera_scale_multiplier、review_camera_direction。
+本次抽取的原文件、迁移脚本及验证结果保存在 Build/ConfigExtraction 和 Build/Tools；数组下标、循环递增、归一化边界与数学公式结构常数保留在算法中。

@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=15 format=3]
+[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Characters/CharacterDefinition.cs" id="1"]
 [ext_resource type="PackedScene" path="res://Resource/Characters/LvBu/Modular/LvBuBody.glb" id="2"]
@@ -14,10 +14,15 @@
 [ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdHorizontal.tres" id="12"]
 [ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdThrust.tres" id="13"]
 [ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdHeavy.tres" id="14"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdSweep.tres" id="15"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdDash.tres" id="16"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/WarGodAwaken.tres" id="17"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/WarGodFinish.tres" id="18"]
 
 [resource]
 script = ExtResource("1")
 DisplayName = "吕布"
+HasWarGodUltimate = true
 Model = ExtResource("2")
 DefaultSkin = ExtResource("7")
 WeaponModel = ExtResource("8")
@@ -56,4 +61,4 @@ Gravity = 12.0
 ColliderRadius = 0.7
 ColliderHeight = 2.2
 FloorSnap = 0.25
-Skills = Array[ExtResource("6")]([ExtResource("4"), ExtResource("12"), ExtResource("13"), ExtResource("14"), ExtResource("5")])
+Skills = Array[ExtResource("6")]([ExtResource("4"), ExtResource("12"), ExtResource("13"), ExtResource("14"), ExtResource("15"), ExtResource("16"), ExtResource("5"), ExtResource("17"), ExtResource("18")])

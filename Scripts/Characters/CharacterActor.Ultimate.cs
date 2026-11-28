@@ -1,0 +1,56 @@
+using Godot;
+using U=LvBuBiography.WarGodSettings;
+namespace LvBuBiography;
+public partial class CharacterActor
+{
+    public float Rage {get;private set;}
+    public float UltimateRemaining {get;private set;}
+    public bool SupportsUltimate=>Definition.HasWarGodUltimate;
+    public bool IsUltimateActive=>UltimateRemaining>0;
+    public bool IsUltimateSequence=>IsUltimateActive || ActiveSkill?.Id==U.AwakenId || ActiveSkill?.Id==U.FinishId;
+    public bool CanUseUltimate=>SupportsUltimate && !IsDefeated && !IsActing && (IsUltimateActive || Rage>=U.MaxRage);
+    private float _rageFromAttack;
+    private WarGodAura _warGodAura;
+    private bool _castingUltimate;
+
+    public void FillArenaRage(){if(SupportsUltimate && !IsUltimateSequence)Rage=U.MaxRage;}
+    public bool TryUseUltimate()
+    {
+        if(!CanUseUltimate)return false;
+        bool finish=IsUltimateActive;
+        _castingUltimate=true;
+        bool started;
+        try{started=TryUseSkill(finish?U.FinishId:U.AwakenId);}
+        finally{_castingUltimate=false;}
+        if(!started)return false;
+        if(finish)UltimateRemaining=0;
+        else Rage=0;
+        return true;
+    }
+    private void ResetUltimate()
+    {
+        Rage=0;UltimateRemaining=0;_rageFromAttack=0;
+        _warGodAura?.Clear();
+    }
+    private void TickUltimate(float delta)
+    {
+        UltimateRemaining=Mathf.Max(0,UltimateRemaining-delta);
+    }
+    private void UltimateImpact(CharacterSkillDefinition skill)
+    {
+        if(skill.Id==U.AwakenId){UltimateRemaining=U.Duration;_warGodAura?.Burst(this,false);}
+        else if(skill.Id==U.FinishId)_warGodAura?.Burst(this,true);
+    }
+    public void GainHitRage(AttackKind kind)
+    {
+        if(!SupportsUltimate || IsDefeated || IsUltimateSequence)return;
+        float gain=Mathf.Min(kind==AttackKind.BasicAttack?U.BasicRage:U.SkillRage,U.MaxRagePerAttack-_rageFromAttack);
+        _rageFromAttack+=gain;Rage=Mathf.Min(U.MaxRage,Rage+gain);
+    }
+    public float SkillRange(CharacterSkillDefinition skill)=>skill.HitRange*(IsUltimateActive && skill.HitKind==AttackKind.BasicAttack?U.BasicRangeMultiplier:CharacterDefaults.Unit);
+    public float SkillDamage(CharacterSkillDefinition skill)
+    {
+        float damage=skill.Damage>0?skill.Damage:skill.HitKind==AttackKind.BasicAttack?BattleSettings.BasicDamage:BattleSettings.SkillDamage;
+        return damage*(IsUltimateActive && skill.HitKind==AttackKind.BasicAttack?U.BasicDamageMultiplier:CharacterDefaults.Unit);
+    }
+}

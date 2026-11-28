@@ -26,6 +26,11 @@ public partial class LvBu3DPreview : Node3D
     private Label _status;
     private Button _demoButton, _pauseButton, _slowButton;
     private Button _skinButton;
+    private Button _sweepButton, _dashButton;
+    private Label _helpLabel;
+    private Button _ultimateButton;
+    private ProgressBar _rageBar;
+    private float _ultimateShake, _ultimateShakeStrength;
     private readonly List<ShaderMaterial> _flags = new();
     private bool _demo, _paused, _slow;
     private float _demoTime, _stageClock;
@@ -59,6 +64,8 @@ public partial class LvBu3DPreview : Node3D
         SetupWeiYanValidation();
         SetupWeiYanCombatValidation();
         SetupBattleValidation();
+        SetupSkillsValidation();
+        SetupUltimateValidation();
     }
     partial void SetupValidation();
     partial void SetupModularValidation();
@@ -69,14 +76,24 @@ public partial class LvBu3DPreview : Node3D
     partial void SetupWeiYanValidation();
     partial void SetupWeiYanCombatValidation();
     partial void SetupBattleValidation();
+    partial void SetupSkillsValidation();
+    partial void SetupUltimateValidation();
 
     private void BuildActor()
     {
         _actor=GD.Load<PackedScene>(D.BaseScene).Instantiate<CharacterActor>();
         _actor.Definition=CharacterOverride??GD.Load<CharacterDefinition>(C.CharacterPath);_actor.Position=C.Start;AddChild(_actor);
         _actor.SetHeading(C.Heading);
-        _actor.TrailSampled+=(inner,tip)=>{_fx.AddTrail(inner,tip);_trailSamples++;};
-        _actor.SkillImpacted+=(skill,point)=>{_fx.Strike(point,skill.Lightning,skill.ShowImpactRing);_impacts++;};
+        _actor.FillArenaRage();
+        var player=_actor;
+        _actor.TrailSampled+=(inner,tip)=>{if(!player.IsUltimateSequence)_fx.AddTrail(inner,tip);_trailSamples++;};
+        _actor.SkillImpacted+=(skill,point)=>
+        {
+            bool ultimate=skill.Id==WarGodSettings.AwakenId || skill.Id==WarGodSettings.FinishId;
+            if(!ultimate && (skill.Lightning || !player.IsUltimateActive))_fx.Strike(point,skill.Lightning,skill.ShowImpactRing);
+            if(ultimate && player==_actor){_ultimateShake=WarGodSettings.ShakeLife;_ultimateShakeStrength=skill.Id==WarGodSettings.FinishId?WarGodSettings.FinishCameraKick:WarGodSettings.CameraKick;}
+            _impacts++;
+        };
         _actor.SkillStarted+=skill=>{_attacks++;if(skill.Lightning)_thunders++;};
     }
     private static IEnumerable<Node> Descendants(Node node)
@@ -103,10 +120,23 @@ public partial class LvBu3DPreview : Node3D
         else if(_actor.Definition.BasicCombo.Count>0)_actor.TryUseBasicAttack();
         else _actor.TryUseSkill(C.SlashSkill);
     }
+    private void UseUltimate()
+    {
+        if(_paused)return;
+        _demo=false;_actor.TryUseUltimate();
+    }
+    private void UseOrdinarySkill(string id)
+    {
+        if(_paused)return;
+        _demo=false;
+        _actor.TryUseSkill(id);
+    }
     private void ResetActor(bool demo)
     {
         _actor.ResetActor(C.Start,C.Heading);
         ResetCompanion();
+        _actor.FillArenaRage();_lvBu?.FillArenaRage();
+        _ultimateShake=0;
         _dummy.ResetFeedback();
         _demo=demo;_demoTime=0;_demoAttack=-1;_paused=false;_slow=false;
         _cameraYaw=C.CameraYaw;_zoom=C.CameraSize;UpdateCamera();_fx.Clear();_bladeFx.Clear();
@@ -121,7 +151,7 @@ public partial class LvBu3DPreview : Node3D
         _fx.ProcessMode=_paused?ProcessModeEnum.Disabled:ProcessModeEnum.Inherit;
         _bladeFx.ProcessMode=_fx.ProcessMode;
         float rate=_slow?C.SlowRate:1;_fx.PlaybackRate=rate;_bladeFx.PlaybackRate=rate;
-        _dummy.ProcessMode=_paused?ProcessModeEnum.Disabled:ProcessModeEnum.Inherit;_dummy.PlaybackRate=rate;
+        _dummy.ProcessMode=ProcessModeEnum.Inherit;_dummy.PlaybackRate=_paused?0:rate;
         if(!_paused)
         {
             Vector3 direction=Vector3.Zero;
@@ -150,7 +180,10 @@ public partial class LvBu3DPreview : Node3D
             _stageClock+=dt*rate;
             foreach(var flag in _flags)flag.SetShaderParameter(C.WindParameter,_stageClock);
         }
-        if(_zoom<C.FollowThreshold)UpdateCamera();
+        if(!_paused)_ultimateShake=Mathf.Max(0,_ultimateShake-dt*rate);
+        UpdateCamera();
+        if(_ultimateShake>0)
+            _camera.Position+=_camera.GlobalBasis.X*(Mathf.Sin(_ultimateShake*WarGodSettings.ShakeFrequency)*_ultimateShakeStrength*_ultimateShake/WarGodSettings.ShakeLife);
         string attackStatus=string.IsNullOrEmpty(_actor.ActiveSkill?.DisplayName)?SlashingStatus:_actor.ActiveSkill.DisplayName;
         _status.Text=string.Join(C.StatusSeparator,_actor.EquippedSkin?.DisplayName??CharacterAppearance.BaseLabel,_paused?C.PausedStatus:_actor.IsActing?(_actor.ActiveSkill.Lightning?LightningStatus:attackStatus):_actor.IsRunning?C.RunStatus:_actor.IsWalking?WalkingStatus:C.IdleStatus,_demo?C.DemoStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
         _skinButton.Text=_actor.EquippedSkin==null?CharacterAppearance.EquipArmor:CharacterAppearance.RemoveArmor;
@@ -163,6 +196,10 @@ public partial class LvBu3DPreview : Node3D
         {
             if(key.PhysicalKeycode==BattleSettings.AiKey){_combatAiEnabled=!_combatAiEnabled;_weiYanAi.Reset();return;}
             if(key.PhysicalKeycode==WeiYanSettings.SwitchKey){SwitchCharacter();return;}
+            if(key.PhysicalKeycode==LvBuSkillSettings.SweepKey){UseOrdinarySkill(LvBuSkillSettings.SweepId);return;}
+            if(key.PhysicalKeycode==LvBuSkillSettings.DashKey){UseOrdinarySkill(LvBuSkillSettings.DashId);return;}
+            if(key.PhysicalKeycode==LvBuSkillSettings.ThunderKey){_demo=false;Attack(true);return;}
+            if(key.PhysicalKeycode==WarGodSettings.Key){UseUltimate();return;}
             switch(key.PhysicalKeycode)
             {
                 case Key.J:_demo=false;Attack();break;
@@ -200,19 +237,28 @@ public partial class LvBu3DPreview : Node3D
             title.AddChild(new Label {Text=BattleSettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor});
         }
         var panel=new PanelContainer();root.AddChild(panel);panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomWide);
-        panel.OffsetLeft=C.PanelSide;panel.OffsetRight=-C.PanelSide;panel.OffsetTop=-C.PanelHeight;panel.OffsetBottom=-C.PanelBottom;
+        panel.OffsetLeft=C.PanelSide;panel.OffsetRight=-C.PanelSide;panel.OffsetTop=-LvBuSkillSettings.PanelHeight;panel.OffsetBottom=-C.PanelBottom;
         panel.AddThemeStyleboxOverride(C.PanelStyle,new StyleBoxFlat {BgColor=C.Panel,BorderColor=C.BorderColor,BorderWidthTop=C.Border,ContentMarginLeft=C.Margin,ContentMarginRight=C.Margin,ContentMarginTop=C.MarginY,ContentMarginBottom=C.MarginY,CornerRadiusTopLeft=C.Corner,CornerRadiusTopRight=C.Corner});
         var rows=new VBoxContainer();rows.AddThemeConstantOverride(C.Separation,C.RowGap);panel.AddChild(rows);
         var buttons=new HBoxContainer();buttons.AddThemeConstantOverride(C.Separation,C.ButtonGap);rows.AddChild(buttons);
         _demoButton=AddButton(buttons,C.DemoOn,()=>{_demo=!_demo;if(_demo)ResetActor(true);});
-        _attackButton=AddButton(buttons,SlashLabel,()=>{_demo=false;Attack();});_thunderButton=AddButton(buttons,C.Thunder,()=>{_demo=false;Attack(true);});
+        var skills=new HBoxContainer();skills.AddThemeConstantOverride(C.Separation,C.ButtonGap);rows.AddChild(skills);
+        _attackButton=AddButton(skills,SlashLabel,()=>{_demo=false;Attack();});
+        _sweepButton=AddButton(skills,LvBuSkillSettings.SweepLabel,()=>UseOrdinarySkill(LvBuSkillSettings.SweepId));
+        _dashButton=AddButton(skills,LvBuSkillSettings.DashLabel,()=>UseOrdinarySkill(LvBuSkillSettings.DashId));
+        _thunderButton=AddButton(skills,LvBuSkillSettings.ThunderLabel,()=>{_demo=false;Attack(true);});
+        _ultimateButton=AddButton(skills,WarGodSettings.ReadyLabel,UseUltimate);
+        _rageBar=new ProgressBar {MaxValue=WarGodSettings.MaxRage,ShowPercentage=false,CustomMinimumSize=WarGodSettings.RageBarSize,MouseFilter=Control.MouseFilterEnum.Ignore,SizeFlagsVertical=Control.SizeFlags.ShrinkCenter};
+        _rageBar.AddThemeStyleboxOverride(WarGodSettings.FillStyle,new StyleBoxFlat {BgColor=WarGodAuraSettings.Gold});
+        _rageBar.AddThemeStyleboxOverride(WarGodSettings.BackgroundStyle,new StyleBoxFlat {BgColor=C.Panel});skills.AddChild(_rageBar);
         _pauseButton=AddButton(buttons,C.Pause,()=>_paused=!_paused);_slowButton=AddButton(buttons,C.Slow,()=>_slow=!_slow);
         AddButton(buttons,C.Zoom,()=>{_zoom=_zoom>C.FollowThreshold?C.NearSize:C.CameraSize;UpdateCamera();});
         AddButton(buttons,C.Orbit,()=>{_cameraYaw+=C.CameraQuarterTurn;UpdateCamera();});
         _skinButton=AddButton(buttons,CharacterAppearance.RemoveArmor,ToggleSkin);AddButton(buttons,C.Reset,()=>ResetActor(false));
         if(_weiYan!=null)AddButton(buttons,WeiYanSettings.SwitchLabel,SwitchCharacter);
         _status=new Label {Theme=ChineseTheme(C.BodySize),Modulate=C.StatusColor};rows.AddChild(_status);
-        rows.AddChild(new Label {Text=_weiYan==null?HelpText:WeiYanSettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor});
+        _helpLabel=new Label {Text=LvBuSkillSettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};rows.AddChild(_helpLabel);
+        UpdateCharacterControls();
     }
     private void ToggleSkin(){if(_actor.Definition.DefaultSkin!=null)_actor.EquipSkin(_actor.EquippedSkin==null?_actor.Definition.DefaultSkin:null);}
     private static Button AddButton(BoxContainer row,string text,Action action)

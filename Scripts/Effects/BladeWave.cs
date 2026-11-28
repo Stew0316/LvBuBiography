@@ -32,7 +32,7 @@ public partial class BladeWave : Node3D
         _material=new StandardMaterial3D {ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded,
             VertexColorUseAsAlbedo=true,Transparency=BaseMaterial3D.TransparencyEnum.Alpha,
             BlendMode=BaseMaterial3D.BlendModeEnum.Add,CullMode=BaseMaterial3D.CullModeEnum.Disabled,
-            EmissionEnabled=true,EmissionOperator=BaseMaterial3D.EmissionOperatorEnum.Multiply,Emission=Colors.White,EmissionEnergyMultiplier=C.Emission};
+            EmissionEnabled=true,EmissionOperator=BaseMaterial3D.EmissionOperatorEnum.Multiply,Emission=C.EmissionTint,EmissionEnergyMultiplier=C.Emission};
         AddChild(new MeshInstance3D {Mesh=_mesh,MaterialOverride=_material,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
     }
     public void AddTrail(Vector3 inner,Vector3 outer)

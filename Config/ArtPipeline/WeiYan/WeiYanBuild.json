@@ -491,6 +491,7 @@
     ]
   ],
   "render": {
+    "views": [{"name": "Front", "direction": [0, -1, 0]}, {"name": "ThreeQuarter", "direction": [0.6, -1, 0]}, {"name": "Back", "direction": [0, 1, 0]}],
     "resolution": 900,
     "samples": 24,
     "camera_scale": 3.25,
