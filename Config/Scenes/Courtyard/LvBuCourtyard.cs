@@ -44,6 +44,6 @@ public static class LvBuCourtyard
     public const string IdleStatus = "待机 · 呼吸与衣饰", WalkStatus = "持戟行走", AttackStatus = "挥戟 · 起势 / 出手 / 收势", ThunderStatus = "雷霆斩 · 引雷 / 挥戟 / 收势";
     public const string RunStatus = "持武器跑步";
     public const string PausedStatus = "已暂停", ManualStatus = "自由操作", DemoStatus = "自动演示", SlowStatus = "0.35 倍慢放", StatusSeparator = "  ·  ";
-    public const string Help = "WASD / 方向键 移动  ·  Shift 跑步  ·  J / 左键 挥戟  ·  K / 空格 雷霆斩  ·  P 暂停  ·  Tab 演示  ·  滚轮 缩放";
+    public const string Help = "WASD / 方向键 移动  ·  Shift 跑步  ·  J / 左键 挥戟  ·  空格 闪避  ·  K 雷霆斩  ·  P 暂停  ·  Tab 演示  ·  滚轮 缩放";
     public const string FontSizeKey = "font_size", PanelStyle = "panel", Separation = "separation";
 }

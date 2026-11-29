@@ -20,7 +20,7 @@ public partial class CharacterActor : CharacterBody3D
     public IReadOnlyDictionary<StringName,MeshInstance3D> BodyMeshes => _bodyMeshes;
     public CharacterSkillDefinition ActiveSkill { get; private set; }
     public bool IsActing => ActiveSkill != null;
-    public bool IsMoving => !IsActing && ActualSpeed > D.MovingThreshold;
+    public bool IsMoving => !IsActing && !IsDodging && ActualSpeed > D.MovingThreshold;
     public bool IsRunning => IsMoving && CurrentClip == Definition.RunAnimation;
     public bool IsWalking => IsMoving && !IsRunning;
     public bool IsSprinting { get; private set; }
@@ -141,6 +141,7 @@ public partial class CharacterActor : CharacterBody3D
         if(GetSkill(WeiYanSkillSettings.GroundCleaveId)!=null){_groundCleaveFx=new WeiYanGroundCleaveFx();AddChild(_groundCleaveFx);}
         if(GetSkill(WeiYanUltimateSettings.SkillId)!=null){_wolfFx=new WeiYanUltimateFx();AddChild(_wolfFx);}
         _hitFeedback=new CharacterHitFeedback {Name=HitFeedbackSettings.NodeName,Actor=this};AddChild(_hitFeedback);
+        _dodgeFx=new DodgeFx();AddChild(_dodgeFx);
         SetHeading(Heading);Play(Definition.IdleAnimation,true);
     }
     public void EquipSkin(CharacterSkinDefinition skin)
@@ -339,6 +340,7 @@ public partial class CharacterActor : CharacterBody3D
     {
         if(delta<=0 || playbackRate<=0)return;
         _wolfFx?.Advance(delta*playbackRate,this);
+        _dodgeFx?.Advance(delta*playbackRate);
         float movementDelta=delta;
         delta=AdvanceHitFeedback(delta,playbackRate);
         IsSprinting=false;
@@ -348,6 +350,7 @@ public partial class CharacterActor : CharacterBody3D
         if(IsDefeated){Velocity=Vector3.Zero;ActualSpeed=0;_sprintWind.Advance(delta*playbackRate,false,GlobalPosition,Vector3.Zero);_martialFx.Advance(delta*playbackRate,this);_turnSlashFx?.Clear();return;}
         if(SimulateComboCapture(delta,playbackRate)){_hitFeedback?.ApplyPose();return;}
         if(SimulateStagger(delta,playbackRate,movementDelta)){_hitFeedback?.ApplyPose();return;}
+        if(SimulateDodge(delta,playbackRate,movementDelta)){_hitFeedback?.ApplyPose();return;}
         direction.Y=0;direction=direction.LimitLength();
         float speed=GetMovementSpeed(running)*playbackRate*delta/movementDelta;
         Vector3 movement=IsActing?Vector3.Zero:direction*speed;

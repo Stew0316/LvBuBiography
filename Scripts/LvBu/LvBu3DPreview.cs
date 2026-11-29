@@ -28,7 +28,7 @@ public partial class LvBu3DPreview : Node3D
     private Button _skinButton;
     private Button _sweepButton, _dashButton;
     private Button _turnSlashButton;
-    private Button _groundCleaveButton;
+    private Button _groundCleaveButton, _dodgeButton;
     private float _hitShake;
     private Label _helpLabel;
     private Button _ultimateButton;
@@ -72,6 +72,7 @@ public partial class LvBu3DPreview : Node3D
         SetupWeiYanSkillsValidation();
         SetupCombatFeedbackValidation();
         SetupWolfUltimateValidation();
+        SetupDodgeValidation();
     }
     partial void SetupValidation();
     partial void SetupModularValidation();
@@ -87,6 +88,7 @@ public partial class LvBu3DPreview : Node3D
     partial void SetupWeiYanSkillsValidation();
     partial void SetupCombatFeedbackValidation();
     partial void SetupWolfUltimateValidation();
+    partial void SetupDodgeValidation();
 
     private void BuildActor()
     {
@@ -159,12 +161,24 @@ public partial class LvBu3DPreview : Node3D
         _cameraYaw=C.CameraYaw;_zoom=C.CameraSize;UpdateCamera();_fx.Clear();_bladeFx.Clear();
     }
     private static bool Down(Key a,Key b)=>Input.IsPhysicalKeyPressed(a)||Input.IsPhysicalKeyPressed(b);
+    private static Vector2 ReadMoveAxes()=>new((Down(Key.D,Key.Right)?1:0)-(Down(Key.A,Key.Left)?1:0),(Down(Key.S,Key.Down)?1:0)-(Down(Key.W,Key.Up)?1:0));
+    private Vector3 MoveDirection(Vector2 axes)
+    {
+        if(axes.LengthSquared()<=0)return Vector3.Zero;
+        Vector3 right=_camera.GlobalBasis.X,down=_camera.GlobalBasis.Z;right.Y=down.Y=0;
+        return (right.Normalized()*axes.X+down.Normalized()*axes.Y).Normalized();
+    }
+    private void UseDodge()
+    {
+        if(_paused)return;
+        _demo=false;_actor.TryDodge(MoveDirection(ReadMoveAxes()));
+    }
     public override void _PhysicsProcess(double delta)
     {
         if(_actor?.Animator==null)return;
         _actor.PauseCombatAudio(_paused);Companion?.PauseCombatAudio(_paused);
         float dt=(float)delta;
-        var input=new Vector2((Down(Key.D,Key.Right)?1:0)-(Down(Key.A,Key.Left)?1:0),(Down(Key.S,Key.Down)?1:0)-(Down(Key.W,Key.Up)?1:0));
+        var input=ReadMoveAxes();
         if(input.LengthSquared()>0)_demo=false;
         _fx.ProcessMode=_paused?ProcessModeEnum.Disabled:ProcessModeEnum.Inherit;
         _bladeFx.ProcessMode=_fx.ProcessMode;
@@ -189,8 +203,7 @@ public partial class LvBu3DPreview : Node3D
             }
             else if(input.LengthSquared()>0)
             {
-                Vector3 right=_camera.GlobalBasis.X,down=_camera.GlobalBasis.Z;right.Y=down.Y=0;
-                direction=(right.Normalized()*input.X+down.Normalized()*input.Y).Normalized();
+                direction=MoveDirection(input);
             }
             _actor.Simulate(dt,direction,Input.IsPhysicalKeyPressed(Key.Shift),rate);
             SimulateCompanion(dt,rate);
@@ -205,7 +218,7 @@ public partial class LvBu3DPreview : Node3D
         if(!_paused)_hitShake=Mathf.Max(0,_hitShake-dt*rate);
         if(_hitShake>0)_camera.Position+=_camera.GlobalBasis.Y*(Mathf.Sin(_hitShake*HitFeedbackSettings.CameraFrequency)*HitFeedbackSettings.CameraStrength*_hitShake/HitFeedbackSettings.CameraLife);
         string attackStatus=string.IsNullOrEmpty(_actor.ActiveSkill?.DisplayName)?SlashingStatus:_actor.ActiveSkill.DisplayName;
-        _status.Text=string.Join(C.StatusSeparator,_actor.EquippedSkin?.DisplayName??CharacterAppearance.BaseLabel,_paused?C.PausedStatus:_actor.IsActing?(_actor.ActiveSkill.Lightning?LightningStatus:attackStatus):_actor.IsRunning?C.RunStatus:_actor.IsWalking?WalkingStatus:C.IdleStatus,_demo?C.DemoStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
+        _status.Text=string.Join(C.StatusSeparator,_actor.EquippedSkin?.DisplayName??CharacterAppearance.BaseLabel,_paused?C.PausedStatus:_actor.IsDodging?DodgeSettings.Status:_actor.IsActing?(_actor.ActiveSkill.Lightning?LightningStatus:attackStatus):_actor.IsRunning?C.RunStatus:_actor.IsWalking?WalkingStatus:C.IdleStatus,_demo?C.DemoStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
         _skinButton.Text=_actor.EquippedSkin==null?CharacterAppearance.EquipArmor:CharacterAppearance.RemoveArmor;
         UpdateCharacterControls();
         _demoButton.Text=_demo?C.DemoOn:C.DemoOff;_pauseButton.Text=_paused?C.Resume:C.Pause;_slowButton.Text=_slow?C.Normal:C.Slow;
@@ -222,10 +235,11 @@ public partial class LvBu3DPreview : Node3D
             if(key.PhysicalKeycode==LvBuSkillSettings.DashKey){UseOrdinarySkill(LvBuSkillSettings.DashId);return;}
             if(key.PhysicalKeycode==LvBuSkillSettings.ThunderKey){_demo=false;Attack(true);return;}
             if(key.PhysicalKeycode==WarGodSettings.Key){UseUltimate();return;}
+            if(key.PhysicalKeycode==DodgeSettings.Key){UseDodge();return;}
             switch(key.PhysicalKeycode)
             {
                 case Key.J:_demo=false;Attack();break;
-                case Key.K:case Key.Space:_demo=false;Attack(true);break;
+                case Key.K:_demo=false;Attack(true);break;
                 case Key.P:_paused=!_paused;break;
                 case Key.R:ResetActor(false);break;
                 case Key.Tab:_demo=!_demo;if(_demo)ResetActor(true);break;
@@ -265,6 +279,7 @@ public partial class LvBu3DPreview : Node3D
         var buttons=new HBoxContainer();buttons.AddThemeConstantOverride(C.Separation,C.ButtonGap);rows.AddChild(buttons);
         _demoButton=AddButton(buttons,C.DemoOn,()=>{_demo=!_demo;if(_demo)ResetActor(true);});
         var skills=new HBoxContainer();skills.AddThemeConstantOverride(C.Separation,C.ButtonGap);rows.AddChild(skills);
+        _dodgeButton=AddButton(skills,DodgeSettings.Label,UseDodge);
         _attackButton=AddButton(skills,SlashLabel,()=>{_demo=false;Attack();});
         _turnSlashButton=AddButton(skills,WeiYanSkillSettings.TurnSlashLabel,()=>UseOrdinarySkill(WeiYanSkillSettings.TurnSlashId));
         _groundCleaveButton=AddButton(skills,WeiYanSkillSettings.GroundCleaveLabel,()=>UseOrdinarySkill(WeiYanSkillSettings.GroundCleaveId));

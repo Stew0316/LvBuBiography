@@ -66,6 +66,8 @@ public partial class LvBu3DPreview
     }
     private void UpdateCharacterControls()
     {
+        _dodgeButton.Disabled=_paused || !_actor.CanDodge;
+        _dodgeButton.Text=_actor.DodgeCooldownRemaining>0?string.Format(DodgeSettings.CooldownFormat,_actor.DodgeCooldownRemaining):DodgeSettings.Label;
         bool isWeiYan=_actor==_weiYan;
         bool hasNewSkills=_actor.GetSkill(LvBuSkillSettings.SweepId)!=null;
         _attackButton.Text=isWeiYan?W.AttackLabel:SlashLabel;_thunderButton.Text=isWeiYan?W.SkillLabel:hasNewSkills?LvBuSkillSettings.ThunderLabel:C.Thunder;
@@ -84,7 +86,7 @@ public partial class LvBu3DPreview
         _rageBar.Value=_actor.IsUltimateActive?_actor.UltimateRemaining/WarGodSettings.Duration*WarGodSettings.MaxRage:_actor.Rage;
         float cooldown=_actor.GetCooldownRemaining(_actor.Definition.SpecialSkill);
         if(cooldown>0)_thunderButton.Text=string.Format(BattleSettings.CooldownFormat,_thunderButton.Text,cooldown);
-        _attackButton.Disabled=_paused || _actor.IsDefeated || _actor.Definition.Skills.Count==0;
+        _attackButton.Disabled=_paused || _actor.IsDefeated || _actor.IsCombatLocked || _actor.Definition.Skills.Count==0;
         _thunderButton.Disabled=_paused || _actor.IsDefeated || _actor.IsCombatLocked || _actor.IsActing || cooldown>0 || _actor.GetSkill(_actor.Definition.SpecialSkill)==null;
         if(_aiButton!=null)_aiButton.Text=_combatAiEnabled?BattleSettings.AiOn:BattleSettings.AiOff;
         _skinButton.Disabled=_actor.Definition.DefaultSkin==null;

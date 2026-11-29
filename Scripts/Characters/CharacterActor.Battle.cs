@@ -14,6 +14,7 @@ public partial class CharacterActor : IAttackTarget
 
     private void TickCooldowns(float elapsed)
     {
+        DodgeCooldownRemaining = Mathf.Max(0, DodgeCooldownRemaining - elapsed);
         foreach (var id in new List<string>(_cooldowns.Keys))
         {
             float remaining = Mathf.Max(0, _cooldowns[id] - elapsed);
@@ -32,7 +33,7 @@ public partial class CharacterActor : IAttackTarget
 
     public bool ReceiveHit(DamageInfo hit)
     {
-        if (IsDefeated || hit.Damage<=0) return false;
+        if (IsDefeated || IsDodgeInvulnerable || hit.Damage<=0) return false;
         Health = Mathf.Max(0, Health - hit.Damage);
         ReactToHit(hit);
         if(SupportsUltimate && !IsUltimateSequence)Rage=Mathf.Min(WarGodSettings.MaxRage,Rage+WarGodSettings.HurtRage);
@@ -49,6 +50,7 @@ public partial class CharacterActor : IAttackTarget
 
     private void ResetBattle()
     {
+        ResetDodge();
         Health = Definition.MaxHealth;
         _cooldowns.Clear();
         ResetUltimate();

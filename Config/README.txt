@@ -125,3 +125,11 @@ Tools/                              本机制作与启动环境
 动作制作：ArtPipeline/WeiYan/WeiYanWolfRush.json；Build/Tools/build_weiyan_wolf_rush.gd 组合原有横扫与斜劈，保留左手持刀和共享动作库中的回身斩、裂地斩。
 外观：Effects/WeiYanUltimateFxSettings.cs；墨绿刀弧、青白刀锋、两次短暂的黑色身体残影，最后交叉刀气前行。参考 effect/src/fx/moves/dash-strike.js 和 melee/double-slash.js。音效参数在 Audio/CombatAudio.json。
 验证：--validate-wolf-ultimate；实际渲染截图：--capture-wolf-ultimate；验证代码、制作脚本、日志、报告和截图保存在 Build/WeiYan/WolfRush、Build/Validation、Build/Tools。
+
+空格短闪避
+
+玩法入口：Characters/DodgeSettings.cs。WASD / 方向键 + 空格沿当前移动方向短滑步，方向与镜头一致；只按空格沿当前面朝方向后撤，闪避过程中不自动转身。位移 2.4 米、移动段 0.3 秒、总动作 0.4 秒，开始后的 0.14 秒免疫攻击伤害，冷却从触发时计 0.5 秒。撞墙或碰到角色会停止位移，不能穿过碰撞体。
+动作规则：持戟压低重心、方向性身体倾斜和脚步，使用现有骨架与腿部 IK，保留角色武器握持。闪避不能取消正在执行的攻击、技能、受击硬直或魏延大招束缚；闪避结束即可正常移动或攻击。成功闪避没有额外伤害倍率，反击机会来自对方的收招。
+输入与界面：空格从原技能快捷键中移除，Q / K 保留原技能；面板增加闪避按钮和冷却显示。切换魏延手动控制时同样可以闪避；此次不为魏延 AI 增加自动闪避。农家版预览也沿用共用角色控制。
+外观：Effects/DodgeFxSettings.cs，包含轻量地面尘土、短风线和一次淡色残影；参考 effect/src/fx/moves/dash-strike.js。音效参数在 Audio/CombatAudio.json，生成资源为 Resource/Audio/Combat/DodgeStep.wav。
+验证：--validate-dodge；渲染截图：--capture-dodge。代码位于 Build/Validation/LvBu3DPreview.DodgeValidation.cs，报告、日志和截图位于 Build/Dodge。检查包含移动/无敌窗口/冷却、不同物理帧率与慢放、墙与角色碰撞、暂停复位、按键迁移、攻击限制、魏延大招连段。

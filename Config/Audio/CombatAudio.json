@@ -9,6 +9,7 @@
     {"file": "CleaveCharge.wav", "duration": 1.26, "noise": 0.10, "noise_decay": 0, "tone_decay": 0, "attack": 0.5, "gain": 0.34, "rise": true, "frequencies": [[125,0.35],[251,0.22],[497,0.12]]},
     {"file": "WolfCharge.wav", "duration": 0.6, "noise": 0.16, "noise_decay": 0, "tone_decay": 0, "attack": 0.18, "gain": 0.36, "rise": true, "frequencies": [[98, 0.4], [197, 0.2], [393, 0.12]]},
     {"file": "WolfSlash.wav", "duration": 0.22, "noise": 0.68, "noise_decay": 17, "tone_decay": 20, "attack": 0.012, "gain": 0.54, "frequencies": [[140, 0.2], [510, 0.08]]},
-    {"file": "WolfFinish.wav", "duration": 0.48, "noise": 0.6, "noise_decay": 9, "tone_decay": 11, "attack": 0.003, "gain": 0.74, "frequencies": [[68, 0.45], [131, 0.22], [930, 0.1]]}
+    {"file": "WolfFinish.wav", "duration": 0.48, "noise": 0.6, "noise_decay": 9, "tone_decay": 11, "attack": 0.003, "gain": 0.74, "frequencies": [[68, 0.45], [131, 0.22], [930, 0.1]]},
+    {"file": "DodgeStep.wav", "duration": 0.24, "noise": 0.8, "noise_decay": 14, "tone_decay": 30, "attack": 0.018, "gain": 0.42, "frequencies": [[110, 0.12]]}
   ]
 }

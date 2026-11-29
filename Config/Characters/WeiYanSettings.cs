@@ -7,7 +7,7 @@ public static class WeiYanSettings
     public const string DefinitionPath = "res://Config/Characters/WeiYan.tres";
     public const string NodeName = "WeiYan";
     public const string SwitchLabel = "切换武将 F2";
-    public const string Help = "F2 切换武将 · WASD 移动 · Shift 疾跑 · J / 左键 普攻 · C 回身斩 · E 裂地斩 · Q / K / 空格 拖刀破阵 · F 狂狼破阵 · P 暂停 · R 满血满怒";
+    public const string Help = "F2 切换武将 · WASD 移动 · Shift 疾跑 · 空格 闪避 · J / 左键 普攻 · C 回身斩 · E 裂地斩 · Q / K 拖刀破阵 · F 狂狼破阵 · P 暂停 · R 满血满怒";
     public const string WalkStatus = "持刀行走";
     public const string Appearance = "黑绿重甲";
     public const string Subtitle = "魏延 / 左手长刀 · 三段普攻 · 回身斩 · 蓄力裂地斩 · 狂狼破阵";

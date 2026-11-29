@@ -9,7 +9,7 @@ public partial class CharacterActor
 {
     public float HitStopRemaining { get; private set; }
     public float HitStunRemaining => _hitStunRemaining;
-    public bool IsCombatLocked => IsCapturedByCombo || HitStopRemaining > 0 || _hitStunRemaining > 0;
+    public bool IsCombatLocked => IsDodging || IsCapturedByCombo || HitStopRemaining > 0 || _hitStunRemaining > 0;
     public bool HasImpactArmor => (Definition.HasWarGodUltimate && IsUltimateSequence) || (ActiveSkill != null &&
         ActiveSkill.ArmorEndPhase > ActiveSkill.ArmorStartPhase &&
         ActionPhase >= ActiveSkill.ArmorStartPhase && ActionPhase <= ActiveSkill.ArmorEndPhase);
@@ -25,6 +25,7 @@ public partial class CharacterActor
         _hitFeedback?.SetAudioPaused(paused);
         _groundCleaveFx?.SetAudioPaused(paused);
         _wolfFx?.SetAudioPaused(paused);
+        _dodgeFx?.SetAudioPaused(paused);
     }
 
     public void ConfirmHit(DamageInfo hit, bool stopAttacker)
@@ -39,6 +40,7 @@ public partial class CharacterActor
 
     private void ReactToHit(DamageInfo hit)
     {
+        CancelDodge();
         ReceivedHitCount++;
         HitStopRemaining = Mathf.Max(HitStopRemaining, hit.Weight == ImpactWeight.Heavy ? C.HeavyStop : C.LightStop);
         if (!IsDefeated && hit.Reaction == HitReaction.ComboHold && GodotObject.IsInstanceValid(hit.Attacker))
@@ -64,6 +66,7 @@ public partial class CharacterActor
     {
         _hitFeedback?.RestorePose();
         CancelWolfUltimate();
+        CancelDodge();
         ActiveSkill = null; _basicAttackQueued = false; _nextComboIndex = 0;
         _advanceHitTargets.Clear(); _advanceBlocked = false;
         _turnSlashFx?.Clear(); _groundCleaveFx?.Cancel(); _martialFx?.Clear();

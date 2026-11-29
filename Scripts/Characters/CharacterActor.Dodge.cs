@@ -1,0 +1,130 @@
+using Godot;
+using System.Linq;
+using C = LvBuBiography.DodgeSettings;
+using H = LvBuBiography.CharacterHandedPose;
+using D = LvBuBiography.CharacterDefaults;
+
+namespace LvBuBiography;
+
+public partial class CharacterActor
+{
+    public bool IsDodging { get; private set; }
+    public bool IsDodgeInvulnerable => IsDodging && _dodgeTime < C.InvulnerableDuration;
+    public float DodgeCooldownRemaining { get; private set; }
+    public float DodgeTime => _dodgeTime;
+    public Vector3 DodgeDirection { get; private set; }
+    public bool CanDodge => !IsDefeated && !IsActing && !IsCombatLocked && DodgeCooldownRemaining <= 0;
+    private float _dodgeTime;
+    private bool _dodgeBlocked;
+    private DodgeFx _dodgeFx;
+    private Transform3D[] _dodgeLocal, _dodgeRest;
+    private int[] _dodgeParents;
+    private int[][] _dodgeLegs;
+    private int _dodgePelvis, _dodgeChest, _dodgeLead;
+    private Vector3 _dodgeLocalDirection;
+
+    public bool TryDodge(Vector3 direction)
+    {
+        if (!CanDodge) return false;
+        direction.Y = 0;
+        if (direction.LengthSquared() <= C.DirectionEpsilon)
+            direction = -(GlobalBasis * Vector3.Back.Rotated(Vector3.Up, Heading));
+        direction.Y = 0;
+        DodgeDirection = direction.Normalized();
+        _dodgeTime = 0; _dodgeBlocked = false; IsDodging = true;
+        DodgeCooldownRemaining = C.Cooldown;
+        _basicAttackQueued = false; _nextComboIndex = 0; IsSprinting = false;
+        _hitFeedback?.RestorePose();
+        Play(Definition.IdleAnimation, true);
+        CaptureDodgePose();
+        _dodgeFx?.Begin(this);
+        return true;
+    }
+
+    private void CancelDodge()
+    {
+        if (!IsDodging) return;
+        IsDodging = false; ActualSpeed = 0; Velocity = new(0, Velocity.Y, 0);
+        _dodgeFx?.Cancel();
+        if (Animator != null) Play(Definition.IdleAnimation, true);
+    }
+
+    private void ResetDodge()
+    {
+        CancelDodge(); _dodgeTime = 0; DodgeCooldownRemaining = 0; _dodgeBlocked = false;
+        _dodgeFx?.Clear();
+    }
+
+    private bool SimulateDodge(float delta, float rate, float movementDelta)
+    {
+        if (!IsDodging) return false;
+        float next = Mathf.Min(C.Duration, _dodgeTime + delta * rate);
+        float Progress(float time) => Mathf.Sin(Mathf.Clamp(time / C.TravelDuration, 0, D.Unit) * Mathf.Pi * D.Half);
+        float distance = _dodgeBlocked ? 0 : C.Distance * (Progress(next) - Progress(_dodgeTime));
+        Vector3 movement = DodgeDirection * distance / movementDelta;
+        Velocity = new(movement.X, IsOnFloor() ? D.FloorVelocity : Velocity.Y - Definition.Gravity * delta, movement.Z);
+        Vector3 from = GlobalPosition;
+        MoveAndSlide();
+        for (int i = 0; i < GetSlideCollisionCount(); i++)
+            if (Mathf.Abs(GetSlideCollision(i).GetNormal().Y) < LvBuSkillSettings.WallNormalThreshold) _dodgeBlocked = true;
+        ActualSpeed = new Vector2(GlobalPosition.X - from.X, GlobalPosition.Z - from.Z).Length() / movementDelta;
+        _dodgeTime = next;
+        ApplyDodgePose();
+        _dodgeFx?.Sample(this, from);
+        _sprintWind?.Advance(delta * rate, false, GlobalPosition, Vector3.Zero);
+        _warGodAura?.Advance(delta * rate, this);
+        if (_dodgeTime >= C.Duration) CancelDodge();
+        return true;
+    }
+
+    // Pose the existing rig, preserving its weapon/hand binding. The feet use the
+    // same two-bone solver as walking so crouching does not sink them into the floor.
+    private void CaptureDodgePose()
+    {
+        int count = Skeleton.GetBoneCount();
+        _dodgeParents = Enumerable.Range(0, count).Select(Skeleton.GetBoneParent).ToArray();
+        _dodgeLocal = Enumerable.Range(0, count).Select(Skeleton.GetBonePose).ToArray();
+        _dodgeRest = Enumerable.Range(0, count).Select(Skeleton.GetBoneGlobalRest).ToArray();
+        _dodgePelvis = Skeleton.FindBone(D.Pelvis);
+        _dodgeChest = HitFeedbackSettings.RecoilBones.Select(Skeleton.FindBone).FirstOrDefault(i => i >= 0, -1);
+        _dodgeLegs = new[] { H.NearSuffix, H.FarSuffix }
+            .Select(suffix => H.LimbPairs.Select(prefix => Skeleton.FindBone(prefix + suffix)).ToArray())
+            .Where(chain => chain.All(i => i >= 0)).ToArray();
+        _dodgeLocalDirection = (Skeleton.GlobalBasis.Inverse() * DodgeDirection).Normalized();
+        _dodgeLead = _dodgeLegs.Length > 1 &&
+            (Skeleton.GetBoneGlobalPose(_dodgeLegs[1][^1]).Origin - Skeleton.GetBoneGlobalPose(_dodgeLegs[0][^1]).Origin).Dot(_dodgeLocalDirection) > 0 ? 1 : 0;
+    }
+
+    private void ApplyDodgePose()
+    {
+        float weight = Mathf.SmoothStep(0, C.PoseIn, _dodgeTime) * (D.Unit - Mathf.SmoothStep(C.PoseOut, C.Duration, _dodgeTime));
+        var pose = new Transform3D[_dodgeLocal.Length];
+        var baseline = new Transform3D[_dodgeLocal.Length];
+        for (int bone = 0; bone < pose.Length; bone++)
+        {
+            int parent = _dodgeParents[bone];
+            baseline[bone] = parent < 0 ? _dodgeLocal[bone] : baseline[parent] * _dodgeLocal[bone];
+            var local = _dodgeLocal[bone];
+            if (bone == _dodgePelvis)
+                local.Origin -= (parent < 0 ? Vector3.Up : pose[parent].Basis.Inverse() * Vector3.Up) * C.Crouch * weight / Definition.ModelScale;
+            if (bone == _dodgeChest)
+            {
+                Vector3 axis = Vector3.Up.Cross(_dodgeLocalDirection);
+                if (parent >= 0) axis = pose[parent].Basis.Inverse() * axis;
+                local.Basis = new Basis(new Quaternion(axis.Normalized(), Mathf.DegToRad(C.LeanDegrees) * weight)) * local.Basis;
+            }
+            pose[bone] = parent < 0 ? local : pose[parent] * local;
+            Skeleton.SetBonePose(bone, local);
+        }
+        for (int leg = 0; leg < _dodgeLegs.Length; leg++)
+        {
+            int[] chain = _dodgeLegs[leg]; int foot = chain[^1];
+            float stride = (leg == _dodgeLead ? D.Unit : -D.Half) * C.FootReach * weight / Definition.ModelScale;
+            float lift = leg == _dodgeLead ? C.FootLift * Mathf.Sin(Mathf.Clamp(_dodgeTime / C.TravelDuration, 0, D.Unit) * Mathf.Pi) / Definition.ModelScale : 0;
+            Vector3 target = baseline[foot].Origin + _dodgeLocalDirection * stride + Vector3.Up * lift;
+            SolveHandChain(chain, target, Definition.SourceForward.Normalized(), baseline[foot].Basis, _dodgeRest, pose);
+            foreach (int bone in chain)
+                Skeleton.SetBonePose(bone, _dodgeParents[bone] < 0 ? pose[bone] : pose[_dodgeParents[bone]].AffineInverse() * pose[bone]);
+        }
+    }
+}
