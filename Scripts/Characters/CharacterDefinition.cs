@@ -9,6 +9,7 @@ public partial class CharacterDefinition : Resource
 {
     [Export] public float MaxHealth { get; set; } = BattleSettings.MaxHealth;
     [Export] public bool HasWarGodUltimate { get; set; }
+    [Export] public string UltimateSkill { get; set; } = string.Empty;
     [Export] public string SpecialSkill { get; set; } = CharacterCombat.DefaultSpecialSkill;
     [Export] public string DisplayName { get; set; } = string.Empty;
     [Export] public PackedScene Model { get; set; }

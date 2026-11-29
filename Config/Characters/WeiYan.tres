@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=11 format=3]
+[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Characters/CharacterDefinition.cs" id="1"]
 [ext_resource type="PackedScene" path="res://Resource/Characters/WeiYan/WeiYan.glb" id="2"]
@@ -11,6 +11,7 @@
 [ext_resource type="Resource" path="res://Config/Characters/Skills/WeiYanTurnSlash.tres" id="8"]
 [ext_resource type="AnimationLibrary" path="res://Resource/Animations/WeiYanSkills.tres" id="9"]
 [ext_resource type="Resource" path="res://Config/Characters/Skills/WeiYanGroundCleave.tres" id="10"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/WeiYanWolfRush.tres" id="11"]
 [resource]
 script = ExtResource("1")
 DisplayName = "魏延"
@@ -30,5 +31,6 @@ ColliderHeight = 2.2
 
 BasicCombo = Array[String](["weiyan_diagonal", "weiyan_sweep", "weiyan_heavy"])
 SpecialSkill = "weiyan_drag_wave"
+UltimateSkill = "weiyan_wolf_rush"
 CombatActions = ExtResource("9")
-Skills = Array[ExtResource("3")]([ExtResource("4"), ExtResource("5"), ExtResource("6"), ExtResource("7"), ExtResource("8"), ExtResource("10")])
+Skills = Array[ExtResource("3")]([ExtResource("4"), ExtResource("5"), ExtResource("6"), ExtResource("7"), ExtResource("8"), ExtResource("10"), ExtResource("11")])

@@ -25,8 +25,8 @@ public partial class LvBu3DPreview
         definition.Gravity=_lvBu.Definition.Gravity;
         _weiYan=GD.Load<PackedScene>(CharacterDefaults.BaseScene).Instantiate<CharacterActor>();
         _weiYan.Name=W.NodeName;_weiYan.Definition=definition;_weiYan.Position=W.Spawn;
-        AddChild(_weiYan);_weiYan.SetHeading(C.Heading);
-        _weiYan.TrailSampled+=(inner,tip)=>_bladeFx.AddTrail(inner,tip);
+        AddChild(_weiYan);_weiYan.SetHeading(C.Heading);_weiYan.FillArenaRage();
+        _weiYan.TrailSampled+=(inner,tip)=>{if(!_weiYan.IsWolfUltimate)_bladeFx.AddTrail(inner,tip);};
         _weiYan.SkillImpacted+=(skill,point)=>{if(skill.BladeWave)_bladeFx.Launch(_weiYan);};
         _weiYan.HitLanded+=OnCombatHit;
     }
@@ -76,8 +76,11 @@ public partial class LvBu3DPreview
         _helpLabel.Text=isWeiYan?W.Help:hasNewSkills?LvBuSkillSettings.Help:HelpText;
         _ultimateButton.Visible=_rageBar.Visible=_actor.SupportsUltimate;
         _ultimateButton.Disabled=_paused || !_actor.CanUseUltimate;
-        _ultimateButton.Text=_actor.IsUltimateActive?string.Format(WarGodSettings.DurationFormat,_actor.UltimateRemaining):
+        _ultimateButton.Text=isWeiYan ? (_actor.Rage>=WarGodSettings.MaxRage?WeiYanUltimateSettings.ReadyLabel:string.Format(WeiYanUltimateSettings.RageFormat,_actor.Rage,WarGodSettings.MaxRage)) :
+            _actor.IsUltimateActive?string.Format(WarGodSettings.DurationFormat,_actor.UltimateRemaining):
             _actor.Rage>=WarGodSettings.MaxRage?WarGodSettings.ReadyLabel:string.Format(WarGodSettings.RageFormat,_actor.Rage,WarGodSettings.MaxRage);
+        if(_rageBar.GetThemeStylebox(WarGodSettings.FillStyle) is StyleBoxFlat rageFill)
+            rageFill.BgColor=isWeiYan?WeiYanUltimateSettings.RageColor:WarGodAuraSettings.Gold;
         _rageBar.Value=_actor.IsUltimateActive?_actor.UltimateRemaining/WarGodSettings.Duration*WarGodSettings.MaxRage:_actor.Rage;
         float cooldown=_actor.GetCooldownRemaining(_actor.Definition.SpecialSkill);
         if(cooldown>0)_thunderButton.Text=string.Format(BattleSettings.CooldownFormat,_thunderButton.Text,cooldown);

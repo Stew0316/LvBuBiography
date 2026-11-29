@@ -8,8 +8,9 @@ namespace LvBuBiography;
 public sealed class WeiYanCombatAi
 {
     private float _wait = C.InitialDelay;
+    private float _ultimateWait = WeiYanUltimateSettings.AiInitialDelay;
     private bool _rearEpisode, _rearPending;
-    public void Reset() { _wait = C.InitialDelay; _rearEpisode = _rearPending = false; }
+    public void Reset() { _wait = C.InitialDelay; _ultimateWait = WeiYanUltimateSettings.AiInitialDelay; _rearEpisode = _rearPending = false; }
 
     public void Simulate(CharacterActor actor, CharacterActor target, float delta, float rate, bool enabled)
     {
@@ -18,7 +19,7 @@ public sealed class WeiYanCombatAi
         Vector3 direction = Vector3.Zero;
         bool running = false;
         // Disabled AI and impact freeze retain recovery.
-        if (enabled) _wait = Mathf.Max(0, _wait - elapsed);
+        if (enabled) { _wait = Mathf.Max(0, _wait - elapsed); _ultimateWait = Mathf.Max(0, _ultimateWait - elapsed); }
         if (enabled && !actor.IsDefeated && !target.IsDefeated)
         {
             Vector3 offset = target.GlobalPosition - actor.GlobalPosition;
@@ -49,7 +50,12 @@ public sealed class WeiYanCombatAi
                     actor.GetSkill(actor.Definition.SpecialSkill) != null && actor.GetCooldownRemaining(actor.Definition.SpecialSkill) <= 0;
                 bool canCleave = distance >= A.CleaveMinDistance && distance <= A.CleaveMaxDistance && actor.NextComboStep == 0;
                 // Hold position at close range. Contact must not make the AI yield to the player.
-                if (_wait <= 0 && facing && clear && canCleave && actor.TryUseSkill(WeiYanSkillSettings.GroundCleaveId))
+                if (_wait <= 0 && _ultimateWait <= 0 && facing && clear && distance <= WeiYanUltimateSettings.AiRange && actor.NextComboStep == 0 && actor.TryUseUltimate())
+                {
+                    _wait = actor.GetSkillDuration(WeiYanUltimateSettings.SkillId);
+                    _ultimateWait = WeiYanUltimateSettings.AiInterval;
+                }
+                else if (_wait <= 0 && facing && clear && canCleave && actor.TryUseSkill(WeiYanSkillSettings.GroundCleaveId))
                 {
                     _wait = actor.GetSkillDuration(WeiYanSkillSettings.GroundCleaveId) + A.CleaveRecovery;
                 }

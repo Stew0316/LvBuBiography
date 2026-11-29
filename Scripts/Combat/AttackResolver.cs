@@ -31,50 +31,55 @@ public static class AttackResolver
 
     private static void ResolveAt(CharacterActor source, CharacterSkillDefinition skill, Vector3 origin, HashSet<ulong> hitTargets)
     {
-        if(!skill.DealsDamage)return;
-        using var shape = new CylinderShape3D { Radius = source.SkillRange(skill), Height = skill.HitHeight };
-        using var query = new PhysicsShapeQueryParameters3D
+        if (!skill.DealsDamage) return;
+        foreach (var node in TargetsInSector(source, origin, source.SkillRange(skill), skill.HitArcDegrees, skill.HitHeight))
         {
-            Shape = shape,
-            Transform = new Transform3D(Basis.Identity, origin + Vector3.Up * skill.HitHeight * CharacterDefaults.Half),
-            CollisionMask = C.TargetLayer,
-            Exclude = new Godot.Collections.Array<Rid> { source.GetRid() },
-            CollideWithBodies = true,
-            CollideWithAreas = false
-        };
-        Vector3 forward = source.GlobalBasis * Vector3.Back.Rotated(Vector3.Up, source.Heading);
-        forward.Y = 0;
-        forward = forward.Normalized();
-        foreach (var result in source.GetWorld3D().DirectSpaceState.IntersectShape(query, C.MaxTargets))
-        {
-            if (result[C.ColliderKey].AsGodotObject() is not Node3D node || node == source || node is not IAttackTarget target) continue;
-            if(node is CharacterActor actor && actor.IsDefeated)continue;
-            Vector3 offset = node.GlobalPosition - origin;
-            offset.Y = 0;
-            float distance = offset.Length();
-            // Include the target's edge when it overlaps the attack sector.
-            float allowance = Mathf.Asin(Mathf.Clamp(target.HitRadius / Mathf.Max(distance, target.HitRadius), 0, 1));
-            if (distance > target.HitRadius && forward.AngleTo(offset) > Mathf.DegToRad(skill.HitArcDegrees) * CharacterDefaults.Half + allowance) continue;
-            // All melee attacks respect solid scenery, including targets within reach behind a wall.
-            using var ray = PhysicsRayQueryParameters3D.Create(
-                origin + Vector3.Up * skill.HitHeight * CharacterDefaults.Half,
-                node.GlobalPosition + Vector3.Up * skill.HitHeight * CharacterDefaults.Half,
-                CharacterDefaults.GroundLayer);
-            if(node is PhysicsBody3D body)ray.Exclude=new Godot.Collections.Array<Rid> {source.GetRid(),body.GetRid()};
-            if (source.GetWorld3D().DirectSpaceState.IntersectRay(ray).Count > 0) continue;
             if (hitTargets != null && !hitTargets.Add(node.GetInstanceId())) continue;
-            Vector3 direction = distance > 0 ? offset.Normalized() : forward;
-            ApplyHit(source, node, target, skill.HitKind, source.SkillDamage(skill), direction, skill.ImpactWeight);
+            Vector3 direction = node.GlobalPosition - origin; direction.Y = 0;
+            direction = direction.LengthSquared() > 0 ? direction.Normalized() : source.GlobalBasis * Vector3.Back.Rotated(Vector3.Up, source.Heading);
+            ApplyHit(source, node, (IAttackTarget)node, skill.HitKind, source.SkillDamage(skill), direction, skill.ImpactWeight);
         }
     }
 
+    public static List<Node3D> TargetsInSector(CharacterActor source, Vector3 origin, float range, float arc, float height)
+    {
+        var targets = new List<Node3D>();
+        using var shape = new CylinderShape3D { Radius = range, Height = height };
+        using var query = new PhysicsShapeQueryParameters3D {
+            Shape = shape, Transform = new Transform3D(Basis.Identity, origin + Vector3.Up * height * CharacterDefaults.Half),
+            CollisionMask = C.TargetLayer, Exclude = new Godot.Collections.Array<Rid> { source.GetRid() },
+            CollideWithBodies = true, CollideWithAreas = false };
+        Vector3 forward = source.GlobalBasis * Vector3.Back.Rotated(Vector3.Up, source.Heading);
+        forward.Y = 0; forward = forward.Normalized();
+        foreach (var result in source.GetWorld3D().DirectSpaceState.IntersectShape(query, C.MaxTargets))
+        {
+            if (result[C.ColliderKey].AsGodotObject() is not Node3D node || node == source || node is not IAttackTarget target) continue;
+            if (node is CharacterActor actor && actor.IsDefeated) continue;
+            Vector3 offset = node.GlobalPosition - origin; offset.Y = 0;
+            float distance = offset.Length();
+            float allowance = Mathf.Asin(Mathf.Clamp(target.HitRadius / Mathf.Max(distance, target.HitRadius), 0, 1));
+            if (distance > target.HitRadius && forward.AngleTo(offset) > Mathf.DegToRad(arc) * CharacterDefaults.Half + allowance) continue;
+            if (HasClearPath(source, origin, node, height * CharacterDefaults.Half)) targets.Add(node);
+        }
+        targets.Sort((a, b) => a.GlobalPosition.DistanceSquaredTo(origin).CompareTo(b.GlobalPosition.DistanceSquaredTo(origin)));
+        return targets;
+    }
+
+    public static bool HasClearPath(CharacterActor source, Vector3 origin, Node3D target, float height)
+    {
+        using var ray = PhysicsRayQueryParameters3D.Create(origin + Vector3.Up * height,
+            target.GlobalPosition + Vector3.Up * height, CharacterDefaults.GroundLayer);
+        if (target is PhysicsBody3D body) ray.Exclude = new Godot.Collections.Array<Rid> { source.GetRid(), body.GetRid() };
+        return source.GetWorld3D().DirectSpaceState.IntersectRay(ray).Count == 0;
+    }
+
     public static bool ApplyHit(CharacterActor source, Node3D node, IAttackTarget target,
-        AttackKind kind, float damage, Vector3 direction, ImpactWeight weight, bool stopAttacker = true)
+        AttackKind kind, float damage, Vector3 direction, ImpactWeight weight, bool stopAttacker = true, HitReaction reaction = HitReaction.Standard)
     {
         if (damage <= 0) return false;
         float height = node is CharacterActor actor ? actor.Definition.ColliderHeight * HitFeedbackSettings.ContactHeightRatio : HitFeedbackSettings.DefaultContactHeight;
         Vector3 point = node.GlobalPosition + Vector3.Up * height - direction * target.HitRadius;
-        var hit = new DamageInfo(source, node, kind, damage, point, direction, weight);
+        var hit = new DamageInfo(source, node, kind, damage, point, direction, weight, reaction);
         if (!target.ReceiveHit(hit)) return false;
         if (GodotObject.IsInstanceValid(source)) source.ConfirmHit(hit, stopAttacker);
         return true;

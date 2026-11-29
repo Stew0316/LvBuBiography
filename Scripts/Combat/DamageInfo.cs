@@ -3,8 +3,9 @@ using Godot;
 namespace LvBuBiography;
 
 public enum ImpactWeight { Light, Heavy }
+public enum HitReaction { Standard, ComboHold, ComboFinish }
 
 // One confirmed contact, shared by melee and projectiles. Direction is in world space.
 public readonly record struct DamageInfo(
     CharacterActor Attacker, Node3D Defender, AttackKind Kind, float Damage,
-    Vector3 Position, Vector3 Direction, ImpactWeight Weight);
+    Vector3 Position, Vector3 Direction, ImpactWeight Weight, HitReaction Reaction = HitReaction.Standard);

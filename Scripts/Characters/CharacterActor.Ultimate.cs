@@ -5,9 +5,9 @@ public partial class CharacterActor
 {
     public float Rage {get;private set;}
     public float UltimateRemaining {get;private set;}
-    public bool SupportsUltimate=>Definition.HasWarGodUltimate;
+    public bool SupportsUltimate=>Definition.HasWarGodUltimate || !string.IsNullOrEmpty(Definition.UltimateSkill);
     public bool IsUltimateActive=>UltimateRemaining>0;
-    public bool IsUltimateSequence=>IsUltimateActive || ActiveSkill?.Id==U.AwakenId || ActiveSkill?.Id==U.FinishId;
+    public bool IsUltimateSequence=>IsWolfUltimate || IsUltimateActive || ActiveSkill?.Id==U.AwakenId || ActiveSkill?.Id==U.FinishId;
     public bool CanUseUltimate=>SupportsUltimate && !IsDefeated && !IsCombatLocked && !IsActing && (IsUltimateActive || Rage>=U.MaxRage);
     private float _rageFromAttack;
     private WarGodAura _warGodAura;
@@ -20,7 +20,7 @@ public partial class CharacterActor
         bool finish=IsUltimateActive;
         _castingUltimate=true;
         bool started;
-        try{started=TryUseSkill(finish?U.FinishId:U.AwakenId);}
+        try{started=TryUseSkill(Definition.HasWarGodUltimate?(finish?U.FinishId:U.AwakenId):Definition.UltimateSkill);}
         finally{_castingUltimate=false;}
         if(!started)return false;
         if(finish)UltimateRemaining=0;
@@ -29,6 +29,7 @@ public partial class CharacterActor
     }
     private void ResetUltimate()
     {
+        CancelWolfUltimate();
         Rage=0;UltimateRemaining=0;_rageFromAttack=0;
         _warGodAura?.Clear();
     }

@@ -71,6 +71,7 @@ public partial class LvBu3DPreview : Node3D
         SetupUltimateValidation();
         SetupWeiYanSkillsValidation();
         SetupCombatFeedbackValidation();
+        SetupWolfUltimateValidation();
     }
     partial void SetupValidation();
     partial void SetupModularValidation();
@@ -85,6 +86,7 @@ public partial class LvBu3DPreview : Node3D
     partial void SetupUltimateValidation();
     partial void SetupWeiYanSkillsValidation();
     partial void SetupCombatFeedbackValidation();
+    partial void SetupWolfUltimateValidation();
 
     private void BuildActor()
     {
@@ -96,6 +98,7 @@ public partial class LvBu3DPreview : Node3D
         _actor.TrailSampled+=(inner,tip)=>{if(!player.IsUltimateSequence)_fx.AddTrail(inner,tip);_trailSamples++;};
         _actor.SkillImpacted+=(skill,point)=>
         {
+            if(skill.Id==WeiYanUltimateSettings.SkillId)return;
             bool ultimate=skill.Id==WarGodSettings.AwakenId || skill.Id==WarGodSettings.FinishId;
             if(!ultimate && (skill.Lightning || !player.IsUltimateActive))_fx.Strike(point,skill.Lightning,skill.ShowImpactRing);
             if(ultimate && player==_actor){_ultimateShake=WarGodSettings.ShakeLife;_ultimateShakeStrength=skill.Id==WarGodSettings.FinishId?WarGodSettings.FinishCameraKick:WarGodSettings.CameraKick;}
@@ -148,7 +151,7 @@ public partial class LvBu3DPreview : Node3D
     {
         _actor.ResetActor(C.Start,C.Heading);
         ResetCompanion();
-        _actor.FillArenaRage();_lvBu?.FillArenaRage();
+        _actor.FillArenaRage();_lvBu?.FillArenaRage();_weiYan?.FillArenaRage();
         _ultimateShake=0;
         _hitShake=0;
         _dummy.ResetFeedback();

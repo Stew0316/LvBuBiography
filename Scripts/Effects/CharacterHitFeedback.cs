@@ -106,15 +106,17 @@ public partial class CharacterHitFeedback : Node3D
     public void ApplyPose()
     {
         RestorePose();
-        if (_recoil <= 0 || _spine < 0 || Actor.IsDefeated) return;
+        bool held = Actor.IsCapturedByCombo;
+        if ((!held && _recoil <= 0) || _spine < 0 || Actor.IsDefeated) return;
         _originalPose = Actor.Skeleton.GetBonePoseRotation(_spine);
         int parent = Actor.Skeleton.GetBoneParent(_spine);
         Basis parentBasis = Actor.Skeleton.GlobalBasis;
         if (parent >= 0) parentBasis *= Actor.Skeleton.GetBoneGlobalPose(parent).Basis;
         Vector3 axis = parentBasis.Inverse() * Vector3.Up.Cross(_recoilDirection);
         if (axis.LengthSquared() <= 0) return;
-        float fade = _recoil / _recoilLife;
-        Actor.Skeleton.SetBonePoseRotation(_spine, new Quaternion(axis.Normalized(), _lean * fade * fade) * _originalPose);
+        float fade = _recoilLife > 0 ? _recoil / _recoilLife : 0;
+        float lean = Mathf.Max(_lean * fade * fade, held ? Mathf.DegToRad(C.ComboHoldLeanDegrees) : 0);
+        Actor.Skeleton.SetBonePoseRotation(_spine, new Quaternion(axis.Normalized(), lean) * _originalPose);
         _poseApplied = true;
     }
 

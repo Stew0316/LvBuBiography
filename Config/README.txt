@@ -99,7 +99,7 @@ Tools/                              本机制作与启动环境
 静态值维护补充
 
 魏延回身斩：切换魏延后按 C，无额外冷却、30 点伤害、2.7 米环形范围。蓄势时只播放起手动作，不显示地面范围提示；转身结束时统一判定一次命中，可在前摇期间离开范围躲避；命中不穿墙。
-魏延 AI：感知范围内每次进入背后立即请求一次回身斩，不再等待观察时间或额外冷却；停留背后不连续重复。正在攻击或收招时完成当前动作再响应。正面优先可用的裂地斩，冷却时接三段普攻，中距离使用拖刀刀气。
+魏延 AI：感知范围内每次进入背后立即请求一次回身斩，不再等待观察时间或额外冷却；停留背后不连续重复。正在攻击或收招时完成当前动作再响应。正面在满怒且大招决策间隔结束时优先狂狼破阵；其余时间优先可用的裂地斩，冷却时接三段普攻，中距离使用拖刀刀气。
 回身斩动作制作：ArtPipeline/WeiYan/WeiYanTurnSlash.json；Build/Tools/build_weiyan_turn_slash.gd 重采样现有横扫动作并叠加骨盆一周旋转，输出 Resource/Animations/WeiYanSkills.tres。使用原模型骨架与左手持刀绑定，不重建模型。
 回身斩验证：--validate-weiyan-skills；游戏内截图：--capture-weiyan-skills。报告、日志和起手/转身/命中截图保存在 Build/WeiYan/TurnSlash。
 场景生成器 Build/Tools/LvBuCourtyardBaker*.cs 从 CourtyardBuildSettings.cs 和对应着色器读取参数；已保存场景仍由 LvBuCourtyard.tscn 承载。调整生成参数后需重新生成场景才会改变保存的资源。
@@ -116,3 +116,12 @@ Tools/                              本机制作与启动环境
 真实命中统一传递 DamageInfo；刀波也触发接触火星、命中声、身体短闪和方向性上身受挫，远程命中不冻结施法者。独立闪光蒙皮层保留战神及换装材质。
 原创合成命中/蓄力/落地音效：Audio/CombatAudio.json；生成器 Build/Tools/generate_combat_audio.py，运行资源位于 Resource/Audio/Combat。
 验证：--validate-combat-feedback；截图：--capture-combat-feedback；报告和截图在 Build/CombatFeedback。回归检查包含魏延回身斩、基础战斗、吕布技能与战神状态。
+
+魏延大招：狂狼破阵
+
+玩法时序：Characters/WeiYanUltimateSettings.cs；0.6 秒压刀蓄势，随后冲阵横斩、追身斩、交叉刀气，命中时点为 0.6～0.88 / 1.12 / 1.68 秒（不含命中停顿）。总动作 3.08 秒，终式后约 1.4 秒收招。前三阶段抗打断但照常受伤，收招可被重击打断。
+伤害与霸体：Characters/Skills/WeiYanWolfRush.tres；总伤害 120，按 25% / 25% / 50% 分为 30、30、60。首刀命中后锁住受击者的移动和技能，保持受挫姿态，前两刀不击退，第三刀击退 0.9 米。目标死亡、施法者死亡或复位会解除连段束缚；落空后保持原方向，不重新追踪。末段刀气不重复伤害已经吃到终式的目标，碰墙停止。
+怒气与输入：WeiYan.tres 的 UltimateSkill 指向狂狼破阵。F2 切换魏延后按 F 释放，消耗 100 怒气；R 复位并回满双方怒气。大招命中不返还自身怒气。AI 在正面 5.2 米以内、视线可达且满怒时尝试，开局至少等待 8 秒，两次决策间隔至少 18 秒；不打断正在执行的动作或三段普攻，背后回身斩仍优先。
+动作制作：ArtPipeline/WeiYan/WeiYanWolfRush.json；Build/Tools/build_weiyan_wolf_rush.gd 组合原有横扫与斜劈，保留左手持刀和共享动作库中的回身斩、裂地斩。
+外观：Effects/WeiYanUltimateFxSettings.cs；墨绿刀弧、青白刀锋、两次短暂的黑色身体残影，最后交叉刀气前行。参考 effect/src/fx/moves/dash-strike.js 和 melee/double-slash.js。音效参数在 Audio/CombatAudio.json。
+验证：--validate-wolf-ultimate；实际渲染截图：--capture-wolf-ultimate；验证代码、制作脚本、日志、报告和截图保存在 Build/WeiYan/WolfRush、Build/Validation、Build/Tools。

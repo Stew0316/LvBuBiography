@@ -8,6 +8,7 @@ public static class HitFeedbackSettings
     public const float LightFlash = 0.10f, HeavyFlash = 0.16f;
     public const float LightRecoil = 0.16f, HeavyRecoil = 0.34f;
     public const float LightLeanDegrees = 5f, HeavyLeanDegrees = 12f;
+    public const float ComboHoldLeanDegrees = 8f;
     public const float HeavyStun = 0.32f, StaggerGrace = 0.65f;
     public const float KnockbackDistance = 0.45f, KnockbackDuration = 0.26f;
     public const float ContactHeightRatio = 0.58f, DefaultContactHeight = 1.15f;

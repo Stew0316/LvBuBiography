@@ -71,7 +71,7 @@ public partial class CharacterActor : CharacterBody3D
         if(Definition.SprintMultiplier<D.Unit)throw new InvalidOperationException(D.InvalidSpeed);
         _sprintWind=new SprintWind {Name=SprintWindSettings.NodeName};AddChild(_sprintWind);
         _martialFx=new MartialSkillFx();AddChild(_martialFx);
-        if(SupportsUltimate){_warGodAura=new WarGodAura();AddChild(_warGodAura);}
+        if(Definition.HasWarGodUltimate){_warGodAura=new WarGodAura();AddChild(_warGodAura);}
         CollisionLayer=D.ActorLayer|AttackSettings.TargetLayer;CollisionMask=D.GroundLayer|D.ActorLayer;FloorSnapLength=Definition.FloorSnap;
         AddChild(new CollisionShape3D {Name=D.ColliderNode,Position=Vector3.Up*Definition.ColliderHeight*D.Half,Shape=new CapsuleShape3D {Radius=Definition.ColliderRadius,Height=Definition.ColliderHeight}});
         Visual=new Node3D {Name=D.VisualNode};AddChild(Visual);
@@ -139,6 +139,7 @@ public partial class CharacterActor : CharacterBody3D
         _bladeInnerLocal=_bladeTipLocal*Definition.BladeInnerRatio;
         if(GetSkill(WeiYanSkillSettings.TurnSlashId)!=null){_turnSlashFx=new WeiYanTurnSlashFx();AddChild(_turnSlashFx);}
         if(GetSkill(WeiYanSkillSettings.GroundCleaveId)!=null){_groundCleaveFx=new WeiYanGroundCleaveFx();AddChild(_groundCleaveFx);}
+        if(GetSkill(WeiYanUltimateSettings.SkillId)!=null){_wolfFx=new WeiYanUltimateFx();AddChild(_wolfFx);}
         _hitFeedback=new CharacterHitFeedback {Name=HitFeedbackSettings.NodeName,Actor=this};AddChild(_hitFeedback);
         SetHeading(Heading);Play(Definition.IdleAnimation,true);
     }
@@ -296,7 +297,7 @@ public partial class CharacterActor : CharacterBody3D
     }
     public bool TryUseSkill(string id)
     {
-        if((id==WarGodSettings.AwakenId || id==WarGodSettings.FinishId) && !_castingUltimate)return false;
+        if((id==WarGodSettings.AwakenId || id==WarGodSettings.FinishId || id==Definition.UltimateSkill) && !_castingUltimate)return false;
         if(IsDefeated || IsCombatLocked || IsActing || GetCooldownRemaining(id)>0 || !_skills.TryGetValue(id,out var skill))return false;
         if(skill.CooldownSeconds>0)_cooldowns[id]=skill.CooldownSeconds;
         _basicAttackQueued=false;
@@ -307,7 +308,7 @@ public partial class CharacterActor : CharacterBody3D
         _rageFromAttack=0;
         _actionLength=(float)Animator.GetAnimation(_clips[skill.Animation]).Length;
         _hitFeedback?.RestorePose();
-        Play(skill.Animation,true);_groundCleaveFx?.Start(this,skill);SkillStarted?.Invoke(skill);return true;
+        Play(skill.Animation,true);if(IsWolfUltimate)BeginWolfUltimate();_groundCleaveFx?.Start(this,skill);SkillStarted?.Invoke(skill);return true;
     }
     public bool TryUseBasicAttack()
     {
@@ -337,6 +338,7 @@ public partial class CharacterActor : CharacterBody3D
     public void Simulate(float delta,Vector3 direction,bool running,float playbackRate)
     {
         if(delta<=0 || playbackRate<=0)return;
+        _wolfFx?.Advance(delta*playbackRate,this);
         float movementDelta=delta;
         delta=AdvanceHitFeedback(delta,playbackRate);
         IsSprinting=false;
@@ -344,6 +346,7 @@ public partial class CharacterActor : CharacterBody3D
         TickCooldowns(delta*playbackRate);
         TickUltimate(delta*playbackRate);
         if(IsDefeated){Velocity=Vector3.Zero;ActualSpeed=0;_sprintWind.Advance(delta*playbackRate,false,GlobalPosition,Vector3.Zero);_martialFx.Advance(delta*playbackRate,this);_turnSlashFx?.Clear();return;}
+        if(SimulateComboCapture(delta,playbackRate)){_hitFeedback?.ApplyPose();return;}
         if(SimulateStagger(delta,playbackRate,movementDelta)){_hitFeedback?.ApplyPose();return;}
         direction.Y=0;direction=direction.LimitLength();
         float speed=GetMovementSpeed(running)*playbackRate*delta/movementDelta;
@@ -356,6 +359,7 @@ public partial class CharacterActor : CharacterBody3D
             float advance=(Advance(next)-Advance(ActionPhase))*skill.AdvanceDistance;
             movement=Vector3.Back.Rotated(Vector3.Up,Heading)*advance/movementDelta;
         }
+        if(IsWolfUltimate)movement=WolfMovement(delta*playbackRate*ActiveSkill.PlaybackSpeed,movementDelta);
         Velocity=new(movement.X,IsOnFloor()?D.FloorVelocity:Velocity.Y-Definition.Gravity*delta,movement.Z);
         Vector3 before=Position, worldBefore=GlobalPosition;MoveAndSlide();Vector3 travel=Position-before;travel.Y=0;ActualSpeed=travel.Length()/delta;
         if(IsActing && ActiveSkill.StopAdvanceOnCollision)
@@ -368,6 +372,7 @@ public partial class CharacterActor : CharacterBody3D
             var skill=ActiveSkill;float previousPhase=ActionPhase;
             float step=delta*playbackRate*skill.PlaybackSpeed;Animator.Advance(step);_actionTime+=step;
             ActionPhase=Mathf.Min(1,_actionTime/_actionLength);
+            if(IsWolfUltimate)AdvanceWolfUltimate(previousPhase*_actionLength,worldBefore);
             if(skill.HitDuringAdvance && ActionPhase>=skill.AdvanceStartPhase && previousPhase<skill.AdvanceEndPhase)
                 AttackResolver.ResolveTravel(this,skill,worldBefore,_advanceHitTargets);
             Transform3D weapon=Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_weaponBone);
@@ -375,11 +380,12 @@ public partial class CharacterActor : CharacterBody3D
             if(ActionPhase>=skill.TrailStartPhase && previousPhase<skill.TrailEndPhase)
                 TrailSampled?.Invoke(weapon*_bladeInnerLocal,tip);
             if(!_impacted && ActionPhase>=skill.ImpactPhase)
-            {_impacted=true;UltimateImpact(skill);if(skill.Id==WeiYanSkillSettings.GroundCleaveId)_groundCleaveFx?.Strike();if(!skill.BladeWave && !skill.HitDuringAdvance)AttackResolver.Resolve(this,skill);SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
+            {_impacted=true;UltimateImpact(skill);if(skill.Id==WeiYanSkillSettings.GroundCleaveId)_groundCleaveFx?.Strike();if(!IsWolfUltimate && !skill.BladeWave && !skill.HitDuringAdvance)AttackResolver.Resolve(this,skill);SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
             _martialFx.Advance(delta*playbackRate,this);
             _turnSlashFx?.Advance(this);
             if(_actionTime>=_actionLength)
             {
+                if(IsWolfUltimate)ReleaseWolfTarget();
                 ActiveSkill=null;
                 if(_basicAttackQueued)TryUseBasicAttack();
                 else Play(Definition.IdleAnimation);
@@ -403,6 +409,7 @@ public partial class CharacterActor : CharacterBody3D
         _sprintWind.Advance(delta*playbackRate,IsSprinting,GlobalPosition,travel);
         _warGodAura?.Advance(delta*playbackRate,this);
         _groundCleaveFx?.Advance(delta*playbackRate,this);
+        _wolfFx?.Draw(this);
         _hitFeedback?.ApplyPose();
     }
 }
