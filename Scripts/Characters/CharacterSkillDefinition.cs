@@ -9,6 +9,9 @@ public partial class CharacterSkillDefinition : Resource
     [Export] public float CooldownSeconds { get; set; } = BattleSettings.NoCooldown;
     [Export] public bool DealsDamage { get; set; } = true;
     [Export] public float Damage { get; set; }
+    [Export] public ImpactWeight ImpactWeight { get; set; }
+    [Export] public float ArmorStartPhase { get; set; }
+    [Export] public float ArmorEndPhase { get; set; }
     [Export] public string Id { get; set; } = string.Empty;
     [Export] public string DisplayName { get; set; } = string.Empty;
     [Export] public StringName Animation { get; set; } = string.Empty;

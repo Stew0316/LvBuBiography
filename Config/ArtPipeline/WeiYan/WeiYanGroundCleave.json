@@ -1,0 +1,10 @@
+{
+  "model": "res://Resource/Characters/WeiYan/WeiYan.glb",
+  "source_clip": "WeiYanHeavy",
+  "clip": "WeiYanGroundCleave",
+  "output": "res://Resource/Animations/WeiYanSkills.tres",
+  "duration": 2.55,
+  "sample_fps": 60,
+  "source_phases": [0, 0.34, 0.47, 0.60, 0.75, 1],
+  "target_seconds": [0, 0.45, 1.25, 1.428, 2.03, 2.55]
+}

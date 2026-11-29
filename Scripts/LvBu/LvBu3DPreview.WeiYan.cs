@@ -28,13 +28,14 @@ public partial class LvBu3DPreview
         AddChild(_weiYan);_weiYan.SetHeading(C.Heading);
         _weiYan.TrailSampled+=(inner,tip)=>_bladeFx.AddTrail(inner,tip);
         _weiYan.SkillImpacted+=(skill,point)=>{if(skill.BladeWave)_bladeFx.Launch(_weiYan);};
+        _weiYan.HitLanded+=OnCombatHit;
     }
 
     private CharacterActor Companion=>_weiYan==null?null:(_actor==_weiYan?_lvBu:_weiYan);
 
     private void SwitchCharacter()
     {
-        if(_weiYan==null || _actor.IsActing)return;
+        if(_weiYan==null || _actor.IsActing || _actor.IsCombatLocked)return;
         _actor.Velocity=Vector3.Zero;
         _actor=Companion;
         _demo=false;_demoTime=0;_demoAttack=-1;
@@ -61,7 +62,7 @@ public partial class LvBu3DPreview
         button.Visible=_actor.GetSkill(id)!=null;
         float cooldown=_actor.GetCooldownRemaining(id);
         button.Text=cooldown>0?string.Format(BattleSettings.CooldownFormat,label,cooldown):label;
-        button.Disabled=_paused || _actor.IsDefeated || _actor.IsActing || cooldown>0;
+        button.Disabled=_paused || _actor.IsDefeated || _actor.IsCombatLocked || _actor.IsActing || cooldown>0;
     }
     private void UpdateCharacterControls()
     {
@@ -70,6 +71,8 @@ public partial class LvBu3DPreview
         _attackButton.Text=isWeiYan?W.AttackLabel:SlashLabel;_thunderButton.Text=isWeiYan?W.SkillLabel:hasNewSkills?LvBuSkillSettings.ThunderLabel:C.Thunder;
         UpdateOrdinarySkillButton(_sweepButton,LvBuSkillSettings.SweepId,LvBuSkillSettings.SweepLabel);
         UpdateOrdinarySkillButton(_dashButton,LvBuSkillSettings.DashId,LvBuSkillSettings.DashLabel);
+        UpdateOrdinarySkillButton(_turnSlashButton,WeiYanSkillSettings.TurnSlashId,WeiYanSkillSettings.TurnSlashLabel);
+        UpdateOrdinarySkillButton(_groundCleaveButton,WeiYanSkillSettings.GroundCleaveId,WeiYanSkillSettings.GroundCleaveLabel);
         _helpLabel.Text=isWeiYan?W.Help:hasNewSkills?LvBuSkillSettings.Help:HelpText;
         _ultimateButton.Visible=_rageBar.Visible=_actor.SupportsUltimate;
         _ultimateButton.Disabled=_paused || !_actor.CanUseUltimate;
@@ -79,7 +82,7 @@ public partial class LvBu3DPreview
         float cooldown=_actor.GetCooldownRemaining(_actor.Definition.SpecialSkill);
         if(cooldown>0)_thunderButton.Text=string.Format(BattleSettings.CooldownFormat,_thunderButton.Text,cooldown);
         _attackButton.Disabled=_paused || _actor.IsDefeated || _actor.Definition.Skills.Count==0;
-        _thunderButton.Disabled=_paused || _actor.IsDefeated || _actor.IsActing || cooldown>0 || _actor.GetSkill(_actor.Definition.SpecialSkill)==null;
+        _thunderButton.Disabled=_paused || _actor.IsDefeated || _actor.IsCombatLocked || _actor.IsActing || cooldown>0 || _actor.GetSkill(_actor.Definition.SpecialSkill)==null;
         if(_aiButton!=null)_aiButton.Text=_combatAiEnabled?BattleSettings.AiOn:BattleSettings.AiOff;
         _skinButton.Disabled=_actor.Definition.DefaultSkin==null;
         _characterSubtitle.Text=isWeiYan?W.Subtitle:PreviewSubtitle;

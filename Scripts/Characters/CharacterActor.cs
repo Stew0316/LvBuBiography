@@ -52,6 +52,8 @@ public partial class CharacterActor : CharacterBody3D
     private bool _advanceBlocked;
     private readonly HashSet<ulong> _advanceHitTargets = new();
     private MartialSkillFx _martialFx;
+    private WeiYanTurnSlashFx _turnSlashFx;
+    private WeiYanGroundCleaveFx _groundCleaveFx;
     private int _nextComboIndex;
     private bool _basicAttackQueued;
 
@@ -120,12 +122,14 @@ public partial class CharacterActor : CharacterBody3D
                 throw new InvalidOperationException(D.InvalidSkill+skill?.Id);
             if(skill.HitRange<=0 || skill.HitHeight<=0 || skill.HitArcDegrees<=0 || skill.HitArcDegrees>Mathf.RadToDeg(Mathf.Tau))
                 throw new InvalidOperationException(AttackSettings.InvalidHitShape+skill.Id);
+            if(skill.ArmorStartPhase<0 || skill.ArmorEndPhase<skill.ArmorStartPhase || skill.ArmorEndPhase>D.Unit)
+                throw new InvalidOperationException(D.InvalidSkill+skill.Id);
             ResolveClip(skill.Animation,false);
         }
         foreach(string id in Definition.BasicCombo)
             if(!_skills.TryGetValue(id,out var comboSkill) || comboSkill.Lightning)
                 throw new InvalidOperationException(CharacterCombat.InvalidCombo+id);
-        CompleteLocomotionTracks();
+        CompleteAnimationTracks();
         _weaponBone=Skeleton.FindBone(Definition.WeaponBone);
         ConfigureIdleWeaponArm();
         ConfigureRightHand();
@@ -133,6 +137,9 @@ public partial class CharacterActor : CharacterBody3D
         if(_weaponBone<0)throw new InvalidOperationException(D.BoneMissing+Definition.WeaponBone);
         _bladeTipLocal=Skeleton.GetBoneGlobalRest(_weaponBone).AffineInverse()*Definition.SourceBladeTip;
         _bladeInnerLocal=_bladeTipLocal*Definition.BladeInnerRatio;
+        if(GetSkill(WeiYanSkillSettings.TurnSlashId)!=null){_turnSlashFx=new WeiYanTurnSlashFx();AddChild(_turnSlashFx);}
+        if(GetSkill(WeiYanSkillSettings.GroundCleaveId)!=null){_groundCleaveFx=new WeiYanGroundCleaveFx();AddChild(_groundCleaveFx);}
+        _hitFeedback=new CharacterHitFeedback {Name=HitFeedbackSettings.NodeName,Actor=this};AddChild(_hitFeedback);
         SetHeading(Heading);Play(Definition.IdleAnimation,true);
     }
     public void EquipSkin(CharacterSkinDefinition skin)
@@ -148,6 +155,7 @@ public partial class CharacterActor : CharacterBody3D
             pair.Value.Visible=(skin==null || !skin.HiddenBodyParts.Contains(pair.Key)) &&
                 (Definition.HeadgearModel==null || !Definition.HeadgearHiddenBodyParts.Contains(pair.Key));
         EquippedSkin=skin;
+        _hitFeedback?.RebuildShells();
     }
     private List<MeshInstance3D> AttachAppearance(PackedScene asset)
     {
@@ -250,17 +258,21 @@ public partial class CharacterActor : CharacterBody3D
             }
         }
     }
-    private void CompleteLocomotionTracks()
+    private void CompleteAnimationTracks()
     {
-        if(!_clips.ContainsKey(Definition.RunAnimation))return;
-        var run=Animator.GetAnimation(_clips[Definition.RunAnimation]);
-        // 老动作省略了静止骨骼的轨道。补全静止姿势，使跑步前倾能平滑恢复。
+        // Include skill-only bones as well as locomotion: an interrupted spin
+        // must restore the pelvis when idle or another action takes over.
+        var tracks=new HashSet<(NodePath Path,Animation.TrackType Type)>();
+        foreach(string key in _clips.Values)
+        {
+            var clip=Animator.GetAnimation(key);
+            for(int track=0;track<clip.GetTrackCount();track++)tracks.Add((clip.TrackGetPath(track),clip.TrackGetType(track)));
+        }
         foreach(string key in _clips.Values)
         {
             var animation=Animator.GetAnimation(key);
-            for(int track=0;track<run.GetTrackCount();track++)
+            foreach(var (path,type) in tracks)
             {
-                var path=run.TrackGetPath(track);var type=run.TrackGetType(track);
                 if(animation.FindTrack(path,type)>=0)continue;
                 int bone=Skeleton.FindBone(path.GetConcatenatedSubNames());
                 if(bone<0)continue;
@@ -285,7 +297,7 @@ public partial class CharacterActor : CharacterBody3D
     public bool TryUseSkill(string id)
     {
         if((id==WarGodSettings.AwakenId || id==WarGodSettings.FinishId) && !_castingUltimate)return false;
-        if(IsDefeated || IsActing || GetCooldownRemaining(id)>0 || !_skills.TryGetValue(id,out var skill))return false;
+        if(IsDefeated || IsCombatLocked || IsActing || GetCooldownRemaining(id)>0 || !_skills.TryGetValue(id,out var skill))return false;
         if(skill.CooldownSeconds>0)_cooldowns[id]=skill.CooldownSeconds;
         _basicAttackQueued=false;
         int comboIndex=Definition.BasicCombo.IndexOf(id);
@@ -294,7 +306,8 @@ public partial class CharacterActor : CharacterBody3D
         _advanceBlocked=false;_advanceHitTargets.Clear();
         _rageFromAttack=0;
         _actionLength=(float)Animator.GetAnimation(_clips[skill.Animation]).Length;
-        Play(skill.Animation,true);SkillStarted?.Invoke(skill);return true;
+        _hitFeedback?.RestorePose();
+        Play(skill.Animation,true);_groundCleaveFx?.Start(this,skill);SkillStarted?.Invoke(skill);return true;
     }
     public bool TryUseBasicAttack()
     {
@@ -313,6 +326,7 @@ public partial class CharacterActor : CharacterBody3D
         ResetBattle();
         IsSprinting=false;_sprintWind?.Clear();
         _martialFx?.Clear();_advanceHitTargets.Clear();_advanceBlocked=false;
+        _turnSlashFx?.Clear();
         Position=position;Velocity=Vector3.Zero;ActualSpeed=0;ActiveSkill=null;_actionTime=0;ActionPhase=0;
         _nextComboIndex=0;_basicAttackQueued=false;
         SetHeading(heading);Play(Definition.IdleAnimation,true);
@@ -323,12 +337,16 @@ public partial class CharacterActor : CharacterBody3D
     public void Simulate(float delta,Vector3 direction,bool running,float playbackRate)
     {
         if(delta<=0 || playbackRate<=0)return;
+        float movementDelta=delta;
+        delta=AdvanceHitFeedback(delta,playbackRate);
+        IsSprinting=false;
+        if(delta<=0){ActualSpeed=0;_hitFeedback?.ApplyPose();return;}
         TickCooldowns(delta*playbackRate);
         TickUltimate(delta*playbackRate);
-        IsSprinting=false;
-        if(IsDefeated){Velocity=Vector3.Zero;ActualSpeed=0;_sprintWind.Advance(delta*playbackRate,false,GlobalPosition,Vector3.Zero);_martialFx.Advance(delta*playbackRate,this);return;}
+        if(IsDefeated){Velocity=Vector3.Zero;ActualSpeed=0;_sprintWind.Advance(delta*playbackRate,false,GlobalPosition,Vector3.Zero);_martialFx.Advance(delta*playbackRate,this);_turnSlashFx?.Clear();return;}
+        if(SimulateStagger(delta,playbackRate,movementDelta)){_hitFeedback?.ApplyPose();return;}
         direction.Y=0;direction=direction.LimitLength();
-        float speed=GetMovementSpeed(running)*playbackRate;
+        float speed=GetMovementSpeed(running)*playbackRate*delta/movementDelta;
         Vector3 movement=IsActing?Vector3.Zero:direction*speed;
         if(IsActing && ActiveSkill.AdvanceDistance>0 && !_advanceBlocked)
         {
@@ -336,7 +354,7 @@ public partial class CharacterActor : CharacterBody3D
             float next=Mathf.Min(D.Unit,(_actionTime+delta*playbackRate*skill.PlaybackSpeed)/_actionLength);
             float Advance(float phase)=>Mathf.SmoothStep(0,D.Unit,Mathf.Clamp((phase-skill.AdvanceStartPhase)/(skill.AdvanceEndPhase-skill.AdvanceStartPhase),0,D.Unit));
             float advance=(Advance(next)-Advance(ActionPhase))*skill.AdvanceDistance;
-            movement=Vector3.Back.Rotated(Vector3.Up,Heading)*advance/delta;
+            movement=Vector3.Back.Rotated(Vector3.Up,Heading)*advance/movementDelta;
         }
         Velocity=new(movement.X,IsOnFloor()?D.FloorVelocity:Velocity.Y-Definition.Gravity*delta,movement.Z);
         Vector3 before=Position, worldBefore=GlobalPosition;MoveAndSlide();Vector3 travel=Position-before;travel.Y=0;ActualSpeed=travel.Length()/delta;
@@ -357,8 +375,9 @@ public partial class CharacterActor : CharacterBody3D
             if(ActionPhase>=skill.TrailStartPhase && previousPhase<skill.TrailEndPhase)
                 TrailSampled?.Invoke(weapon*_bladeInnerLocal,tip);
             if(!_impacted && ActionPhase>=skill.ImpactPhase)
-            {_impacted=true;UltimateImpact(skill);if(!skill.BladeWave && !skill.HitDuringAdvance)AttackResolver.Resolve(this,skill);SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
+            {_impacted=true;UltimateImpact(skill);if(skill.Id==WeiYanSkillSettings.GroundCleaveId)_groundCleaveFx?.Strike();if(!skill.BladeWave && !skill.HitDuringAdvance)AttackResolver.Resolve(this,skill);SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
             _martialFx.Advance(delta*playbackRate,this);
+            _turnSlashFx?.Advance(this);
             if(_actionTime>=_actionLength)
             {
                 ActiveSkill=null;
@@ -368,6 +387,7 @@ public partial class CharacterActor : CharacterBody3D
         }
         else
         {
+            _turnSlashFx?.Clear();
             _martialFx.Advance(delta*playbackRate,this);
             bool moving=ActualSpeed>D.MovingThreshold;
             bool run=moving && _clips.ContainsKey(Definition.RunAnimation);
@@ -382,5 +402,7 @@ public partial class CharacterActor : CharacterBody3D
         IsSprinting=running && IsRunning && ActualSpeed>=GetMovementSpeed(false)*playbackRate*SprintWindSettings.MinimumSpeedRatio;
         _sprintWind.Advance(delta*playbackRate,IsSprinting,GlobalPosition,travel);
         _warGodAura?.Advance(delta*playbackRate,this);
+        _groundCleaveFx?.Advance(delta*playbackRate,this);
+        _hitFeedback?.ApplyPose();
     }
 }

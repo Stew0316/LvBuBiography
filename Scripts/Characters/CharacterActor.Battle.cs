@@ -26,17 +26,25 @@ public partial class CharacterActor : IAttackTarget
         => ReceiveHit(kind,kind==AttackKind.BasicAttack?BattleSettings.BasicDamage:BattleSettings.SkillDamage);
 
     public void ReceiveHit(AttackKind kind,float damage)
+        => ReceiveHit(new DamageInfo(null, this, kind, damage,
+            GlobalPosition + Vector3.Up * Definition.ColliderHeight * HitFeedbackSettings.ContactHeightRatio,
+            GlobalBasis * Vector3.Forward.Rotated(Vector3.Up, Heading), ImpactWeight.Light));
+
+    public bool ReceiveHit(DamageInfo hit)
     {
-        if (IsDefeated || damage<=0) return;
-        Health = Mathf.Max(0, Health - damage);
+        if (IsDefeated || hit.Damage<=0) return false;
+        Health = Mathf.Max(0, Health - hit.Damage);
+        ReactToHit(hit);
         if(SupportsUltimate && !IsUltimateSequence)Rage=Mathf.Min(WarGodSettings.MaxRage,Rage+WarGodSettings.HurtRage);
-        if (!IsDefeated) return;
+        if (!IsDefeated) return true;
         ResetUltimate();
-        ActiveSkill = null;
-        _basicAttackQueued = false;
+        InterruptAction();
+        _hitStunRemaining = 0;
+        _knockRemaining = 0;
         Velocity = Vector3.Zero;
         ActualSpeed = 0;
         Play(Definition.IdleAnimation, true);
+        return true;
     }
 
     private void ResetBattle()
@@ -44,5 +52,6 @@ public partial class CharacterActor : IAttackTarget
         Health = Definition.MaxHealth;
         _cooldowns.Clear();
         ResetUltimate();
+        ResetHitFeedback();
     }
 }

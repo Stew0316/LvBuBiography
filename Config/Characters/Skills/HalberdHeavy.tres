@@ -14,3 +14,4 @@ ImpactPhase = 0.64
 ShowImpactRing = true
 
 HitKind = 0
+ImpactWeight = 1

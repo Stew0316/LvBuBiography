@@ -11,6 +11,7 @@ public interface IAttackTarget
     float HitRadius { get; }
     void ReceiveHit(AttackKind kind);
     void ReceiveHit(AttackKind kind,float damage)=>ReceiveHit(kind);
+    bool ReceiveHit(DamageInfo hit) { ReceiveHit(hit.Kind, hit.Damage); return true; }
 }
 
 public static class AttackResolver
@@ -62,8 +63,20 @@ public static class AttackResolver
             if(node is PhysicsBody3D body)ray.Exclude=new Godot.Collections.Array<Rid> {source.GetRid(),body.GetRid()};
             if (source.GetWorld3D().DirectSpaceState.IntersectRay(ray).Count > 0) continue;
             if (hitTargets != null && !hitTargets.Add(node.GetInstanceId())) continue;
-            target.ReceiveHit(skill.HitKind,source.SkillDamage(skill));
-            source.GainHitRage(skill.HitKind);
+            Vector3 direction = distance > 0 ? offset.Normalized() : forward;
+            ApplyHit(source, node, target, skill.HitKind, source.SkillDamage(skill), direction, skill.ImpactWeight);
         }
+    }
+
+    public static bool ApplyHit(CharacterActor source, Node3D node, IAttackTarget target,
+        AttackKind kind, float damage, Vector3 direction, ImpactWeight weight, bool stopAttacker = true)
+    {
+        if (damage <= 0) return false;
+        float height = node is CharacterActor actor ? actor.Definition.ColliderHeight * HitFeedbackSettings.ContactHeightRatio : HitFeedbackSettings.DefaultContactHeight;
+        Vector3 point = node.GlobalPosition + Vector3.Up * height - direction * target.HitRadius;
+        var hit = new DamageInfo(source, node, kind, damage, point, direction, weight);
+        if (!target.ReceiveHit(hit)) return false;
+        if (GodotObject.IsInstanceValid(source)) source.ConfirmHit(hit, stopAttacker);
+        return true;
     }
 }

@@ -10,6 +10,7 @@ TrailStartPhase = 0.43
 TrailEndPhase = 0.7
 ImpactPhase = 0.64
 Damage = 96.0
+ImpactWeight = 1
 HitRange = 4.6
 HitArcDegrees = 170.0
 HitHeight = 3.0

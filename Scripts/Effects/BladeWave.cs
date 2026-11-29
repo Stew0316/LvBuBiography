@@ -16,6 +16,9 @@ public partial class BladeWave : Node3D
     private sealed class Wave
     {
         public Rid Source;
+        public CharacterActor Caster;
+        public float Damage;
+        public ImpactWeight Weight;
         public Vector3 Position,Forward;
         public float Age,Travel,EndedAt;
         public bool Ended,Hit;
@@ -42,7 +45,9 @@ public partial class BladeWave : Node3D
     public void Launch(CharacterActor actor)
     {
         var forward=actor.GlobalBasis*Vector3.Back.Rotated(Vector3.Up,actor.Heading);forward.Y=0;forward=forward.Normalized();
-        _waves.Add(new Wave {Source=actor.GetRid(),Position=actor.GlobalPosition+Vector3.Up*C.Height+forward*C.SpawnForward,Forward=forward});
+        var skill=actor.ActiveSkill??actor.GetSkill(actor.Definition.SpecialSkill);
+        _waves.Add(new Wave {Source=actor.GetRid(),Caster=actor,Damage=actor.SkillDamage(skill),Weight=skill.ImpactWeight,
+            Position=actor.GlobalPosition+Vector3.Up*C.Height+forward*C.SpawnForward,Forward=forward});
         TotalSpawned++;
     }
     public void Clear(){_waves.Clear();_trail.Clear();_mesh.ClearSurfaces();}
@@ -85,8 +90,9 @@ public partial class BladeWave : Node3D
                 if(hit[AttackSettings.ColliderKey].AsGodotObject() is not IAttackTarget)wall=true;
             if(!wall)
                 foreach(var hit in results)
-                    if(hit[AttackSettings.ColliderKey].AsGodotObject() is IAttackTarget target)
-                    {target.ReceiveHit(AttackKind.Skill);TotalHits++;wave.Hit=true;}
+                    if(hit[AttackSettings.ColliderKey].AsGodotObject() is Node3D node && node is IAttackTarget target &&
+                        AttackResolver.ApplyHit(wave.Caster,node,target,AttackKind.Skill,wave.Damage,wave.Forward,wave.Weight,false))
+                    {TotalHits++;wave.Hit=true;}
             wave.Position+=wave.Forward*travel;wave.Travel+=travel;
             if(blocked||wave.Travel>=C.Range-C.HitEpsilon){wave.Ended=true;wave.EndedAt=wave.Age;}
         }

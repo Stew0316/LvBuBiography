@@ -13,4 +13,5 @@ ImpactPhase = 0.49
 Lightning = true
 CooldownSeconds = 10.0
 HitRange = 2.8
+ImpactWeight = 1
 HitArcDegrees = 140.0

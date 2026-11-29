@@ -2,6 +2,8 @@ using Godot;
 namespace LvBuBiography;
 public static class WeiYanCombatValidationSettings
 {
+    public const int BasicCount=3, TotalSkillCount=5;
+    public const string SkillSetCheck="three_basics_two_skills";
     public const string Argument="--validate-weiyan-combat", Output="res://Build/WeiYan/Combat/";
     public const string Report="RuntimeValidation.json", Overview="CombatOverview.png", Wave="BladeWave.png", Hit="BladeWaveHit.png";
     public const int Settle=12, Limit=240, Short=3, Pause=12, Flight=10;

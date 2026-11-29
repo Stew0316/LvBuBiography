@@ -33,7 +33,8 @@ public static class BattleValidationSettings
     public const float ExpectedSlowElapsed = 0.5f;
     public const int CooldownSteps = 600;
     public const int WaveSteps = 150;
-    public const int AiSteps = 500;
+    // Includes the rear counter, charged cleave, wave and a complete basic combo.
+    public const int AiSteps = 720;
     public const float AiMinTravel = 0.5f;
     public const int DefeatedSteps = 30;
     public const int DirectionCount = 4;

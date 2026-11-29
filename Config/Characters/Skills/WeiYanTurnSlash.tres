@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "weiyan_turn_slash"
+DisplayName = "回身斩"
+Animation = &"WeiYanTurnSlash"
+CooldownSeconds = 0.0
+Damage = 30.0
+ImpactWeight = 1
+TrailStartPhase = 0.36
+TrailEndPhase = 0.68
+ImpactPhase = 0.68
+HitRange = 2.7
+HitArcDegrees = 360.0
+HitHeight = 3.0
+ShowImpactRing = false

@@ -11,6 +11,11 @@ Characters/                         角色运行配置
   LvBuHanFarmer.tres                 农家版角色入口
   Skins/                            服装资源、身体遮挡部位
   Skills/                           动作速度、刀光区间、出手时点、雷电开关
+    WeiYanTurnSlash.tres             魏延回身斩：伤害、冷却、命中范围与动作时点
+  WeiYanSkillSettings.cs             魏延回身斩的技能标识、按键和按钮文案
+
+Combat/                             战斗规则与 AI
+  WeiYanAiSettings.cs                回身斩触发角度、反应时间、刀气距离和技能后停顿
 
 Scenes/                             场景、镜头和演示界面
   Courtyard/                        当前演武院
@@ -30,6 +35,7 @@ Effects/                            多个角色、场景共用的特效
   BladeWaveSettings.cs               刀气参数与发光乘色 EmissionTint
   MartialSkillFxSettings.cs          横扫、突刺特效参数与发光乘色 EmissionTint
   WarGodAuraSettings.cs              武神特效参数与发光乘色 EmissionTint
+  WeiYanTurnSlashFxSettings.cs        回身斩环形刀光与收束闪光
 
 ArtPipeline/LvBu/                   吕布的模型制作参数
   Body/                             原始模型处理、骨架定义、身体与战甲拆分
@@ -44,6 +50,7 @@ ArtPipeline/LvBu/                   吕布的模型制作参数
     LvBuFarmerPudao.json            朴刀尺寸、材质、握持位置与挥刀轨迹
 
 Validation/                         验证输入、阈值和截图参数
+  WeiYanSkillsValidationSettings.cs   回身斩、AI 选择和输入界面的验证与截图参数
   BattleValidationSettings.cs        战斗、碰撞间距和防推挤验证；预期值独立于运行参数
   ConfigExtractionValidation.json    场景生成参数抽取前后的节点与资源快照核对
   LvBuCourtyardValidation.cs         当前演武院
@@ -91,7 +98,21 @@ Tools/                              本机制作与启动环境
 
 静态值维护补充
 
+魏延回身斩：切换魏延后按 C，无额外冷却、30 点伤害、2.7 米环形范围。蓄势时只播放起手动作，不显示地面范围提示；转身结束时统一判定一次命中，可在前摇期间离开范围躲避；命中不穿墙。
+魏延 AI：感知范围内每次进入背后立即请求一次回身斩，不再等待观察时间或额外冷却；停留背后不连续重复。正在攻击或收招时完成当前动作再响应。正面优先可用的裂地斩，冷却时接三段普攻，中距离使用拖刀刀气。
+回身斩动作制作：ArtPipeline/WeiYan/WeiYanTurnSlash.json；Build/Tools/build_weiyan_turn_slash.gd 重采样现有横扫动作并叠加骨盆一周旋转，输出 Resource/Animations/WeiYanSkills.tres。使用原模型骨架与左手持刀绑定，不重建模型。
+回身斩验证：--validate-weiyan-skills；游戏内截图：--capture-weiyan-skills。报告、日志和起手/转身/命中截图保存在 Build/WeiYan/TurnSlash。
 场景生成器 Build/Tools/LvBuCourtyardBaker*.cs 从 CourtyardBuildSettings.cs 和对应着色器读取参数；已保存场景仍由 LvBuCourtyard.tscn 承载。调整生成参数后需重新生成场景才会改变保存的资源。
 朴刀缠绕接缝比例、半径倍率与手臂伸展限制：ArtPipeline/LvBu/HanFarmer/LvBuFarmerPudao.json 的 wrap_seam_pitch_ratio、wrap_seam_radius_multiplier、ik_reach_ratio。
 魏延模型预览角度：ArtPipeline/WeiYan/WeiYanBuild.json 的 render.views；战斗预览镜头：WeiYanCombat.json 的 review_camera_scale_multiplier、review_camera_direction。
 本次抽取的原文件、迁移脚本及验证结果保存在 Build/ConfigExtraction 和 Build/Tools；数组下标、循环递增、归一化边界与数学公式结构常数保留在算法中。
+
+战斗反馈与蓄力裂地斩
+
+裂地斩：Characters/Skills/WeiYanGroundCleave.tres；切换魏延后按 E，58 点伤害、9 秒冷却、3.6 米/65 度前方扇形。总动作 2.55 秒，1.428 秒落刀，约 1.12 秒收招；起手后朝向锁定，蓄力中后段抗打断，起手与收招可被重击打断。
+裂地斩动作：ArtPipeline/WeiYan/WeiYanGroundCleave.json；Build/Tools/build_weiyan_ground_cleave.gd 重采样现有双手重劈并保留原握持、模型与回身斩动作。两份动作生成器均保留同一动作库内的其他技能。
+裂地预警和裂纹、尘土、刀弧：Effects/WeiYanGroundCleaveSettings.cs；参考 effect/src/fx/impacts/ground-slam.js 和 melee/heavy-cleave.js。
+第一批受击反馈：Combat/HitFeedbackSettings.cs 与 Effects/HitFlash.gdshader；普通命中 35 毫秒停顿、重击 75 毫秒，重击可打断时产生 0.32 秒硬直与 0.45 米击退，结束后有短暂抗连续硬直。轻击不打断，霸体照常扣血并显示反馈。范围命中的停顿/镜头取最大值，不按目标数相加。
+真实命中统一传递 DamageInfo；刀波也触发接触火星、命中声、身体短闪和方向性上身受挫，远程命中不冻结施法者。独立闪光蒙皮层保留战神及换装材质。
+原创合成命中/蓄力/落地音效：Audio/CombatAudio.json；生成器 Build/Tools/generate_combat_audio.py，运行资源位于 Resource/Audio/Combat。
+验证：--validate-combat-feedback；截图：--capture-combat-feedback；报告和截图在 Build/CombatFeedback。回归检查包含魏延回身斩、基础战斗、吕布技能与战神状态。

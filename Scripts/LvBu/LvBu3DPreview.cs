@@ -27,6 +27,9 @@ public partial class LvBu3DPreview : Node3D
     private Button _demoButton, _pauseButton, _slowButton;
     private Button _skinButton;
     private Button _sweepButton, _dashButton;
+    private Button _turnSlashButton;
+    private Button _groundCleaveButton;
+    private float _hitShake;
     private Label _helpLabel;
     private Button _ultimateButton;
     private ProgressBar _rageBar;
@@ -66,6 +69,8 @@ public partial class LvBu3DPreview : Node3D
         SetupBattleValidation();
         SetupSkillsValidation();
         SetupUltimateValidation();
+        SetupWeiYanSkillsValidation();
+        SetupCombatFeedbackValidation();
     }
     partial void SetupValidation();
     partial void SetupModularValidation();
@@ -78,6 +83,8 @@ public partial class LvBu3DPreview : Node3D
     partial void SetupBattleValidation();
     partial void SetupSkillsValidation();
     partial void SetupUltimateValidation();
+    partial void SetupWeiYanSkillsValidation();
+    partial void SetupCombatFeedbackValidation();
 
     private void BuildActor()
     {
@@ -95,6 +102,12 @@ public partial class LvBu3DPreview : Node3D
             _impacts++;
         };
         _actor.SkillStarted+=skill=>{_attacks++;if(skill.Lightning)_thunders++;};
+        _actor.HitLanded+=OnCombatHit;
+    }
+    private void OnCombatHit(DamageInfo hit)
+    {
+        if(hit.Weight==ImpactWeight.Heavy && (hit.Attacker==_actor || hit.Defender==_actor))
+            _hitShake=HitFeedbackSettings.CameraLife;
     }
     private static IEnumerable<Node> Descendants(Node node)
     {
@@ -137,6 +150,7 @@ public partial class LvBu3DPreview : Node3D
         ResetCompanion();
         _actor.FillArenaRage();_lvBu?.FillArenaRage();
         _ultimateShake=0;
+        _hitShake=0;
         _dummy.ResetFeedback();
         _demo=demo;_demoTime=0;_demoAttack=-1;_paused=false;_slow=false;
         _cameraYaw=C.CameraYaw;_zoom=C.CameraSize;UpdateCamera();_fx.Clear();_bladeFx.Clear();
@@ -145,6 +159,7 @@ public partial class LvBu3DPreview : Node3D
     public override void _PhysicsProcess(double delta)
     {
         if(_actor?.Animator==null)return;
+        _actor.PauseCombatAudio(_paused);Companion?.PauseCombatAudio(_paused);
         float dt=(float)delta;
         var input=new Vector2((Down(Key.D,Key.Right)?1:0)-(Down(Key.A,Key.Left)?1:0),(Down(Key.S,Key.Down)?1:0)-(Down(Key.W,Key.Up)?1:0));
         if(input.LengthSquared()>0)_demo=false;
@@ -184,6 +199,8 @@ public partial class LvBu3DPreview : Node3D
         UpdateCamera();
         if(_ultimateShake>0)
             _camera.Position+=_camera.GlobalBasis.X*(Mathf.Sin(_ultimateShake*WarGodSettings.ShakeFrequency)*_ultimateShakeStrength*_ultimateShake/WarGodSettings.ShakeLife);
+        if(!_paused)_hitShake=Mathf.Max(0,_hitShake-dt*rate);
+        if(_hitShake>0)_camera.Position+=_camera.GlobalBasis.Y*(Mathf.Sin(_hitShake*HitFeedbackSettings.CameraFrequency)*HitFeedbackSettings.CameraStrength*_hitShake/HitFeedbackSettings.CameraLife);
         string attackStatus=string.IsNullOrEmpty(_actor.ActiveSkill?.DisplayName)?SlashingStatus:_actor.ActiveSkill.DisplayName;
         _status.Text=string.Join(C.StatusSeparator,_actor.EquippedSkin?.DisplayName??CharacterAppearance.BaseLabel,_paused?C.PausedStatus:_actor.IsActing?(_actor.ActiveSkill.Lightning?LightningStatus:attackStatus):_actor.IsRunning?C.RunStatus:_actor.IsWalking?WalkingStatus:C.IdleStatus,_demo?C.DemoStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
         _skinButton.Text=_actor.EquippedSkin==null?CharacterAppearance.EquipArmor:CharacterAppearance.RemoveArmor;
@@ -196,6 +213,8 @@ public partial class LvBu3DPreview : Node3D
         {
             if(key.PhysicalKeycode==BattleSettings.AiKey){_combatAiEnabled=!_combatAiEnabled;_weiYanAi.Reset();return;}
             if(key.PhysicalKeycode==WeiYanSettings.SwitchKey){SwitchCharacter();return;}
+            if(key.PhysicalKeycode==WeiYanSkillSettings.TurnSlashKey && _actor.GetSkill(WeiYanSkillSettings.TurnSlashId)!=null){UseOrdinarySkill(WeiYanSkillSettings.TurnSlashId);return;}
+            if(key.PhysicalKeycode==WeiYanSkillSettings.GroundCleaveKey && _actor.GetSkill(WeiYanSkillSettings.GroundCleaveId)!=null){UseOrdinarySkill(WeiYanSkillSettings.GroundCleaveId);return;}
             if(key.PhysicalKeycode==LvBuSkillSettings.SweepKey){UseOrdinarySkill(LvBuSkillSettings.SweepId);return;}
             if(key.PhysicalKeycode==LvBuSkillSettings.DashKey){UseOrdinarySkill(LvBuSkillSettings.DashId);return;}
             if(key.PhysicalKeycode==LvBuSkillSettings.ThunderKey){_demo=false;Attack(true);return;}
@@ -244,6 +263,8 @@ public partial class LvBu3DPreview : Node3D
         _demoButton=AddButton(buttons,C.DemoOn,()=>{_demo=!_demo;if(_demo)ResetActor(true);});
         var skills=new HBoxContainer();skills.AddThemeConstantOverride(C.Separation,C.ButtonGap);rows.AddChild(skills);
         _attackButton=AddButton(skills,SlashLabel,()=>{_demo=false;Attack();});
+        _turnSlashButton=AddButton(skills,WeiYanSkillSettings.TurnSlashLabel,()=>UseOrdinarySkill(WeiYanSkillSettings.TurnSlashId));
+        _groundCleaveButton=AddButton(skills,WeiYanSkillSettings.GroundCleaveLabel,()=>UseOrdinarySkill(WeiYanSkillSettings.GroundCleaveId));
         _sweepButton=AddButton(skills,LvBuSkillSettings.SweepLabel,()=>UseOrdinarySkill(LvBuSkillSettings.SweepId));
         _dashButton=AddButton(skills,LvBuSkillSettings.DashLabel,()=>UseOrdinarySkill(LvBuSkillSettings.DashId));
         _thunderButton=AddButton(skills,LvBuSkillSettings.ThunderLabel,()=>{_demo=false;Attack(true);});

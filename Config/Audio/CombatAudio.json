@@ -1,0 +1,11 @@
+{
+  "sample_rate": 44100,
+  "output": "Resource/Audio/Combat",
+  "seed": 2711,
+  "sounds": [
+    {"file": "HitLight.wav", "duration": 0.19, "noise": 0.55, "noise_decay": 50, "tone_decay": 32, "attack": 0.001, "gain": 0.72, "frequencies": [[170,0.35],[1730,0.22],[2860,0.12]]},
+    {"file": "HitHeavy.wav", "duration": 0.31, "noise": 0.48, "noise_decay": 37, "tone_decay": 19, "attack": 0.001, "gain": 0.85, "frequencies": [[74,0.65],[136,0.35],[1220,0.12]]},
+    {"file": "GroundSlam.wav", "duration": 0.65, "noise": 0.65, "noise_decay": 10, "tone_decay": 9, "attack": 0.002, "gain": 0.82, "frequencies": [[58,0.65],[97,0.3],[840,0.08]]},
+    {"file": "CleaveCharge.wav", "duration": 1.26, "noise": 0.10, "noise_decay": 0, "tone_decay": 0, "attack": 0.5, "gain": 0.34, "rise": true, "frequencies": [[125,0.35],[251,0.22],[497,0.12]]}
+  ]
+}

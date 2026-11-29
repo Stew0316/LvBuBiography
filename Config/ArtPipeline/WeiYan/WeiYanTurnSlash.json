@@ -1,0 +1,19 @@
+{
+  "model": "res://Resource/Characters/WeiYan/WeiYan.glb",
+  "source_clip": "WeiYanSweep",
+  "clip": "WeiYanTurnSlash",
+  "output": "res://Resource/Animations/WeiYanSkills.tres",
+  "spin_bone": "Pelvis",
+  "duration": 1.4,
+  "sample_fps": 60,
+  "source_phases": [0, 0.24, 0.51, 0.66, 1],
+  "target_phases": [0, 0.36, 0.68, 0.8, 1],
+  "spin_start": 0.36,
+  "spin_end": 0.68,
+  "spin_degrees": -360,
+  "animation_player_type": "AnimationPlayer",
+  "skeleton_type": "Skeleton3D",
+  "node_pattern": "*",
+  "bone_separator": ":",
+  "log_prefix": "WEIYAN_TURN_SLASH_EXPORTED "
+}

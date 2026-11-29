@@ -1,0 +1,75 @@
+using Godot;
+using C = LvBuBiography.WeiYanTurnSlashFxSettings;
+using D = LvBuBiography.CharacterDefaults;
+
+namespace LvBuBiography;
+
+// Circular smear, inner echo and closing flare follow effect/src/fx/melee/spin-slash.js.
+public partial class WeiYanTurnSlashFx : Node3D
+{
+    private readonly ImmediateMesh _mesh = new();
+    private StandardMaterial3D _material;
+
+    public override void _Ready()
+    {
+        TopLevel=true;GlobalTransform=Transform3D.Identity;
+        _material=new StandardMaterial3D {
+            ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded,VertexColorUseAsAlbedo=true,
+            Transparency=BaseMaterial3D.TransparencyEnum.Alpha,BlendMode=BaseMaterial3D.BlendModeEnum.Add,
+            CullMode=BaseMaterial3D.CullModeEnum.Disabled,EmissionEnabled=true,
+            Emission=C.EmissionTint,EmissionOperator=BaseMaterial3D.EmissionOperatorEnum.Multiply,EmissionEnergyMultiplier=C.Emission};
+        AddChild(new MeshInstance3D {Mesh=_mesh,MaterialOverride=_material,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
+    }
+
+    public void Clear()=>_mesh.ClearSurfaces();
+
+    public void Advance(CharacterActor actor)
+    {
+        Clear();
+        var skill=actor.ActiveSkill;
+        if(actor.IsDefeated || skill?.Id!=WeiYanSkillSettings.TurnSlashId)return;
+        float phase=actor.ActionPhase;
+        float sinceImpact=(phase-skill.ImpactPhase)*actor.GetSkillDuration(skill.Id);
+        bool sweepActive=phase>skill.TrailStartPhase && phase<=skill.TrailEndPhase;
+        bool flash=sinceImpact>=0 && sinceImpact<C.FlashLife;
+        if(!sweepActive && !flash)return;
+        float radius=actor.SkillRange(skill);
+        _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles,_material);
+        if(sweepActive)
+        {
+            float progress=Mathf.SmoothStep(0,D.Unit,Mathf.Clamp((phase-skill.TrailStartPhase)/(skill.TrailEndPhase-skill.TrailStartPhase),0,D.Unit));
+            float sweep=-Mathf.Tau*progress;
+            float tail=Mathf.Min(-sweep,Mathf.DegToRad(C.TailDegrees));
+            Vector3 center=actor.GlobalPosition+Vector3.Up*C.SlashHeight;
+            float start=actor.Heading+C.StartAngle+sweep+tail;
+            Arc(center,radius,C.Width,start,-tail,C.Body,true);
+            Arc(center,radius,C.CoreWidth,start,-tail,C.Core,true);
+            Arc(center,radius*C.EchoScale,C.CoreWidth,start,-tail,new Color(C.Body,C.EchoOpacity),true);
+        }
+        if(flash)
+        {
+            float fade=D.Unit-sinceImpact/C.FlashLife;
+            Arc(actor.GlobalPosition+Vector3.Up*C.SlashHeight,radius,C.Width*fade,0,Mathf.Tau,new Color(C.Body,fade),false);
+        }
+        _mesh.SurfaceEnd();
+    }
+
+    private void Arc(Vector3 center,float radius,float width,float start,float angle,Color color,bool taper)
+    {
+        if(Mathf.IsZeroApprox(angle))return;
+        for(int i=0;i<C.Segments;i++)
+        {
+            float u=(float)i/C.Segments,v=(float)(i+1)/C.Segments;
+            Vector3 a=Vector3.Back.Rotated(Vector3.Up,start+angle*u),b=Vector3.Back.Rotated(Vector3.Up,start+angle*v);
+            float wa=width*(taper?Mathf.Sin(Mathf.Pi*u):D.Unit),wb=width*(taper?Mathf.Sin(Mathf.Pi*v):D.Unit);
+            Quad(center+a*radius,center+b*radius,center+b*(radius-wb),center+a*(radius-wa),color);
+        }
+    }
+
+    private void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color color)
+    {
+        _mesh.SurfaceSetColor(color);
+        _mesh.SurfaceAddVertex(a);_mesh.SurfaceAddVertex(b);_mesh.SurfaceAddVertex(c);
+        _mesh.SurfaceAddVertex(a);_mesh.SurfaceAddVertex(c);_mesh.SurfaceAddVertex(d);
+    }
+}

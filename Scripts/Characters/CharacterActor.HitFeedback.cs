@@ -1,0 +1,97 @@
+using Godot;
+using System;
+using C = LvBuBiography.HitFeedbackSettings;
+using D = LvBuBiography.CharacterDefaults;
+
+namespace LvBuBiography;
+
+public partial class CharacterActor
+{
+    public float HitStopRemaining { get; private set; }
+    public float HitStunRemaining => _hitStunRemaining;
+    public bool IsCombatLocked => HitStopRemaining > 0 || _hitStunRemaining > 0;
+    public bool HasImpactArmor => IsUltimateSequence || (ActiveSkill != null &&
+        ActiveSkill.ArmorEndPhase > ActiveSkill.ArmorStartPhase &&
+        ActionPhase >= ActiveSkill.ArmorStartPhase && ActionPhase <= ActiveSkill.ArmorEndPhase);
+    public event Action<DamageInfo> HitLanded;
+    public int ReceivedHitCount { get; private set; }
+    private CharacterHitFeedback _hitFeedback;
+    private float _hitStunRemaining, _staggerGrace, _knockRemaining;
+    private Vector3 _knockDirection;
+
+    public void PauseCombatAudio(bool paused)
+    {
+        _hitFeedback?.SetAudioPaused(paused);
+        _groundCleaveFx?.SetAudioPaused(paused);
+    }
+
+    public void ConfirmHit(DamageInfo hit, bool stopAttacker)
+    {
+        if (stopAttacker && !IsDefeated)
+            HitStopRemaining = Mathf.Max(HitStopRemaining, hit.Weight == ImpactWeight.Heavy ? C.HeavyStop : C.LightStop);
+        GainHitRage(hit.Kind);
+        // Props keep their own flash, but use the same contact sound and spark.
+        if (hit.Defender is not CharacterActor) _hitFeedback?.ShowContact(hit);
+        HitLanded?.Invoke(hit);
+    }
+
+    private void ReactToHit(DamageInfo hit)
+    {
+        ReceivedHitCount++;
+        HitStopRemaining = Mathf.Max(HitStopRemaining, hit.Weight == ImpactWeight.Heavy ? C.HeavyStop : C.LightStop);
+        if (!IsDefeated && hit.Weight == ImpactWeight.Heavy && !HasImpactArmor && _staggerGrace <= 0 && _hitStunRemaining <= 0)
+        {
+            InterruptAction();
+            _hitStunRemaining = C.HeavyStun;
+            _knockRemaining = C.KnockbackDuration;
+            _knockDirection = new Vector3(hit.Direction.X, 0, hit.Direction.Z).Normalized();
+        }
+        _hitFeedback?.Receive(hit);
+    }
+
+    private void InterruptAction()
+    {
+        _hitFeedback?.RestorePose();
+        ActiveSkill = null; _basicAttackQueued = false; _nextComboIndex = 0;
+        _advanceHitTargets.Clear(); _advanceBlocked = false;
+        _turnSlashFx?.Clear(); _groundCleaveFx?.Cancel(); _martialFx?.Clear();
+        if (Animator != null) Play(Definition.IdleAnimation, true);
+    }
+
+    // Returns the part of this tick not consumed by impact freeze; all action clocks share it.
+    private float AdvanceHitFeedback(float delta, float rate)
+    {
+        _hitFeedback?.RestorePose();
+        _hitFeedback?.Advance(delta * rate);
+        float frozen = Mathf.Min(HitStopRemaining, delta * rate);
+        HitStopRemaining = Mathf.Max(0, HitStopRemaining - delta * rate);
+        return delta - frozen / rate;
+    }
+
+    private bool SimulateStagger(float delta, float rate, float movementDelta)
+    {
+        float elapsed = delta * rate;
+        if (_hitStunRemaining <= 0) { _staggerGrace = Mathf.Max(0, _staggerGrace - elapsed); return false; }
+        float next = Mathf.Max(0, _knockRemaining - elapsed);
+        float distance = C.KnockbackDistance * (_knockRemaining * _knockRemaining - next * next) /
+            (C.KnockbackDuration * C.KnockbackDuration);
+        Vector3 movement = _knockDirection * distance / movementDelta;
+        Velocity = new(movement.X, IsOnFloor() ? D.FloorVelocity : Velocity.Y - Definition.Gravity * delta, movement.Z);
+        MoveAndSlide(); ActualSpeed = 0;
+        _knockRemaining = next;
+        _hitStunRemaining = Mathf.Max(0, _hitStunRemaining - elapsed);
+        if (_hitStunRemaining <= 0) _staggerGrace = C.StaggerGrace;
+        Animator.Advance(elapsed);
+        _sprintWind?.Advance(elapsed, false, GlobalPosition, Vector3.Zero);
+        _warGodAura?.Advance(elapsed, this);
+        return true;
+    }
+
+    private void ResetHitFeedback()
+    {
+        HitStopRemaining = _hitStunRemaining = _knockRemaining = _staggerGrace = 0;
+        ReceivedHitCount = 0;
+        _hitFeedback?.Clear();
+        _groundCleaveFx?.Cancel();
+    }
+}

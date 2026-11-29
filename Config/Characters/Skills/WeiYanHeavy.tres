@@ -11,6 +11,7 @@ TrailStartPhase = 0.47
 TrailEndPhase = 0.65
 ImpactPhase = 0.6
 HitKind = 0
+ImpactWeight = 1
 HitRange = 2.55
 HitArcDegrees = 75
 ShowImpactRing = false

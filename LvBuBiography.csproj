@@ -23,5 +23,7 @@
     <Compile Include="Build/Validation/LvBu3DPreview.BattleValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.BattleValidation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.SkillsValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.SkillsValidation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.UltimateValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.UltimateValidation.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.WeiYanSkillsValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.WeiYanSkillsValidation.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.CombatFeedbackValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.CombatFeedbackValidation.cs')" />
   </ItemGroup>
 </Project>
