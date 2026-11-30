@@ -50,6 +50,7 @@ public partial class CharacterActor : IAttackTarget
 
     private void ResetBattle()
     {
+        ResetGourd();
         ResetDodge();
         Health = Definition.MaxHealth;
         _cooldowns.Clear();

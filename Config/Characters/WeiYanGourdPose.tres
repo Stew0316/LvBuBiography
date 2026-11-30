@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="GourdPoseProfile" load_steps=2 format=3]
+[ext_resource type="Script" path="res://Scripts/Characters/GourdPoseProfile.cs" id="1"]
+[resource]
+script = ExtResource("1")
+UpperArm = "UpperArmR"
+Forearm = "ForearmR"
+Hand = "HandR"
+Head = "Head"
+MouthOffset = Vector3(0, -0.08, 0.17)
+PalmOffset = Vector3(0, 0.075, 0)
+ElbowPole = Vector3(-0.35, -0.9, 0.6)
+HandRotationDegrees = Vector3(0, 0, 90)
+TiltDegrees = 105.0
+HeadTiltDegrees = 8.0
+
+UseHingeArm = true
+WristLimitDegrees = 0.0

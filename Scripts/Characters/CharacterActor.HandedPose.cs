@@ -127,7 +127,7 @@ public partial class CharacterActor
             }
         }
     }
-    private static void SolveHandChain(int[] chain,Vector3 target,Vector3 pole,Basis handBasis,Transform3D[] rest,Transform3D[] pose)
+    internal static void SolveHandChain(int[] chain,Vector3 target,Vector3 pole,Basis handBasis,Transform3D[] rest,Transform3D[] pose)
     {
         int upper=chain[0],lower=chain[1],hand=chain[2];Vector3 start=pose[upper].Origin;
         float a=rest[upper].Origin.DistanceTo(rest[lower].Origin),b=rest[lower].Origin.DistanceTo(rest[hand].Origin);

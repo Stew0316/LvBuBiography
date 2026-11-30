@@ -66,6 +66,7 @@ public partial class LvBu3DPreview
     }
     private void UpdateCharacterControls()
     {
+        UpdateGourdHud();
         _dodgeButton.Disabled=_paused || !_actor.CanDodge;
         _dodgeButton.Text=_actor.DodgeCooldownRemaining>0?string.Format(DodgeSettings.CooldownFormat,_actor.DodgeCooldownRemaining):DodgeSettings.Label;
         bool isWeiYan=_actor==_weiYan;

@@ -73,6 +73,7 @@ public partial class LvBu3DPreview : Node3D
         SetupCombatFeedbackValidation();
         SetupWolfUltimateValidation();
         SetupDodgeValidation();
+        SetupGourdValidation();
     }
     partial void SetupValidation();
     partial void SetupModularValidation();
@@ -89,6 +90,7 @@ public partial class LvBu3DPreview : Node3D
     partial void SetupCombatFeedbackValidation();
     partial void SetupWolfUltimateValidation();
     partial void SetupDodgeValidation();
+    partial void SetupGourdValidation();
 
     private void BuildActor()
     {
@@ -236,6 +238,7 @@ public partial class LvBu3DPreview : Node3D
             if(key.PhysicalKeycode==LvBuSkillSettings.ThunderKey){_demo=false;Attack(true);return;}
             if(key.PhysicalKeycode==WarGodSettings.Key){UseUltimate();return;}
             if(key.PhysicalKeycode==DodgeSettings.Key){UseDodge();return;}
+            if(key.PhysicalKeycode==GourdSettings.Key){UseGourd();return;}
             switch(key.PhysicalKeycode)
             {
                 case Key.J:_demo=false;Attack();break;
@@ -297,6 +300,7 @@ public partial class LvBu3DPreview : Node3D
         if(_weiYan!=null)AddButton(buttons,WeiYanSettings.SwitchLabel,SwitchCharacter);
         _status=new Label {Theme=ChineseTheme(C.BodySize),Modulate=C.StatusColor};rows.AddChild(_status);
         _helpLabel=new Label {Text=LvBuSkillSettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};rows.AddChild(_helpLabel);
+        BuildGourdHud(root);
         UpdateCharacterControls();
     }
     private void ToggleSkin(){if(_actor.Definition.DefaultSkin!=null)_actor.EquipSkin(_actor.EquippedSkin==null?_actor.Definition.DefaultSkin:null);}

@@ -9,7 +9,7 @@ public partial class CharacterActor
 {
     public float HitStopRemaining { get; private set; }
     public float HitStunRemaining => _hitStunRemaining;
-    public bool IsCombatLocked => IsDodging || IsCapturedByCombo || HitStopRemaining > 0 || _hitStunRemaining > 0;
+    public bool IsCombatLocked => IsDrinking || IsDodging || IsCapturedByCombo || HitStopRemaining > 0 || _hitStunRemaining > 0;
     public bool HasImpactArmor => (Definition.HasWarGodUltimate && IsUltimateSequence) || (ActiveSkill != null &&
         ActiveSkill.ArmorEndPhase > ActiveSkill.ArmorStartPhase &&
         ActionPhase >= ActiveSkill.ArmorStartPhase && ActionPhase <= ActiveSkill.ArmorEndPhase);
@@ -40,6 +40,7 @@ public partial class CharacterActor
 
     private void ReactToHit(DamageInfo hit)
     {
+        CancelGourd();
         CancelDodge();
         ReceivedHitCount++;
         HitStopRemaining = Mathf.Max(HitStopRemaining, hit.Weight == ImpactWeight.Heavy ? C.HeavyStop : C.LightStop);
@@ -64,6 +65,7 @@ public partial class CharacterActor
 
     private void InterruptAction()
     {
+        CancelGourd();
         _hitFeedback?.RestorePose();
         CancelWolfUltimate();
         CancelDodge();

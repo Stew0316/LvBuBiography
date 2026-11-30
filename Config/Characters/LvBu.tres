@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=19 format=3]
+[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Characters/CharacterDefinition.cs" id="1"]
 [ext_resource type="PackedScene" path="res://Resource/Characters/LvBu/Modular/LvBuBody.glb" id="2"]
@@ -19,8 +19,11 @@
 [ext_resource type="Resource" path="res://Config/Characters/Skills/WarGodAwaken.tres" id="17"]
 [ext_resource type="Resource" path="res://Config/Characters/Skills/WarGodFinish.tres" id="18"]
 
+[ext_resource type="Resource" path="res://Config/Characters/LvBuGourdPose.tres" id="19"]
+
 [resource]
 script = ExtResource("1")
+GourdPose = ExtResource("19")
 DisplayName = "吕布"
 HasWarGodUltimate = true
 Model = ExtResource("2")

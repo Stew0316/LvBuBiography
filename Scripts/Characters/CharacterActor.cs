@@ -143,6 +143,7 @@ public partial class CharacterActor : CharacterBody3D
         _hitFeedback=new CharacterHitFeedback {Name=HitFeedbackSettings.NodeName,Actor=this};AddChild(_hitFeedback);
         _dodgeFx=new DodgeFx();AddChild(_dodgeFx);
         SetHeading(Heading);Play(Definition.IdleAnimation,true);
+        if(Definition.GourdPose!=null){_gourdPresentation=new GourdDrinkPresentation {Name=GourdPoseSettings.NodeName,Actor=this};AddChild(_gourdPresentation); }
     }
     public void EquipSkin(CharacterSkinDefinition skin)
     {
@@ -339,6 +340,7 @@ public partial class CharacterActor : CharacterBody3D
     public void Simulate(float delta,Vector3 direction,bool running,float playbackRate)
     {
         if(delta<=0 || playbackRate<=0)return;
+        _gourdPresentation?.RestorePose();
         _wolfFx?.Advance(delta*playbackRate,this);
         _dodgeFx?.Advance(delta*playbackRate);
         float movementDelta=delta;
@@ -351,6 +353,7 @@ public partial class CharacterActor : CharacterBody3D
         if(SimulateComboCapture(delta,playbackRate)){_hitFeedback?.ApplyPose();return;}
         if(SimulateStagger(delta,playbackRate,movementDelta)){_hitFeedback?.ApplyPose();return;}
         if(SimulateDodge(delta,playbackRate,movementDelta)){_hitFeedback?.ApplyPose();return;}
+        if(SimulateGourd(delta,playbackRate)){_hitFeedback?.ApplyPose();return;}
         direction.Y=0;direction=direction.LimitLength();
         float speed=GetMovementSpeed(running)*playbackRate*delta/movementDelta;
         Vector3 movement=IsActing?Vector3.Zero:direction*speed;
