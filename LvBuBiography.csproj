@@ -29,5 +29,6 @@
     <Compile Include="Build/Validation/LvBu3DPreview.DodgeValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.DodgeValidation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.GourdValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.GourdValidation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.DrinkCapture.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.DrinkCapture.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.CapeValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.CapeValidation.cs')" />
   </ItemGroup>
 </Project>

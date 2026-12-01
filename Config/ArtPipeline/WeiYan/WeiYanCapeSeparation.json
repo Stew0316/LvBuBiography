@@ -1,0 +1,30 @@
+{
+  "model": "Resource/Characters/WeiYan/WeiYan.glb",
+  "review": "Build/WeiYan/CapeSeparation",
+  "cape_bones": [
+    "Cape",
+    "CapeTail"
+  ],
+  "cape_support_bones": [
+    "Chest",
+    "Spine"
+  ],
+  "body_fallback_bone": "Chest",
+  "cape_fallback_bone": "Cape",
+  "cape_face_threshold": 0.5,
+  "position_round_digits": 5,
+  "max_influences": 4,
+  "inner_color": [
+    0.025,
+    0.065,
+    0.018,
+    1.0
+  ],
+  "inner_roughness": 0.9,
+  "body_node": "WeiYan_Surface",
+  "cape_node": "WeiYan_Cape",
+  "inner_material": "WeiYan_GarmentLining",
+  "version": 1,
+  "lining_inset": 0.012,
+  "minimum_cape_component_faces": 256
+}
