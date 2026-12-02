@@ -8,5 +8,5 @@ public static class WarGodValidationSettings
     public const float DetailZoom=6f;
     public const string SideImage="AuraSide.png", MoveImage="AuraMoving.png", OverviewImage="AuraOverview.png";
     public const string MotionFrame="MotionFrame{0:000}.png";
-    public const int MotionFrames=60,MotionSteps=2;
+    public const int MotionFrames=150,MotionSteps=2;
 }

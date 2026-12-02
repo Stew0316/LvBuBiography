@@ -83,7 +83,7 @@ public partial class LvBu3DPreview
             _actor.IsUltimateActive?string.Format(WarGodSettings.DurationFormat,_actor.UltimateRemaining):
             _actor.Rage>=WarGodSettings.MaxRage?WarGodSettings.ReadyLabel:string.Format(WarGodSettings.RageFormat,_actor.Rage,WarGodSettings.MaxRage);
         if(_rageBar.GetThemeStylebox(WarGodSettings.FillStyle) is StyleBoxFlat rageFill)
-            rageFill.BgColor=isWeiYan?WeiYanUltimateSettings.RageColor:WarGodAuraSettings.Gold;
+            rageFill.BgColor=isWeiYan?WeiYanUltimateSettings.RageColor:WarGodAuraSettings.Accent;
         _rageBar.Value=_actor.IsUltimateActive?_actor.UltimateRemaining/WarGodSettings.Duration*WarGodSettings.MaxRage:_actor.Rage;
         float cooldown=_actor.GetCooldownRemaining(_actor.Definition.SpecialSkill);
         if(cooldown>0)_thunderButton.Text=string.Format(BattleSettings.CooldownFormat,_thunderButton.Text,cooldown);

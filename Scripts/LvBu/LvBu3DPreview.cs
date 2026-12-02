@@ -291,7 +291,7 @@ public partial class LvBu3DPreview : Node3D
         _thunderButton=AddButton(skills,LvBuSkillSettings.ThunderLabel,()=>{_demo=false;Attack(true);});
         _ultimateButton=AddButton(skills,WarGodSettings.ReadyLabel,UseUltimate);
         _rageBar=new ProgressBar {MaxValue=WarGodSettings.MaxRage,ShowPercentage=false,CustomMinimumSize=WarGodSettings.RageBarSize,MouseFilter=Control.MouseFilterEnum.Ignore,SizeFlagsVertical=Control.SizeFlags.ShrinkCenter};
-        _rageBar.AddThemeStyleboxOverride(WarGodSettings.FillStyle,new StyleBoxFlat {BgColor=WarGodAuraSettings.Gold});
+        _rageBar.AddThemeStyleboxOverride(WarGodSettings.FillStyle,new StyleBoxFlat {BgColor=WarGodAuraSettings.Accent});
         _rageBar.AddThemeStyleboxOverride(WarGodSettings.BackgroundStyle,new StyleBoxFlat {BgColor=C.Panel});skills.AddChild(_rageBar);
         _pauseButton=AddButton(buttons,C.Pause,()=>_paused=!_paused);_slowButton=AddButton(buttons,C.Slow,()=>_slow=!_slow);
         AddButton(buttons,C.Zoom,()=>{_zoom=_zoom>C.FollowThreshold?C.NearSize:C.CameraSize;UpdateCamera();});

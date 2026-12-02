@@ -2,8 +2,8 @@ using Godot;
 using C=LvBuBiography.WarGodAuraSettings;
 namespace LvBuBiography;
 
-// Two depth-separated views of one luminous flame arch with an open center.
-// The rear carries the yellow rim and dark-gold flecks; the front lightly wraps the actor.
+// Two depth-separated views of a black flame arch with an open center.
+// WarGodAura draws the orbiting crimson arcs separately in world space.
 public partial class WarGodEnergyShell : Node3D
 {
     private ShaderMaterial _material;

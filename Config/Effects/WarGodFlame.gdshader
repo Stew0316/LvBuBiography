@@ -1,10 +1,9 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, shadows_disabled;
-// Hollow, overlapping tongues reference effect/src/fx/fire/spirit-flame.js.
-// Alpha blending preserves both saturated yellow light and sparse dark-gold surface flecks.
+// Hollow tongues reference effect/src/fx/fire/spirit-flame.js.
+// Short lightning arcs are drawn in world space by WarGodAura so they orbit the actor.
 uniform float effect_time=0.0;
 uniform float intensity=0.0;
-uniform float accent_strength : hint_range(0.0,1.0)=1.0;
 uniform float lower_side_spread : hint_range(0.0,0.25)=0.16;
 uniform vec2 lower_side_fade=vec2(0.20,0.58);
 uniform vec2 aura_size=vec2(3.4,3.2);
@@ -13,10 +12,8 @@ uniform vec3 movement_lean=vec3(0.0);
 uniform vec3 camera_right=vec3(1.0,0.0,0.0);
 uniform vec3 camera_up=vec3(0.0,1.0,0.0);
 uniform vec3 camera_depth=vec3(0.0,0.0,1.0);
-uniform vec3 gold_color : source_color=vec3(1.0,0.90,0.015);
-uniform vec3 core_color : source_color=vec3(1.0,0.99,0.22);
-uniform vec3 edge_color : source_color=vec3(0.88,0.57,0.008);
-uniform vec3 black_gold_color : source_color=vec3(0.12,0.085,0.028);
+uniform vec3 shadow_color : source_color=vec3(0.012,0.007,0.016);
+uniform vec3 charcoal_color : source_color=vec3(0.075,0.025,0.035);
 varying float front_layer;
 
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -48,7 +45,7 @@ void fragment(){
     float spread=lower_side_spread*(1.0-smoothstep(lower_side_fade.x,lower_side_fade.y,y));
     float shape_x=sign(x)*max(abs(x)-spread,0.0);
     vec2 p=vec2(shape_x+(curl-0.5)*0.055*y,y);
-    // A continuous arch carries the light. The center is transparent around the actor.
+    // A continuous black arch surrounds a transparent center so the actor stays readable.
     float body_width=0.31+0.25*sin(clamp(y/0.80,0.0,1.0)*3.14159265);
     float body_top=0.72-abs(p.x)*0.22;
     float distance=min(body_width-abs(p.x),(body_top-y)*1.25);
@@ -78,33 +75,19 @@ void fragment(){
     float border=(1.0-smoothstep(0.94,1.0,y))*(1.0-smoothstep(0.90,1.0,abs(x)));
     float halo=exp(-max(-distance,0.0)*26.0)*(1.0-mask);
 
-    // Opposing diagonal slopes both travel upward, weaving through the yellow rim.
+    // Opposing streams give the black flame a moving charcoal surface.
     float stream_a=pow(0.5+0.5*sin(p.x*34.0+y*23.0-t*17.0+curl*4.0),3.0);
     float stream_b=pow(0.5+0.5*sin(p.x*29.0-y*19.0+t*14.0+n*3.0),3.0);
     float current=max(stream_a,stream_b);
-    float flame=band*(0.48+0.52*current);
-    float haze=mask*(1.0-band)*0.018;
-    float heat=0.14+0.46*current;
-    vec3 color=mix(gold_color,core_color,heat);
-    color=mix(color,edge_color,(1.0-mask)*0.45);
+    float flame=band*(0.87+0.13*current);
+    float haze=mask*(1.0-band)*0.012;
+    vec3 color=mix(shadow_color,charcoal_color,current*0.42);
 
-    // Only thin, broken drifting filaments get a dark core and a gold lip.
-    // Gate by the flame band so the face and the hollow center never receive black haze.
-    float weave=abs(sin(p.x*31.0+y*17.0-t*10.0+sin(y*9.0-t*4.0)*1.5));
-    float filament=1.0-smoothstep(0.08,0.27,weave);
-    float islands=smoothstep(0.52,0.66,fbm(vec2(p.x*9.0,y*22.0-t*5.4)+12.7));
-    islands*=smoothstep(0.24,0.68,sin(y*65.0-t*19.0+p.x*11.0));
-    float accent=filament*islands*smoothstep(0.30,0.78,band)*accent_strength;
-    float lip=(1.0-smoothstep(0.27,0.40,weave))*(1.0-filament)*islands*band;
-    color=mix(color,core_color,lip*0.45);
-    color=mix(color,black_gold_color,accent*0.88);
-
-    float back_alpha=flame*0.86+haze+halo*0.20;
-    float front_alpha=flame*0.20+haze*0.55+halo*0.035;
+    float back_alpha=flame*0.98+haze+halo*0.16;
+    float front_alpha=flame*0.36+haze*0.35+halo*0.04;
     float alpha=mix(back_alpha,front_alpha,front_layer);
-    alpha=mix(alpha,max(alpha,mix(0.76,0.28,front_layer)),accent);
     float pulse=0.96+0.04*sin(t*15.0);
     ALBEDO=color;
-    EMISSION=color*(0.72+current*0.38)*(1.0-accent*0.94);
+    EMISSION=vec3(0.0);
     ALPHA=alpha*base*border*intensity*pulse;
 }
