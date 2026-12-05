@@ -1,0 +1,51 @@
+using Godot;
+using C = LvBuBiography.RidingSettings;
+
+namespace LvBuBiography;
+
+public partial class LvBu3DPreview
+{
+    private Button _mountButton;
+    private Label _mountHint;
+    private bool _dismountBlocked;
+
+    private void ToggleMount()
+    {
+        if(_paused || _horse==null)return;
+        if(_actor.IsMounted)
+        {
+            _dismountBlocked=!_horse.TryDismount();
+            if(!_dismountBlocked)_weiYanAi.Reset();
+        }
+        else if(_horse.TryMount(_actor))
+        {
+            _demo=false;_dismountBlocked=false;_weiYanAi.Reset();
+            _zoom=Mathf.Min(_zoom,LvBuCourtyard.NearSize);
+        }
+        UpdateRidingControls();UpdateCamera();
+    }
+    private void BuildRidingControls(BoxContainer parent)
+    {
+        if(_horse==null)return;
+        _mountButton=AddButton(parent,C.MountLabel,ToggleMount);
+        _mountHint=new Label {Theme=ChineseTheme(LvBuCourtyard.HelpSize),Modulate=LvBuCourtyard.HelpColor};parent.AddChild(_mountHint);
+    }
+    private void UpdateRidingControls()
+    {
+        if(_mountButton==null)return;
+        bool supported=_actor.Definition.UseRightHand;
+        _mountButton.Visible=_mountHint.Visible=supported;
+        _mountButton.Text=_actor.IsMounted?C.DismountLabel:C.MountLabel;
+        _mountButton.Disabled=_paused || (!_actor.IsMounted && !_horse.CanMount(_actor));
+        _mountHint.Text=_actor.IsMounted?(_dismountBlocked?C.Blocked:C.MountedHint):C.Approach;
+        if(_aiButton!=null)
+        {
+            _aiButton.Disabled=_actor.IsMounted;
+            if(_actor.IsMounted)_aiButton.Text=C.MountedAi;
+        }
+        if(_actor.IsMounted)_helpLabel.Text=C.RidingHelp;
+        else if(supported)_helpLabel.Text+=C.GroundHelp;
+        if(_actor.IsMounted && _horse.ActualSpeed>C.MovingThreshold)_dismountBlocked=false;
+    }
+    partial void SetupRidingValidation();
+}

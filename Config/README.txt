@@ -17,6 +17,24 @@ Characters/                         角色运行配置
 Combat/                             战斗规则与 AI
   WeiYanAiSettings.cs                回身斩触发角度、反应时间、刀气距离和技能后停顿
 
+Mounts/                             坐骑模型与场景摆放
+  ChestnutHorse.tscn                 演武院枣红马：位置、模型引用与可移动坐骑碰撞体
+  RidingSettings.cs                  G 上下马、步态速度、转向/制动、站立动作、马鞍挂点、骑姿、下马空间与界面文案
+  HorseRunSettings.cs                共用步态名称与标签样式；旧 HorseRunPreview 单独预览脚本保留三秒轮播参数
+
+ArtPipeline/Horse/                  马匹制作参数
+  HorseGeneration.json               本地混元形体生成入口、参考图、精度与种子
+  HorseBuild.json                    减面、比例、参考图对齐、UV 贴图烘焙与多角度检查
+  HorseGallop.json                   四足骨架、蒙皮分区、关节限位、后腿膝/飞节联动及四拍疾驰基础参数
+  HorseGaits.json                    慢步、对角小跑、疾驰的独立周期、落蹄相位、抬蹄和躯干运动
+  当前马匹放在 Scene/LvBu3DPreview.tscn 的演武院左侧，保持 0.85 缩放。无人骑乘时站立，颈部、头部和尾部轻微摆动，四蹄保持落地。
+  吕布靠近后 G 或点击上马；WASD/方向键默认小跑，按住 Ctrl 慢步、Shift 疾驰，松开移动键制动至站立。P 暂停、慢放同时作用于人马，R 复位并下马。
+  HorseMount 负责移动与步态，CharacterActor.Riding 使用原骨架调整跨坐/左手/披风，并随 Body 骨骼上的马鞍位置和倾斜同步；原步战动作保持独立。
+  上下马暂为直接切换；下马先检查落地点、地面高度、角色胶囊和路径，所有位置被挡时保留骑乘。骑乘阶段暂停对练、步战技能、闪避、喝葫芦及切换武将，下马恢复。
+  站立动作在运行时由原始骨骼静止姿势生成，完整覆盖腿部轨道以消除上一种步态残留；步态播放速度根据着地阶段的步幅和实际位移计算，撞墙后停止踏步。
+  骑乘验证 --validate-riding / --capture-riding；代码在 Build/Validation/LvBu3DPreview.RidingValidation.cs，日志、截图与报告在 Build/Mount。
+  运行资产位于 Resource/Mounts/ChestnutHorse；制作脚本、Blender 源文件、报告和截图位于 Build/Horse 与 Build/Tools。
+
 Scenes/                             场景、镜头和演示界面
   Courtyard/                        当前演武院
     LvBuCourtyard.cs                场景路径、镜头、灯光、自动演示与界面

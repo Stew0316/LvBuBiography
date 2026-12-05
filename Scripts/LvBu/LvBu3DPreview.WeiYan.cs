@@ -45,7 +45,7 @@ public partial class LvBu3DPreview
     private void SimulateCompanion(float delta,float rate)
     {
         if(Companion==_weiYan && _weiYan!=null)
-            _weiYanAi.Simulate(_weiYan,_lvBu,delta,rate,_combatAiEnabled && !_demo);
+            _weiYanAi.Simulate(_weiYan,_lvBu,delta,rate,_combatAiEnabled && !_demo && !_lvBu.IsMounted);
         else Companion?.Simulate(delta,Vector3.Zero,false,rate);
     }
 
@@ -95,6 +95,7 @@ public partial class LvBu3DPreview
         _status.Text+=C.StatusSeparator+string.Format(BattleSettings.HealthFormat,_actor.Definition.DisplayName,_actor.Health,_actor.Definition.MaxHealth);
         if(_actor.IsDefeated)_status.Text+=C.StatusSeparator+BattleSettings.Defeated;
         if(isWeiYan)_status.Text=_status.Text.Replace(CharacterAppearance.BaseLabel,W.Appearance).Replace(WalkingStatus,W.WalkStatus);
+        UpdateRidingControls();
     }
 }
 

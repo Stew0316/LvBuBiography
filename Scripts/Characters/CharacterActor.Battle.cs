@@ -33,7 +33,7 @@ public partial class CharacterActor : IAttackTarget
 
     public bool ReceiveHit(DamageInfo hit)
     {
-        if (IsDefeated || IsDodgeInvulnerable || hit.Damage<=0) return false;
+        if (IsMounted || IsDefeated || IsDodgeInvulnerable || hit.Damage<=0) return false;
         Health = Mathf.Max(0, Health - hit.Damage);
         ReactToHit(hit);
         if(SupportsUltimate && !IsUltimateSequence)Rage=Mathf.Min(WarGodSettings.MaxRage,Rage+WarGodSettings.HurtRage);

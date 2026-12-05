@@ -9,7 +9,7 @@ public partial class CharacterActor
 {
     public float HitStopRemaining { get; private set; }
     public float HitStunRemaining => _hitStunRemaining;
-    public bool IsCombatLocked => IsDrinking || IsDodging || IsCapturedByCombo || HitStopRemaining > 0 || _hitStunRemaining > 0;
+    public bool IsCombatLocked => IsMounted || IsDrinking || IsDodging || IsCapturedByCombo || HitStopRemaining > 0 || _hitStunRemaining > 0;
     public bool HasImpactArmor => (Definition.HasWarGodUltimate && IsUltimateSequence) || (ActiveSkill != null &&
         ActiveSkill.ArmorEndPhase > ActiveSkill.ArmorStartPhase &&
         ActionPhase >= ActiveSkill.ArmorStartPhase && ActionPhase <= ActiveSkill.ArmorEndPhase);

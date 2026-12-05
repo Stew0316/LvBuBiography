@@ -1,0 +1,14 @@
+{
+  "source": "Source/ChatGPT 图像 2026年12月2日 21_29_06.png",
+  "input": "Build/Horse/Hunyuan/Cutout.png",
+  "local_root": "G:/3D",
+  "output": "Build/Horse/Hunyuan",
+  "steps": 50,
+  "resolution": 512,
+  "guidance": 5.0,
+  "chunks": 4000,
+  "seed": 12345,
+  "threads": 8,
+  "alpha_threshold": 127,
+  "method": "Local Hunyuan3D-2 image-to-shape from the approved chestnut horse concept; UV reference painting is a separate Blender stage."
+}

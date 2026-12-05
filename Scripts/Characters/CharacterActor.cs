@@ -326,6 +326,7 @@ public partial class CharacterActor : CharacterBody3D
     }
     public void ResetActor(Vector3 position,float heading)
     {
+        Mount?.ResetMount();
         ResetBattle();
         IsSprinting=false;_sprintWind?.Clear();
         _martialFx?.Clear();_advanceHitTargets.Clear();_advanceBlocked=false;
@@ -340,6 +341,7 @@ public partial class CharacterActor : CharacterBody3D
     public void Simulate(float delta,Vector3 direction,bool running,float playbackRate)
     {
         if(delta<=0 || playbackRate<=0)return;
+        if(IsMounted)return; // The mount owns movement and the rider's animation clock.
         _gourdPresentation?.RestorePose();
         _wolfFx?.Advance(delta*playbackRate,this);
         _dodgeFx?.Advance(delta*playbackRate);
