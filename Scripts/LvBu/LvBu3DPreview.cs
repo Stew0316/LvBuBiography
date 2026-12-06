@@ -133,7 +133,7 @@ public partial class LvBu3DPreview : Node3D
     {
         float yaw=Mathf.DegToRad(_cameraYaw),pitch=Mathf.DegToRad(C.CameraPitch);
         Vector3 focus=_zoom<C.FollowThreshold?_actor.Position+C.CloseFocus:C.CameraFocus;
-        if(_actor.IsMounted)focus=_horse.GlobalPosition+RidingSettings.CameraFocus;
+        if(_actor.IsMounted)focus=(_actor.GlobalPosition+C.CloseFocus).Lerp(_horse.GlobalPosition+RidingSettings.CameraFocus,_horse.SeatedBlend);
         _camera.Position=focus+new Vector3(Mathf.Sin(yaw)*Mathf.Cos(pitch),Mathf.Sin(pitch),Mathf.Cos(yaw)*Mathf.Cos(pitch))*C.CameraDistance;
         _camera.Size=_zoom;_camera.LookAt(focus);
     }
@@ -227,7 +227,7 @@ public partial class LvBu3DPreview : Node3D
         if(_hitShake>0)_camera.Position+=_camera.GlobalBasis.Y*(Mathf.Sin(_hitShake*HitFeedbackSettings.CameraFrequency)*HitFeedbackSettings.CameraStrength*_hitShake/HitFeedbackSettings.CameraLife);
         string attackStatus=string.IsNullOrEmpty(_actor.ActiveSkill?.DisplayName)?SlashingStatus:_actor.ActiveSkill.DisplayName;
         _status.Text=string.Join(C.StatusSeparator,_actor.EquippedSkin?.DisplayName??CharacterAppearance.BaseLabel,_paused?C.PausedStatus:_actor.IsDodging?DodgeSettings.Status:_actor.IsActing?(_actor.ActiveSkill.Lightning?LightningStatus:attackStatus):_actor.IsRunning?C.RunStatus:_actor.IsWalking?WalkingStatus:C.IdleStatus,_demo?C.DemoStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
-        if(_actor.IsMounted)_status.Text=string.Join(C.StatusSeparator,RidingSettings.RidingStatus+_horse.GaitLabel,_paused?C.PausedStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
+        if(_actor.IsMounted)_status.Text=string.Join(C.StatusSeparator,RidingSettings.RidingStatus+_horse.StateLabel,_paused?C.PausedStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
         _skinButton.Text=_actor.EquippedSkin==null?CharacterAppearance.EquipArmor:CharacterAppearance.RemoveArmor;
         UpdateCharacterControls();
         _demoButton.Text=_demo?C.DemoOn:C.DemoOff;_pauseButton.Text=_paused?C.Resume:C.Pause;_slowButton.Text=_slow?C.Normal:C.Slow;

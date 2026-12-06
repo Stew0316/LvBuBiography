@@ -11,7 +11,7 @@ public partial class LvBu3DPreview
 
     private void ToggleMount()
     {
-        if(_paused || _horse==null)return;
+        if(_paused || _horse==null || _horse.IsTransitioning)return;
         if(_actor.IsMounted)
         {
             _dismountBlocked=!_horse.TryDismount();
@@ -35,9 +35,9 @@ public partial class LvBu3DPreview
         if(_mountButton==null)return;
         bool supported=_actor.Definition.UseRightHand;
         _mountButton.Visible=_mountHint.Visible=supported;
-        _mountButton.Text=_actor.IsMounted?C.DismountLabel:C.MountLabel;
-        _mountButton.Disabled=_paused || (!_actor.IsMounted && !_horse.CanMount(_actor));
-        _mountHint.Text=_actor.IsMounted?(_dismountBlocked?C.Blocked:C.MountedHint):C.Approach;
+        _mountButton.Text=_horse.IsTransitioning?_horse.StateLabel:_actor.IsMounted?C.DismountLabel:C.MountLabel;
+        _mountButton.Disabled=_paused || _horse.IsTransitioning || (!_actor.IsMounted && !_horse.CanMount(_actor));
+        _mountHint.Text=_horse.IsTransitioning?MountTransitionSettings.BusyHint:_actor.IsMounted?(_dismountBlocked || _horse.LastExitBlocked?C.Blocked:C.MountedHint):MountTransitionSettings.ApproachHint;
         if(_aiButton!=null)
         {
             _aiButton.Disabled=_actor.IsMounted;

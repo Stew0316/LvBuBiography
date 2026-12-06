@@ -40,9 +40,7 @@ public static class RidingSettings
     public const string HitPositionKey = "position", HitNormalKey = "normal";
     public static readonly Vector3[] ExitOffsets = { new(DismountSide,0,0),new(-DismountSide,0,0),new(DismountSide,0,-0.7f),new(-DismountSide,0,-0.7f),new(0,0,-DismountEnd),new(0,0,DismountEnd) };
     // Rider targets are in the source character's side/up/forward frame, relative to pelvis.
-    public static readonly Vector3 FootTarget = new(0.40f,-0.31f,0.075f);
     public static readonly Vector3 KneePole = new(0.65f,-0.2f,1f);
-    public static readonly Vector3 LeftWristTarget = new(0.12f,0.36f,0.38f);
     public static readonly Vector3 LeftElbowPole = new(0.7f,-0.3f,-0.2f);
     public const float WalkLeanDegrees = 3f, GallopLeanDegrees = 12f, RiderSwayDegrees = 2f;
     public const float CapeLiftDegrees = 26f, CapeRunLiftDegrees = 13f, RiderBreathDegrees = 0.6f;

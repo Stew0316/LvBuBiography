@@ -80,21 +80,11 @@ public partial class HorseMount : CharacterBody3D
         ray.Exclude=new Godot.Collections.Array<Rid>{actor.GetRid(),GetRid()};
         return GetWorld3D().DirectSpaceState.IntersectRay(ray).Count==0;
     }
-    public bool TryMount(CharacterActor actor)
-    {
-        if(!CanMount(actor))return false;
-        Rider=actor;_speed=0;ActualSpeed=0;Velocity=Vector3.Zero;PlayGait(C.IdleClip,true);
-        actor.BeginRiding(this);actor.UpdateRidingPose(0);_label.Text=C.RidingStatus+GaitLabel;return true;
-    }
-    public bool TryDismount()
-    {
-        if(Rider==null)return false;
-        if(!FindDismountPosition(out var position))return false;
-        ReleaseRider(position);return true;
-    }
+    public bool TryMount(CharacterActor actor)=>TryStartMount(actor);
+    public bool TryDismount()=>RequestDismount();
     private void ReleaseRider(Vector3 position)
     {
-        var actor=Rider;Rider=null;_speed=0;ActualSpeed=0;Velocity=Vector3.Zero;
+        var actor=Rider;Rider=null;State=MountState.Empty;_transitionTime=0;_speed=0;ActualSpeed=0;Velocity=Vector3.Zero;
         PlayGait(C.IdleClip,true);actor.EndRiding(position);_label.Text=C.Approach;
     }
     public bool FindDismountPosition(out Vector3 position)
@@ -103,7 +93,7 @@ public partial class HorseMount : CharacterBody3D
         using var shape=new CapsuleShape3D {Radius=Rider.Definition.ColliderRadius,Height=Rider.Definition.ColliderHeight};
         using var query=new PhysicsShapeQueryParameters3D {Shape=shape,CollisionMask=D.GroundLayer|D.ActorLayer,Margin=C.QueryMargin,Exclude=new Godot.Collections.Array<Rid>{Rider.GetRid()}};
         var frame=new Basis(Vector3.Up,Heading);
-        foreach(var offset in C.ExitOffsets)
+        foreach(var offset in C.ExitOffsets.Where(v=>Mathf.Abs(v.X)>C.Epsilon).OrderBy(v=>Mathf.Sign(v.X)==_boardingSide?0:1))
         {
             Vector3 spot=GlobalPosition+frame*offset;
             using var ray=PhysicsRayQueryParameters3D.Create(spot+Vector3.Up*C.DismountRayHeight,spot-Vector3.Up*C.DismountRayDepth,D.GroundLayer);
@@ -125,13 +115,13 @@ public partial class HorseMount : CharacterBody3D
     public void ResetMount()
     {
         if(Rider!=null)ReleaseRider(Rider.GlobalPosition);
-        Transform=_spawn;Velocity=Vector3.Zero;_speed=ActualSpeed=0;PlayGait(C.IdleClip,true);
+        State=MountState.Empty;LastExitBlocked=false;_transitionTime=0;Transform=_spawn;Velocity=Vector3.Zero;_speed=ActualSpeed=0;PlayGait(C.IdleClip,true);
     }
     public void Simulate(float delta,Vector3 direction,bool gallop,bool walk,float rate)
     {
         if(delta<=0 || rate<=0)return;
-        float elapsed=delta*rate;direction.Y=0;direction=direction.LimitLength();
-        if(Rider==null)direction=Vector3.Zero;
+        float elapsed=delta*rate;if(AdvanceTransition(elapsed))return;direction.Y=0;direction=direction.LimitLength();
+        if(Rider==null || State==MountState.Stopping)direction=Vector3.Zero;
         bool moving=direction.LengthSquared()>C.Epsilon;
         float target=moving?(gallop?C.GallopSpeed:walk?C.WalkSpeed:C.TrotSpeed):0;
         _speed=Mathf.MoveToward(_speed,target,(target<_speed?C.Braking:C.Acceleration)*elapsed);
@@ -154,6 +144,7 @@ public partial class HorseMount : CharacterBody3D
         float animationRate=gait==C.IdleClip?D.Unit:Mathf.Clamp(ActualSpeed*(float)Animator.CurrentAnimationLength/stride,C.MinAnimationRate,C.MaxAnimationRate);
         Animator.Advance(elapsed*animationRate);
         Rider?.UpdateRidingPose(elapsed);
-        _label.Text=Rider==null?C.Approach:C.RidingStatus+GaitLabel;
+        if(State==MountState.Stopping && _speed<=MountTransitionSettings.StopSpeed)StartDismount();
+        _label.Text=Rider==null?C.Approach:C.RidingStatus+StateLabel;
     }
 }
