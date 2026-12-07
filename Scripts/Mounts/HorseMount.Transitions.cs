@@ -32,7 +32,7 @@ public partial class HorseMount
     }
     private bool RequestDismount()
     {
-        if(Rider==null || IsTransitioning)return false;
+        if(Rider==null || IsTransitioning || Rider.IsActing)return false;
         if(!FindDismountPosition(out _)){LastExitBlocked=true;return false;}
         LastExitBlocked=false;
         if(_speed>T.StopSpeed || ActualSpeed>T.StopSpeed)State=MountState.Stopping;

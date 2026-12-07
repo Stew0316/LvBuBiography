@@ -16,6 +16,36 @@ public interface IAttackTarget
 
 public static class AttackResolver
 {
+    // Sweep the cutting section in world space, including the horse's actual displacement.
+    // A target can take damage only once per swing, even across many physics frames.
+    public static void ResolveBladeSweep(CharacterActor source, CharacterSkillDefinition skill,
+        Vector3 fromInner, Vector3 fromTip, Vector3 inner, Vector3 tip, HashSet<ulong> hitTargets)
+    {
+        if(!skill.DealsDamage)return;
+        int samples=Mathf.Max(1,Mathf.CeilToInt(Mathf.Max(fromInner.DistanceTo(inner),fromTip.DistanceTo(tip))/MountedAttackSettings.SweepSpacing));
+        using var shape=new CapsuleShape3D {Radius=MountedAttackSettings.BladeRadius};
+        using var query=new PhysicsShapeQueryParameters3D {Shape=shape,CollisionMask=C.TargetLayer,
+            Exclude=new Godot.Collections.Array<Rid>{source.GetRid()},CollideWithBodies=true,CollideWithAreas=false};
+        for(int sample=0;sample<=samples;sample++)
+        {
+            float fraction=(float)sample/samples;
+            Vector3 a=fromInner.Lerp(inner,fraction),b=fromTip.Lerp(tip,fraction),edge=b-a;
+            shape.Height=edge.Length()+shape.Radius*2;
+            var basis=edge.LengthSquared()>RidingSettings.Epsilon?new Basis(new Quaternion(Vector3.Up,edge.Normalized())):Basis.Identity;
+            query.Transform=new Transform3D(basis,(a+b)*CharacterDefaults.Half);
+            foreach(var result in source.GetWorld3D().DirectSpaceState.IntersectShape(query,C.MaxTargets))
+            {
+                if(result[C.ColliderKey].AsGodotObject() is not Node3D node || node==source || node is not IAttackTarget target || hitTargets.Contains(node.GetInstanceId()))continue;
+                if(node is CharacterActor actor && actor.IsDefeated)continue;
+                Vector3 origin=source.Mount?.GlobalPosition??source.GlobalPosition;
+                if(!HasClearPath(source,origin,node,HitFeedbackSettings.DefaultContactHeight))continue;
+                Vector3 direction=node.GlobalPosition-origin;direction.Y=0;
+                direction=direction.LengthSquared()>RidingSettings.Epsilon?direction.Normalized():Vector3.Back.Rotated(Vector3.Up,source.Heading);
+                if(ApplyHit(source,node,target,skill.HitKind,source.SkillDamage(skill),direction,skill.ImpactWeight))hitTargets.Add(node.GetInstanceId());
+            }
+        }
+    }
+
     // Called once at the animation's impact phase, never on input or during windup.
     public static void Resolve(CharacterActor source, CharacterSkillDefinition skill)
         => ResolveAt(source, skill, source.GlobalPosition, null);

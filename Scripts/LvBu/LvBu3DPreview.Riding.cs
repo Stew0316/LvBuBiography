@@ -9,9 +9,15 @@ public partial class LvBu3DPreview
     private Label _mountHint;
     private bool _dismountBlocked;
 
+    private void UseMountedStrongAttack()
+    {
+        if(_paused)return;
+        _demo=false;_actor.TryUseMountedStrongAttack();
+    }
+
     private void ToggleMount()
     {
-        if(_paused || _horse==null || _horse.IsTransitioning)return;
+        if(_paused || _horse==null || _horse.IsTransitioning || _actor.IsActing)return;
         if(_actor.IsMounted)
         {
             _dismountBlocked=!_horse.TryDismount();
@@ -36,8 +42,16 @@ public partial class LvBu3DPreview
         bool supported=_actor.Definition.UseRightHand;
         _mountButton.Visible=_mountHint.Visible=supported;
         _mountButton.Text=_horse.IsTransitioning?_horse.StateLabel:_actor.IsMounted?C.DismountLabel:C.MountLabel;
-        _mountButton.Disabled=_paused || _horse.IsTransitioning || (!_actor.IsMounted && !_horse.CanMount(_actor));
-        _mountHint.Text=_horse.IsTransitioning?MountTransitionSettings.BusyHint:_actor.IsMounted?(_dismountBlocked || _horse.LastExitBlocked?C.Blocked:C.MountedHint):MountTransitionSettings.ApproachHint;
+        _mountButton.Disabled=_paused || _horse.IsTransitioning || _actor.IsActing || (!_actor.IsMounted && !_horse.CanMount(_actor));
+        _mountHint.Text=_horse.IsTransitioning?MountTransitionSettings.BusyHint:_actor.IsMountedAttacking?MountedAttackSettings.BusyHint:_actor.IsMounted?(_dismountBlocked || _horse.LastExitBlocked?C.Blocked:MountedAttackSettings.ReadyHint):MountTransitionSettings.ApproachHint;
+        if(_actor.IsMounted)
+        {
+            _attackButton.Text=MountedAttackSettings.ButtonLabel;
+            _attackButton.Disabled=_paused || !_actor.CanUseMountedBasicAttack;
+            _sweepButton.Visible=true;_sweepButton.Text=MountedAttackSettings.StrongLabel;
+            _sweepButton.Disabled=_paused || !_actor.CanUseMountedStrongAttack;
+            if(_actor.IsMountedAttacking)_status.Text+=LvBuCourtyard.StatusSeparator+_actor.ActiveSkill.DisplayName;
+        }
         if(_aiButton!=null)
         {
             _aiButton.Disabled=_actor.IsMounted;

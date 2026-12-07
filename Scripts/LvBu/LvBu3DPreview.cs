@@ -107,7 +107,7 @@ public partial class LvBu3DPreview : Node3D
         {
             if(skill.Id==WeiYanUltimateSettings.SkillId)return;
             bool ultimate=skill.Id==WarGodSettings.AwakenId || skill.Id==WarGodSettings.FinishId;
-            if(!ultimate && (skill.Lightning || !player.IsUltimateActive))_fx.Strike(point,skill.Lightning,skill.ShowImpactRing);
+            if(!player.IsMounted && !ultimate && (skill.Lightning || !player.IsUltimateActive))_fx.Strike(point,skill.Lightning,skill.ShowImpactRing);
             if(ultimate && player==_actor){_ultimateShake=WarGodSettings.ShakeLife;_ultimateShakeStrength=skill.Id==WarGodSettings.FinishId?WarGodSettings.FinishCameraKick:WarGodSettings.CameraKick;}
             _impacts++;
         };
@@ -151,6 +151,7 @@ public partial class LvBu3DPreview : Node3D
     }
     private void UseOrdinarySkill(string id)
     {
+        if(_actor.IsMounted && id==LvBuSkillSettings.SweepId){UseMountedStrongAttack();return;}
         if(_paused)return;
         _demo=false;
         _actor.TryUseSkill(id);
@@ -236,6 +237,7 @@ public partial class LvBu3DPreview : Node3D
     {
         if(input is InputEventKey key && key.Pressed && !key.Echo)
         {
+            if(_actor.IsMounted && key.PhysicalKeycode==MountedAttackSettings.StrongKey){UseMountedStrongAttack();return;}
             if(key.PhysicalKeycode==RidingSettings.InteractKey){ToggleMount();return;}
             if(key.PhysicalKeycode==BattleSettings.AiKey){_combatAiEnabled=!_combatAiEnabled;_weiYanAi.Reset();return;}
             if(key.PhysicalKeycode==WeiYanSettings.SwitchKey){SwitchCharacter();return;}
@@ -261,6 +263,7 @@ public partial class LvBu3DPreview : Node3D
         if(input is InputEventMouseButton mouse && mouse.Pressed)
         {
             if(mouse.ButtonIndex==MouseButton.Left){_demo=false;Attack();}
+            if(mouse.ButtonIndex==MouseButton.Right && _actor.IsMounted)UseMountedStrongAttack();
             if(mouse.ButtonIndex==MouseButton.WheelUp)_zoom=Mathf.Max(C.MinZoom,_zoom-C.ZoomStep);
             if(mouse.ButtonIndex==MouseButton.WheelDown)_zoom=Mathf.Min(C.MaxZoom,_zoom+C.ZoomStep);
             UpdateCamera();

@@ -314,6 +314,7 @@ public partial class CharacterActor : CharacterBody3D
     }
     public bool TryUseBasicAttack()
     {
+        if(IsMounted)return TryMountedBasicAttack();
         if(IsDefeated)return false;
         if(Definition.BasicCombo.Count==0)return false;
         if(IsActing)

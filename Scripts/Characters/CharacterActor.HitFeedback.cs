@@ -65,6 +65,7 @@ public partial class CharacterActor
 
     private void InterruptAction()
     {
+        ClearMountedAttack();
         CancelGourd();
         _hitFeedback?.RestorePose();
         CancelWolfUltimate();

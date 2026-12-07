@@ -156,3 +156,11 @@ Tools/                              本机制作与启动环境
 输入与界面：空格从原技能快捷键中移除，Q / K 保留原技能；面板增加闪避按钮和冷却显示。切换魏延手动控制时同样可以闪避；此次不为魏延 AI 增加自动闪避。农家版预览也沿用共用角色控制。
 外观：Effects/DodgeFxSettings.cs，包含轻量地面尘土、短风线和一次淡色残影；参考 effect/src/fx/moves/dash-strike.js。音效参数在 Audio/CombatAudio.json，生成资源为 Resource/Audio/Combat/DodgeStep.wav。
 验证：--validate-dodge；渲染截图：--capture-dodge。代码位于 Build/Validation/LvBu3DPreview.DodgeValidation.cs，报告、日志和截图位于 Build/Dodge。检查包含移动/无敌窗口/冷却、不同物理帧率与慢放、墙与角色碰撞、暂停复位、按键迁移、攻击限制、魏延大招连段。
+
+马上普攻
+
+Mounts/MountedAttackSettings.cs：J / 鼠标左键为右侧三段普攻（右扫、回切、重扫），动作分别为 0.46 / 0.36 / 0.60 秒，伤害 20 / 20 / 32。连按时从上一刀结束姿势直接接下一刀，只有停止连按或三段结束才进入 0.26 秒归位。每次最多缓存下一次输入，命中停顿期间也接受缓存。
+C / 鼠标右键为独立的马上强攻击：左右双扫，总动作 1.12 秒后归位，每侧 34 点伤害；可单独发动，也可在一段普攻中缓存，在该段完成后接强攻。强攻不被普攻输入打断。下马后 C 恢复原来的横扫千军。骑行过程中均可攻击，上下马与攻击互斥。
+手臂与转腰、探身、侧倾姿势叠加到骑乘姿势上，双脚保持马镫接触；左手随发力短暂离开扶缰点，归位后重新扶缰。右手与武器保留现有绑定。握持轨迹以骨盆为原点、骑手右/上/前方向定义，单位为世界米。动作端点、时间、伤害与攻击窗口均在上述配置中调整。
+判定沿实际戟刃连续扫掠，起手和收招不造成伤害，每段对同一目标只结算一次，保留墙体遮挡和原有命中声音/火星/闪光。命中停顿只作用于骑手动作时钟，马匹继续受移动输入控制。
+验证：--validate-mounted-attacks；渲染截图：--capture-mounted-attacks。检查代码位于 Build/Validation/LvBu3DPreview.MountedAttackValidation.cs，新版报告、日志、关键帧与预览位于 Build/Mount/Attacks/ThreeHit；原左右两段版本保留在 Build/Mount/Attacks。当前仍为骑乘练习模式，骑乘受击与敌方反击尚未扩展。

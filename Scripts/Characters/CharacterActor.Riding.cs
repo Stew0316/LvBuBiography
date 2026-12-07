@@ -42,6 +42,7 @@ public partial class CharacterActor
     internal void EndRiding(Vector3 position)
     {
         if(Mount==null)return;
+        ClearMountedAttack();
         float heading=Mount.Heading;Mount=null;
         CollisionLayer=_rideLayer;CollisionMask=_rideMask;GlobalPosition=position;Velocity=Vector3.Zero;ActualSpeed=0;
         for(int i=0;i<_rideBase.Length;i++)Skeleton.SetBonePose(i,_rideBase[i]);
@@ -65,15 +66,20 @@ public partial class CharacterActor
     internal void UpdateRidingPose(float elapsed)
     {
         if(Mount==null)return;
-        _rideClock+=elapsed;TickCooldowns(elapsed);RestoreRidingBase();
+        _rideClock+=elapsed;TickCooldowns(elapsed);AdvanceMountedAttack(elapsed);
+    }
+    private void PoseRider()
+    {
+        RestoreRidingBase();
         SetRidingFrame(SeatedPelvis,Mount.Heading);
         Vector3 forward=Definition.SourceForward.Normalized(),side=Vector3.Up.Cross(forward).Normalized();
         float speed=Mathf.Clamp(Mount.ActualSpeed/C.GallopSpeed,0,1),cycle=Mathf.Sin(Mount.GaitPhase*Mathf.Tau);
         float lean=Mathf.Lerp(C.WalkLeanDegrees,C.GallopLeanDegrees,speed)+cycle*C.RiderSwayDegrees*speed+Mathf.Sin(_rideClock*C.RiderBreathFrequency)*C.RiderBreathDegrees;
         RotateRideBone(_rideSpine,side,Mathf.DegToRad(lean));
         RotateRideBone(_rideCape,side,Mathf.DegToRad(C.CapeLiftDegrees+C.CapeRunLiftDegrees*speed));
+        ApplyMountedAttackPose();
         for(int leg=0;leg<_rideLegs.Length;leg++)SolveRidingFoot(leg,Mount.StirrupWorld(leg),0);
-        SolveRidingPalm(Mount.ModelContactWorld(T.RidingPalmModel));
+        SolveRidingPalm(MountedReinContact(Mount.ModelContactWorld(T.RidingPalmModel)));
         Velocity=Vector3.Zero;ActualSpeed=Mount.ActualSpeed;
     }
     internal void PrepareMountMotion(Vector3 ground,float mountSide,bool entering)
