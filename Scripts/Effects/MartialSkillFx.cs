@@ -56,10 +56,10 @@ public partial class MartialSkillFx : Node3D
             _sweepAngle = Mathf.Lerp(_sweepStart, -_sweepStart, progress);
             _sweepBorn = _clock;
         }
-        bool dash = skill?.Id == LvBuSkillSettings.DashId && actor.ActionPhase >= skill.AdvanceStartPhase && actor.ActionPhase <= skill.AdvanceEndPhase;
+        bool dash = skill?.Id == LvBuSkillSettings.DashId && !actor.IsMountedRecovering && actor.ActionPhase >= skill.AdvanceStartPhase && actor.ActionPhase <= skill.AdvanceEndPhase;
         if (dash)
         {
-            Vector3 position = actor.GlobalPosition + Vector3.Up * C.Height;
+            Vector3 position = actor.CombatOrigin + Vector3.Up * C.Height;
             if (_dashing && position.DistanceTo(_lastDash) >= C.DashMinTravel)
             {
                 Vector3 right = Vector3.Right.Rotated(Vector3.Up, actor.Heading);

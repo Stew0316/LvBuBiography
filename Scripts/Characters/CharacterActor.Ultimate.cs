@@ -8,7 +8,8 @@ public partial class CharacterActor
     public bool SupportsUltimate=>Definition.HasWarGodUltimate || !string.IsNullOrEmpty(Definition.UltimateSkill);
     public bool IsUltimateActive=>UltimateRemaining>0;
     public bool IsUltimateSequence=>IsWolfUltimate || IsUltimateActive || ActiveSkill?.Id==U.AwakenId || ActiveSkill?.Id==U.FinishId;
-    public bool CanUseUltimate=>SupportsUltimate && !IsDefeated && !IsCombatLocked && !IsActing && (IsUltimateActive || Rage>=U.MaxRage);
+    public bool CanUseUltimate=>SupportsUltimate && !IsDefeated && !IsActing && (IsUltimateActive || Rage>=U.MaxRage) &&
+        (IsMounted?Definition.HasWarGodUltimate && CanUseMountedSkill(IsUltimateActive?U.FinishId:U.AwakenId):!IsCombatLocked);
     private float _rageFromAttack;
     private WarGodAura _warGodAura;
     private bool _castingUltimate;

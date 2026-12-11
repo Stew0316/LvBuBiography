@@ -50,9 +50,9 @@ public partial class WarGodAura : Node3D
     }
     public void Burst(CharacterActor actor,bool finish)
     {
-        _burstAge=0;_burstOrigin=actor.GlobalPosition;
+        _burstAge=0;_burstOrigin=actor.CombatOrigin;
         if(!finish)return;
-        _finishAge=0;_finishOrigin=actor.GlobalPosition;
+        _finishAge=0;_finishOrigin=actor.CombatOrigin;
         _finishForward=Vector3.Back.Rotated(Vector3.Up,actor.Heading);
         _finishRange=actor.GetSkill(WarGodSettings.FinishId).HitRange;
     }
@@ -102,7 +102,7 @@ public partial class WarGodAura : Node3D
         _shell.Advance(_clock,_intensity,actor.GlobalPosition,lean);
         if(_intensity>0)DrawLightning(actor.GlobalPosition);
         _glow.SurfaceBegin(Mesh.PrimitiveType.Triangles,_glowMaterial);
-        if(_intensity>0)Ring(actor.GlobalPosition+Vector3.Up*C.GroundHeight,C.FootRingRadius,C.FootRingWidth,new Color(C.Accent,C.FootRingOpacity*_intensity));
+        if(_intensity>0)Ring(actor.CombatOrigin+Vector3.Up*C.GroundHeight,C.FootRingRadius,C.FootRingWidth,new Color(C.Accent,C.FootRingOpacity*_intensity));
         for(int i=0;i<C.Embers && _intensity>0;i++)
         {
             float t=Mathf.PosMod(_clock/C.EmberCycle+i*C.EmberSeed,D.Unit),angle=i*C.FlamePhase*Mathf.Tau;

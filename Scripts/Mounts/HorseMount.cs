@@ -122,10 +122,12 @@ public partial class HorseMount : CharacterBody3D
         if(delta<=0 || rate<=0)return;
         float elapsed=delta*rate;if(AdvanceTransition(elapsed))return;direction.Y=0;direction=direction.LimitLength();
         if(Rider==null || State==MountState.Stopping)direction=Vector3.Zero;
+        float chargeDistance=0;
+        bool charging=Rider!=null && Rider.TryGetMountedCharge(elapsed,out chargeDistance);
         bool moving=direction.LengthSquared()>C.Epsilon;
         float target=moving?(gallop?C.GallopSpeed:walk?C.WalkSpeed:C.TrotSpeed):0;
         _speed=Mathf.MoveToward(_speed,target,(target<_speed?C.Braking:C.Acceleration)*elapsed);
-        if(moving)
+        if(moving && !charging)
         {
             float desired=Mathf.Atan2(direction.X,direction.Z);
             float change=Mathf.Clamp(Mathf.AngleDifference(Heading,desired),-C.TurnSpeed*elapsed,C.TurnSpeed*elapsed);
@@ -135,9 +137,16 @@ public partial class HorseMount : CharacterBody3D
         // Slow down during a tight reversal instead of skating sideways.
         float alignment=moving?Mathf.Max(0,forward.Dot(direction)):D.Unit;
         Vector3 travel=forward*_speed*alignment*rate;
+        if(charging)travel=forward*chargeDistance/delta;
         Velocity=new(travel.X,IsOnFloor()?C.FloorVelocity:Velocity.Y-C.Gravity*elapsed,travel.Z);
         Vector3 before=GlobalPosition;MoveAndSlide();Vector3 distance=GlobalPosition-before;distance.Y=0;
         ActualSpeed=distance.Length()/elapsed;
+        if(charging)
+        {
+            _speed=Mathf.Min(ActualSpeed,C.GallopSpeed);
+            for(int i=0;i<GetSlideCollisionCount();i++)
+                if(Mathf.Abs(GetSlideCollision(i).GetNormal().Y)<LvBuSkillSettings.WallNormalThreshold)Rider.BlockMountedCharge();
+        }
         string gait=ActualSpeed<C.MovingThreshold?C.IdleClip:ActualSpeed<C.TrotThreshold?HorseRunSettings.Gaits[0]:ActualSpeed<C.GallopThreshold?HorseRunSettings.Gaits[1]:HorseRunSettings.Gaits[2];
         PlayGait(gait);
         float stride=gait==HorseRunSettings.Gaits[0]?C.WalkStride:gait==HorseRunSettings.Gaits[1]?C.TrotStride:C.GallopStride;

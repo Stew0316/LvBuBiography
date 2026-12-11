@@ -66,7 +66,9 @@ public partial class CharacterActor
     internal void UpdateRidingPose(float elapsed)
     {
         if(Mount==null)return;
-        _rideClock+=elapsed;TickCooldowns(elapsed);AdvanceMountedAttack(elapsed);
+        _rideClock+=elapsed;TickCooldowns(elapsed);TickUltimate(elapsed);AdvanceMountedAttack(elapsed);
+        _mountedSkillPreviousOrigin=CombatOrigin;
+        _martialFx?.Advance(elapsed,this);_warGodAura?.Advance(elapsed,this);
     }
     private void PoseRider()
     {
@@ -150,7 +152,7 @@ public partial class CharacterActor
     private static float Gesture(float[] keys,float[] values,float time)=>SampleMotion(keys,values.Select(value=>new Vector3(value,0,0)).ToArray(),time).X;
     internal void ApplyMountMotion(float phase,float elapsed)
     {
-        _rideClock+=elapsed;TickCooldowns(elapsed);RestoreRidingBase();
+        _rideClock+=elapsed;TickCooldowns(elapsed);TickUltimate(elapsed);RestoreRidingBase();
         float time=_boardingEntering?phase:1-phase;
         var keys=_boardingEntering?T.GestureKeys:T.ExitGestureKeys;
         float yaw=Gesture(keys,_boardingEntering?T.YawDegrees:T.ExitYawDegrees,time);
@@ -208,6 +210,7 @@ public partial class CharacterActor
             hand=hand.Lerp(readyPalm,Mathf.SmoothStep(T.ExitHandRelease,T.ExitTouchdown,time));
         }
         SolveRidingPalm(hand);Velocity=Vector3.Zero;ActualSpeed=0;
+        _martialFx?.Advance(elapsed,this);_warGodAura?.Advance(elapsed,this);
     }
     private void PoseVaultWeapon(float weight)
     {

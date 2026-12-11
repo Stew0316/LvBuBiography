@@ -10,7 +10,7 @@ public static class RidingSettings
     public const string Approach = "靠近马匹，按 G 上马", MountedHint = "骑乘练习中 · G 下马后恢复步战", MountedAi = "骑乘练习 · 对练暂停";
     public const string Blocked = "旁边没有安全落脚点，请移动马匹后再下马";
     public const string GroundHelp = "  ·  G 上下马";
-    public const string RidingHelp = "WASD 骑行 · Shift 疾驰 · Ctrl 慢步 · J / 左键 右侧三连斩 · C / 右键 左右双扫 · G 下马 · P 暂停 · R 复位";
+    public const string RidingHelp = "WASD 骑行 · Shift 疾驰 · Ctrl 慢步 · J / 左键 三连斩 · C / 右键 双扫 · E 破阵 · Q 雷击 · F 武神 / 终结 · G 下马 · P 暂停 · R 复位";
     public const string RidingStatus = "骑乘 · ", IdleLabel = "站立", WalkLabel = "慢步", TrotLabel = "小跑", GallopLabel = "疾驰";
     public const string BodyBone = "Body", IdleClip = "Idle", IdleLibrary = "Standing", BoneSeparator = ":";
     public const string MissingRig = "Horse mount requires a skeleton, Body bone and Walk/Trot/Gallop clips.";

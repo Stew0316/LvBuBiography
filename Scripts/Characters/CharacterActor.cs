@@ -295,11 +295,14 @@ public partial class CharacterActor : CharacterBody3D
     public CharacterSkillDefinition GetSkill(string id)=>_skills.GetValueOrDefault(id);
     public float GetSkillDuration(string id)
     {
-        var skill=_skills[id];return (float)Animator.GetAnimation(_clips[skill.Animation]).Length/skill.PlaybackSpeed;
+        var skill=_skills[id];
+        if(IsMounted && MountedSkillSettings.ForSkill(skill) is { } motion)return motion.Seconds;
+        return (float)Animator.GetAnimation(_clips[skill.Animation]).Length/skill.PlaybackSpeed;
     }
     public bool TryUseSkill(string id)
     {
         if((id==WarGodSettings.AwakenId || id==WarGodSettings.FinishId || id==Definition.UltimateSkill) && !_castingUltimate)return false;
+        if(IsMounted)return TryMountedSkill(id);
         if(IsDefeated || IsCombatLocked || IsActing || GetCooldownRemaining(id)>0 || !_skills.TryGetValue(id,out var skill))return false;
         if(skill.CooldownSeconds>0)_cooldowns[id]=skill.CooldownSeconds;
         _basicAttackQueued=false;

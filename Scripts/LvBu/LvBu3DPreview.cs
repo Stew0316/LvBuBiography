@@ -107,7 +107,7 @@ public partial class LvBu3DPreview : Node3D
         {
             if(skill.Id==WeiYanUltimateSettings.SkillId)return;
             bool ultimate=skill.Id==WarGodSettings.AwakenId || skill.Id==WarGodSettings.FinishId;
-            if(!player.IsMounted && !ultimate && (skill.Lightning || !player.IsUltimateActive))_fx.Strike(point,skill.Lightning,skill.ShowImpactRing);
+            if((!player.IsMounted || player.IsMountedCasting) && !ultimate && (skill.Lightning || !player.IsUltimateActive))_fx.Strike(point,skill.Lightning,skill.ShowImpactRing);
             if(ultimate && player==_actor){_ultimateShake=WarGodSettings.ShakeLife;_ultimateShakeStrength=skill.Id==WarGodSettings.FinishId?WarGodSettings.FinishCameraKick:WarGodSettings.CameraKick;}
             _impacts++;
         };

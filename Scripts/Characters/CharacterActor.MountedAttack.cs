@@ -14,9 +14,9 @@ public partial class CharacterActor
     private bool MountedInputReady=>IsMounted && Mount.State==MountState.Seated && !IsDefeated &&
         !IsDrinking && !IsDodging && !IsCapturedByCombo && _hitStunRemaining<=0;
     public bool CanUseMountedBasicAttack=>MountedInputReady && (IsActing?
-        IsMountedAttacking && !_mountedStrong && !_basicAttackQueued && !_mountedQueuedStrong:HitStopRemaining<=0);
+        IsMountedAttacking && !IsMountedCasting && !_mountedStrong && !_basicAttackQueued && !_mountedQueuedStrong:HitStopRemaining<=0);
     public bool CanUseMountedStrongAttack=>MountedInputReady && (IsActing?
-        IsMountedAttacking && !_mountedStrong && !_basicAttackQueued && !_mountedQueuedStrong:HitStopRemaining<=0);
+        IsMountedAttacking && !IsMountedCasting && !_mountedStrong && !_basicAttackQueued && !_mountedQueuedStrong:HitStopRemaining<=0);
     private int _mountedAttackStep=-1, _mountedHitWindow=-1;
     private float _mountedRecoveryTime;
     private int[] _mountedRightArm;
@@ -25,7 +25,7 @@ public partial class CharacterActor
     private MountedStrikePose _mountedEntryPose,_mountedPose,_mountedRecoveryPose;
     private CharacterSkillDefinition[] _mountedSkills;
     private CharacterSkillDefinition _mountedStrongSkill;
-    private MountedStrikeMotion MountedMotion=>_mountedStrong?M.Strong:M.Basics[_mountedAttackStep];
+    private MountedStrikeMotion MountedMotion=>_mountedSkillMotion??(_mountedStrong?M.Strong:M.Basics[_mountedAttackStep]);
 
     private bool TryMountedBasicAttack()
     {
@@ -39,7 +39,7 @@ public partial class CharacterActor
         if(IsMountedAttacking){_mountedQueuedStrong=true;return true;}
         StartMountedMotion(0,true,null);return true;
     }
-    private void StartMountedMotion(int step,bool strong,MountedStrikePose? entry)
+    private void StartMountedMotion(int step,bool strong,MountedStrikePose? entry,CharacterSkillDefinition skill=null,MountedStrikeMotion cast=null)
     {
         _mountedSkills??=M.Basics.Select(m=>M.CreateSkill(m,false)).ToArray();
         _mountedStrongSkill??=M.CreateSkill(M.Strong,true);
@@ -48,14 +48,16 @@ public partial class CharacterActor
         _mountedAttackStep=step;_mountedStrong=strong;_mountedFromIdle=!entry.HasValue;_mountedEntryPose=entry??default;
         _mountedRecovering=false;_mountedRecoveryTime=0;_actionTime=0;ActionPhase=0;
         _basicAttackQueued=false;_mountedQueuedStrong=false;_mountedHitWindow=-1;_mountedHasSample=false;
-        _advanceHitTargets.Clear();_rageFromAttack=0;
-        ActiveSkill=strong?_mountedStrongSkill:_mountedSkills[step];
+        _advanceHitTargets.Clear();_rageFromAttack=0;_advanceBlocked=false;_impacted=false;
+        _mountedSkillMotion=cast;_mountedSkillPreviousOrigin=CombatOrigin;
+        ActiveSkill=skill??(strong?_mountedStrongSkill:_mountedSkills[step]);
+        if(skill?.CooldownSeconds>0)_cooldowns[skill.Id]=skill.CooldownSeconds;
         SkillStarted?.Invoke(ActiveSkill);
     }
     private void ClearMountedAttack()
     {
         if(_mountedAttackStep>=0)ActiveSkill=null;
-        _mountedAttackStep=-1;_mountedHitWindow=-1;_mountedRecoveryTime=0;
+        _mountedAttackStep=-1;_mountedHitWindow=-1;_mountedRecoveryTime=0;_mountedSkillMotion=null;
         _mountedStrong=_mountedRecovering=_mountedQueuedStrong=_mountedHasSample=false;
         _basicAttackQueued=false;_advanceHitTargets.Clear();ActionPhase=0;
     }
@@ -80,7 +82,9 @@ public partial class CharacterActor
             var motion=MountedMotion;
             float tick=Mathf.Min(remaining,Mathf.Min(M.PoseStep,motion.Seconds-_actionTime));remaining-=tick;
             float previous=ActionPhase;_actionTime=Mathf.Min(motion.Seconds,_actionTime+tick);ActionPhase=_actionTime/motion.Seconds;
-            PoseRider();ResolveMountedContact(motion,previous);
+            PoseRider();
+            if(IsMountedCasting)ResolveMountedSkill(previous);
+            else ResolveMountedContact(motion,previous);
             if(_actionTime>=motion.Seconds)
             {
                 // Switch directly at the shared blade pose. Recovery is a separate exit, never a link between cuts.

@@ -48,12 +48,12 @@ public static class AttackResolver
 
     // Called once at the animation's impact phase, never on input or during windup.
     public static void Resolve(CharacterActor source, CharacterSkillDefinition skill)
-        => ResolveAt(source, skill, source.GlobalPosition, null);
+        => ResolveAt(source, skill, source.CombatOrigin, null);
 
     // Sample only actual travel, so a blocked dash never checks its intended endpoint.
     public static void ResolveTravel(CharacterActor source, CharacterSkillDefinition skill, Vector3 from, HashSet<ulong> hitTargets)
     {
-        Vector3 to = source.GlobalPosition;
+        Vector3 to = source.CombatOrigin;
         int steps = Mathf.Max(1, Mathf.CeilToInt(from.DistanceTo(to) / (skill.HitRange * CharacterDefaults.Half)));
         for (int i = 0; i <= steps; i++)
             ResolveAt(source, skill, from.Lerp(to, (float)i / steps), hitTargets);

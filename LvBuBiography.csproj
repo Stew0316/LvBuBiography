@@ -8,6 +8,7 @@
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <Compile Remove="Build/**/*.cs" />
+    <Compile Include="Build/Validation/LvBu3DPreview.MountedSkillValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.MountedSkillValidation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.MountedAttackValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.MountedAttackValidation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.MountTransitionValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.MountTransitionValidation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.RidingValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.RidingValidation.cs')" />
