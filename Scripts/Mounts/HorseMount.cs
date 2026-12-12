@@ -20,23 +20,52 @@ public partial class HorseMount : CharacterBody3D
     private Transform3D _seatOffset, _spawn;
     private int _body;
     private float _speed;
+    private HorseImpactDust _impactDust;
     private Label3D _label;
     private string _idleKey;
 
     public override void _Ready()
     {
+        RestoreStamina();
         _spawn=Transform;
-        Animator=FindChildren(HorseRunSettings.DescendantPattern,nameof(AnimationPlayer),true,false).OfType<AnimationPlayer>().FirstOrDefault();
-        Skeleton=FindChildren(HorseRunSettings.DescendantPattern,nameof(Skeleton3D),true,false).OfType<Skeleton3D>().FirstOrDefault();
+        CollisionLayer=D.ActorLayer;CollisionMask=D.GroundLayer|D.ActorLayer;FloorSnapLength=C.FloorSnap;
+        _impactDust=new HorseImpactDust();AddChild(_impactDust);
+        _label=new Label3D {Position=C.LabelPosition,FontSize=HorseRunSettings.LabelFontSize,OutlineSize=HorseRunSettings.LabelOutlineSize,Billboard=BaseMaterial3D.BillboardModeEnum.Enabled};
+        AddChild(_label);_label.Text=C.Approach;
+        _model=GetNode<Node3D>(HorseRunSettings.ModelNode);
+        _defaultModel=GD.Load<PackedScene>(_model.SceneFilePath);
+        BindModel();
+    }
+
+    private Node3D _model;
+    private PackedScene _defaultModel;
+
+    // Only the visual and its animation clock change. Keep the mount's collision,
+    // interactions and spawn transform when switching between profiles.
+    private void BindModel()
+    {
+        var scene=Profile.RidingModel??_defaultModel;
+        if(_model.SceneFilePath!=scene.ResourcePath)
+        {
+            var next=scene.Instantiate<Node3D>();
+            next.Name=_model.Name;
+            next.Transform=_model.Transform;
+            RemoveChild(_model);
+            _model.QueueFree();
+            _model=next;
+            AddChild(_model);
+        }
+        else if(Animator!=null)return;
+        Animator=_model.FindChildren(HorseRunSettings.DescendantPattern,nameof(AnimationPlayer),true,false).OfType<AnimationPlayer>().FirstOrDefault();
+        Skeleton=_model.FindChildren(HorseRunSettings.DescendantPattern,nameof(Skeleton3D),true,false).OfType<Skeleton3D>().FirstOrDefault();
         _body=Skeleton?.FindBone(C.BodyBone)??-1;
         if(Animator==null || _body<0 || HorseRunSettings.Gaits.Any(name=>!Animator.HasAnimation(name)))throw new InvalidOperationException(C.MissingRig);
-        CollisionLayer=D.ActorLayer;CollisionMask=D.GroundLayer|D.ActorLayer;FloorSnapLength=C.FloorSnap;
+        ConfigureCombatBody();
         _seatOffset=Skeleton.GetBoneGlobalRest(_body).AffineInverse()*new Transform3D(Basis.Identity,C.SeatModelPosition);
         Animator.CallbackModeProcess=AnimationMixer.AnimationCallbackModeProcess.Manual;
         foreach(var name in HorseRunSettings.Gaits)Animator.GetAnimation(name).LoopMode=Animation.LoopModeEnum.Linear;
         BuildStandingAnimation();
-        _label=new Label3D {Position=C.LabelPosition,FontSize=HorseRunSettings.LabelFontSize,OutlineSize=HorseRunSettings.LabelOutlineSize,Billboard=BaseMaterial3D.BillboardModeEnum.Enabled};
-        AddChild(_label);PlayGait(C.IdleClip,true);_label.Text=C.Approach;
+        PlayGait(C.IdleClip,true);
     }
 
     // Key every bone so returning from a gait restores four planted legs.
@@ -69,9 +98,12 @@ public partial class HorseMount : CharacterBody3D
         if(!immediate && Gait==gait)return;
         Gait=gait;Animator.Play(gait==C.IdleClip?_idleKey:gait,immediate?0:C.AnimationBlend);Animator.Advance(0);
     }
-    public bool CanMount(CharacterActor actor)
+    public bool CanInteract(CharacterActor actor)=>State==MountState.Empty && !IsCalling && actor!=null &&
+        actor.Definition.UseRightHand && !actor.IsDefeated && !actor.IsCombatLocked && !actor.IsActing && !actor.IsUltimateActive;
+    public bool CanMount(CharacterActor actor)=>CanInteract(actor) && WithinMountRange(actor);
+    internal bool WithinMountRange(CharacterActor actor)
     {
-        if(Rider!=null || actor==null || actor.IsMounted || actor.IsDefeated || actor.IsActing || actor.IsCombatLocked || !actor.Definition.UseRightHand || actor.IsUltimateActive)return false;
+        if(!Visible || Rider!=null)return false;
         Vector3 offset=actor.GlobalPosition-GlobalPosition;
         if(Mathf.Abs(offset.Y)>C.MountHeightTolerance)return false;
         offset.Y=0;
@@ -82,10 +114,12 @@ public partial class HorseMount : CharacterBody3D
     }
     public bool TryMount(CharacterActor actor)=>TryStartMount(actor);
     public bool TryDismount()=>RequestDismount();
-    private void ReleaseRider(Vector3 position)
+    private void ReleaseRider(Vector3 position,float? fallHeading=null)
     {
+        _contacts.Clear();_impactLabelTime=0;
         var actor=Rider;Rider=null;State=MountState.Empty;_transitionTime=0;_speed=0;ActualSpeed=0;Velocity=Vector3.Zero;
-        PlayGait(C.IdleClip,true);actor.EndRiding(position);_label.Text=C.Approach;
+        CollisionLayer=D.ActorLayer;
+        PlayGait(C.IdleClip,true);actor.EndRiding(position,fallHeading);_label.Text=C.Approach;
     }
     public bool FindDismountPosition(out Vector3 position)
     {
@@ -112,25 +146,35 @@ public partial class HorseMount : CharacterBody3D
         }
         return false;
     }
-    public void ResetMount()
+    public void ResetMount(bool waitForCall=false)
     {
+        EndCall(false);RestoreStamina();
+        _impactDust?.Clear();
         if(Rider!=null)ReleaseRider(Rider.GlobalPosition);
+        Visible=!waitForCall;CollisionLayer=waitForCall?0:D.ActorLayer;
+        CollisionMask=waitForCall?0:D.GroundLayer|D.ActorLayer;
         State=MountState.Empty;LastExitBlocked=false;_transitionTime=0;Transform=_spawn;Velocity=Vector3.Zero;_speed=ActualSpeed=0;PlayGait(C.IdleClip,true);
     }
     public void Simulate(float delta,Vector3 direction,bool gallop,bool walk,float rate)
     {
-        if(delta<=0 || rate<=0)return;
-        float elapsed=delta*rate;if(AdvanceTransition(elapsed))return;direction.Y=0;direction=direction.LimitLength();
-        if(Rider==null || State==MountState.Stopping)direction=Vector3.Zero;
+        if(!Visible || delta<=0 || rate<=0)return;
+        float elapsed=delta*rate;_impactDust.Advance(elapsed);
+        _impactLabelTime=Mathf.Max(0,_impactLabelTime-elapsed);
+        if(IsCalling){AdvanceStamina(elapsed,false);AdvanceCall(elapsed);return;}
+        if(AdvanceTransition(elapsed)){AdvanceStamina(elapsed,false);return;}
+        direction.Y=0;direction=direction.LimitLength();
+        if(Rider==null || State==MountState.Stopping || Rider.MountedMovementLocked)direction=Vector3.Zero;
+        if(Rider?.MountedMovementLocked==true)_speed=0;
         float chargeDistance=0;
         bool charging=Rider!=null && Rider.TryGetMountedCharge(elapsed,out chargeDistance);
         bool moving=direction.LengthSquared()>C.Epsilon;
-        float target=moving?(gallop?C.GallopSpeed:walk?C.WalkSpeed:C.TrotSpeed):0;
-        _speed=Mathf.MoveToward(_speed,target,(target<_speed?C.Braking:C.Acceleration)*elapsed);
+        gallop=gallop && !Exhausted;
+        float target=moving?(gallop?Profile.GallopSpeed:walk?Profile.WalkSpeed:Profile.TrotSpeed):0;
+        _speed=Mathf.MoveToward(_speed,target,(target<_speed?Profile.Braking:Profile.Acceleration)*elapsed);
         if(moving && !charging)
         {
             float desired=Mathf.Atan2(direction.X,direction.Z);
-            float change=Mathf.Clamp(Mathf.AngleDifference(Heading,desired),-C.TurnSpeed*elapsed,C.TurnSpeed*elapsed);
+            float change=Mathf.Clamp(Mathf.AngleDifference(Heading,desired),-Profile.TurnSpeed*elapsed,Profile.TurnSpeed*elapsed);
             Rotation+=Vector3.Up*change;
         }
         Vector3 forward=Vector3.Back.Rotated(Vector3.Up,Heading);
@@ -138,22 +182,35 @@ public partial class HorseMount : CharacterBody3D
         float alignment=moving?Mathf.Max(0,forward.Dot(direction)):D.Unit;
         Vector3 travel=forward*_speed*alignment*rate;
         if(charging)travel=forward*chargeDistance/delta;
+        // The impact frame may end with zero travel. Use the incoming speed,
+        // limited by actual approach, so pushing against a wall cannot build momentum.
+        float impactSpeed=charging?chargeDistance/elapsed:Mathf.Min(_speed*alignment,ActualSpeed+Profile.Acceleration*elapsed);
+        if(Rider!=null)travel+=Rider.MountedKnockback(elapsed)/delta;
         Velocity=new(travel.X,IsOnFloor()?C.FloorVelocity:Velocity.Y-C.Gravity*elapsed,travel.Z);
         Vector3 before=GlobalPosition;MoveAndSlide();Vector3 distance=GlobalPosition-before;distance.Y=0;
         ActualSpeed=distance.Length()/elapsed;
+        AdvanceStamina(elapsed,moving && gallop && !charging && ActualSpeed>=C.GallopThreshold);
+        ResolveHorseContacts(forward,impactSpeed);
         if(charging)
         {
-            _speed=Mathf.Min(ActualSpeed,C.GallopSpeed);
+            _speed=Mathf.Min(ActualSpeed,Profile.GallopSpeed);
             for(int i=0;i<GetSlideCollisionCount();i++)
                 if(Mathf.Abs(GetSlideCollision(i).GetNormal().Y)<LvBuSkillSettings.WallNormalThreshold)Rider.BlockMountedCharge();
         }
-        string gait=ActualSpeed<C.MovingThreshold?C.IdleClip:ActualSpeed<C.TrotThreshold?HorseRunSettings.Gaits[0]:ActualSpeed<C.GallopThreshold?HorseRunSettings.Gaits[1]:HorseRunSettings.Gaits[2];
+        AdvanceGait(elapsed);
+        Rider?.UpdateRidingPose(elapsed);
+        ApplyRiderRecoil();
+        if(State==MountState.Stopping && _speed<=MountTransitionSettings.StopSpeed)StartDismount();
+        _label.Text=Rider==null?C.Approach:C.RidingStatus+StateLabel;
+    }
+    private void AdvanceGait(float elapsed)
+    {
+        string gait=ActualSpeed<C.MovingThreshold?C.IdleClip:
+            Rider?.MountedMovementLocked==true || ActualSpeed<C.TrotThreshold?HorseRunSettings.Gaits[0]:
+            ActualSpeed<C.GallopThreshold?HorseRunSettings.Gaits[1]:HorseRunSettings.Gaits[2];
         PlayGait(gait);
         float stride=gait==HorseRunSettings.Gaits[0]?C.WalkStride:gait==HorseRunSettings.Gaits[1]?C.TrotStride:C.GallopStride;
         float animationRate=gait==C.IdleClip?D.Unit:Mathf.Clamp(ActualSpeed*(float)Animator.CurrentAnimationLength/stride,C.MinAnimationRate,C.MaxAnimationRate);
         Animator.Advance(elapsed*animationRate);
-        Rider?.UpdateRidingPose(elapsed);
-        if(State==MountState.Stopping && _speed<=MountTransitionSettings.StopSpeed)StartDismount();
-        _label.Text=Rider==null?C.Approach:C.RidingStatus+StateLabel;
     }
 }

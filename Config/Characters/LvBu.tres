@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=20 format=3]
+[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=21 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Characters/CharacterDefinition.cs" id="1"]
 [ext_resource type="PackedScene" path="res://Resource/Characters/LvBu/Modular/LvBuBody.glb" id="2"]
@@ -21,8 +21,11 @@
 
 [ext_resource type="Resource" path="res://Config/Characters/LvBuGourdPose.tres" id="19"]
 
+[ext_resource type="Resource" path="res://Config/Mounts/Profiles/RedHare.tres" id="20_mount"]
+
 [resource]
 script = ExtResource("1")
+DefaultMount = ExtResource("20_mount")
 GourdPose = ExtResource("19")
 DisplayName = "吕布"
 HasWarGodUltimate = true

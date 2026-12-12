@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="HorseProfile" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Mounts/HorseProfile.cs" id="1_profile"]
+
+[ext_resource type="PackedScene" path="res://Resource/Mounts/JueYing/JueYingRiding.glb" id="2_model"]
+
+[resource]
+script = ExtResource("1_profile")
+DisplayName = "绝影"
+RidingModel = ExtResource("2_model")
+WalkSpeed = 1.15
+TrotSpeed = 3.05
+GallopSpeed = 6.05
+Acceleration = 5.7
+Braking = 8.8
+TurnSpeed = 2.9
+MaxStamina = 150.0
+StaminaCost = 10.0
+StaminaRecovery = 22.0
+ImpactPower = 24.0
+Stability = 44.0

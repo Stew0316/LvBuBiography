@@ -8,4 +8,5 @@ public static class WeiYanAiSettings
     public const float WaveMinDistance = 2.8f, WaveMaxDistance = 6f;
     public const float TurnSlashRecovery = 0.65f, WaveRecovery = 0.8f;
     public const float SightHeight = 1.1f;
+    public const float HorseCornerClearance = 0.18f;
 }

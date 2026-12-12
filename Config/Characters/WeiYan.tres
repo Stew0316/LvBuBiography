@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=13 format=3]
+[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Characters/CharacterDefinition.cs" id="1"]
 [ext_resource type="PackedScene" path="res://Resource/Characters/WeiYan/WeiYan.glb" id="2"]
@@ -13,8 +13,11 @@
 [ext_resource type="Resource" path="res://Config/Characters/Skills/WeiYanGroundCleave.tres" id="10"]
 [ext_resource type="Resource" path="res://Config/Characters/Skills/WeiYanWolfRush.tres" id="11"]
 [ext_resource type="Resource" path="res://Config/Characters/WeiYanGourdPose.tres" id="12"]
+[ext_resource type="Resource" path="res://Config/Mounts/Profiles/Ordinary.tres" id="13_mount"]
+
 [resource]
 script = ExtResource("1")
+DefaultMount = ExtResource("13_mount")
 GourdPose = ExtResource("12")
 DisplayName = "魏延"
 Model = ExtResource("2")

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="HorseProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Mounts/HorseProfile.cs" id="1_profile"]
+
+[resource]
+script = ExtResource("1_profile")
+DisplayName = "的卢"
+WalkSpeed = 1.2
+TrotSpeed = 3.0
+GallopSpeed = 5.9
+Acceleration = 6.1
+Braking = 11.0
+TurnSpeed = 3.8
+MaxStamina = 100.0
+StaminaCost = 12.0
+StaminaRecovery = 21.0
+ImpactPower = 23.0
+Stability = 46.0

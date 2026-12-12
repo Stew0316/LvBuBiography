@@ -20,12 +20,16 @@ public partial class LvBu3DPreview
         if(_paused || _horse==null || _horse.IsTransitioning || _actor.IsActing)return;
         if(_actor.IsMounted)
         {
+            if(!_actor.CanDismount)return;
             _dismountBlocked=!_horse.TryDismount();
-            if(!_dismountBlocked)_weiYanAi.Reset();
+        }
+        else if(!_horse.CanMount(_actor))
+        {
+            if(_horse.TryCall(_actor,_camera))_demo=false;
         }
         else if(_horse.TryMount(_actor))
         {
-            _demo=false;_dismountBlocked=false;_weiYanAi.Reset();
+            _demo=false;_dismountBlocked=false;
             _zoom=Mathf.Min(_zoom,LvBuCourtyard.NearSize);
         }
         UpdateRidingControls();UpdateCamera();
@@ -41,9 +45,11 @@ public partial class LvBu3DPreview
         if(_mountButton==null)return;
         bool supported=_actor.Definition.UseRightHand;
         _mountButton.Visible=_mountHint.Visible=supported;
-        _mountButton.Text=_horse.IsTransitioning?_horse.StateLabel:_actor.IsMounted?C.DismountLabel:C.MountLabel;
-        _mountButton.Disabled=_paused || _horse.IsTransitioning || _actor.IsActing || (!_actor.IsMounted && !_horse.CanMount(_actor));
-        _mountHint.Text=_horse.IsTransitioning?MountTransitionSettings.BusyHint:_actor.IsMountedCasting?MountedSkillSettings.BusyHint:_actor.IsMountedAttacking?MountedAttackSettings.BusyHint:_actor.IsMounted?(_dismountBlocked || _horse.LastExitBlocked?C.Blocked:MountedSkillSettings.ReadyHint):MountTransitionSettings.ApproachHint;
+        bool nearby=supported && !_horse.IsCalling && _horse.WithinMountRange(_actor);
+        _mountButton.Text=_horse.IsTransitioning?_horse.StateLabel:_actor.IsMounted?C.DismountLabel:
+            _horse.IsCalling?HorseCallSettings.OnTheWay:nearby?C.MountLabel:HorseCallSettings.Button;
+        _mountButton.Disabled=_paused || (_actor.IsMounted?!_actor.CanDismount:!_horse.CanInteract(_actor));
+        _mountHint.Text=RidingHint(nearby);
         if(_actor.IsMounted)
         {
             _attackButton.Text=MountedAttackSettings.ButtonLabel;
@@ -55,14 +61,22 @@ public partial class LvBu3DPreview
             if(_actor.IsMountedAttacking)_status.Text+=LvBuCourtyard.StatusSeparator+
                 (_actor.IsMountedCasting?MountedSkillSettings.ForSkill(_actor.ActiveSkill).Label:_actor.ActiveSkill.DisplayName);
         }
-        if(_aiButton!=null)
-        {
-            _aiButton.Disabled=_actor.IsMounted;
-            if(_actor.IsMounted)_aiButton.Text=C.MountedAi;
-        }
         if(_actor.IsMounted)_helpLabel.Text=C.RidingHelp;
         else if(supported)_helpLabel.Text+=C.GroundHelp;
         if(_actor.IsMounted && _horse.ActualSpeed>C.MovingThreshold)_dismountBlocked=false;
+    }
+    private string RidingHint(bool nearby)
+    {
+        if(_actor.IsDefeated)return BattleSettings.Defeated;
+        if(_actor.IsRecoveringFromFall)return MountedFallSettings.Help;
+        if(!_actor.IsMounted)return _horse.IsCalling?HorseCallSettings.RunningHint:nearby?MountTransitionSettings.ApproachHint:
+            _horse.CallBlocked?HorseCallSettings.BlockedHint:HorseCallSettings.Hint;
+        if(_actor.IsCapturedByCombo)return MountedCombatSettings.CapturedHint;
+        if(_actor.HitStunRemaining>0)return MountedCombatSettings.StaggerHint;
+        if(_horse.IsTransitioning)return MountTransitionSettings.BusyHint;
+        if(_actor.IsMountedCasting)return MountedSkillSettings.BusyHint;
+        if(_actor.IsMountedAttacking)return MountedAttackSettings.BusyHint;
+        return _dismountBlocked || _horse.LastExitBlocked?C.Blocked:MountedSkillSettings.ReadyHint;
     }
     private void UpdateMountedSkillButton(Button button,string id,string label)
     {
@@ -72,4 +86,5 @@ public partial class LvBu3DPreview
         button.Disabled=_paused || !_actor.CanUseMountedSkill(id);
     }
     partial void SetupRidingValidation();
+    partial void SetupMountedCombatValidation();
 }

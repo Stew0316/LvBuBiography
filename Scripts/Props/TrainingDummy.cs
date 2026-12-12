@@ -13,10 +13,16 @@ public partial class TrainingDummy : StaticBody3D, IAttackTarget
     private ShaderMaterial _wood;
     private float _remaining;
 
+    public void SetActive(bool active)
+    {
+        Visible = active;
+        CollisionLayer = active ? D.GroundLayer | AttackSettings.TargetLayer : 0;
+        CollisionMask = active ? D.ActorLayer : 0;
+    }
+
     public override void _Ready()
     {
-        CollisionLayer = D.GroundLayer | AttackSettings.TargetLayer;
-        CollisionMask = D.ActorLayer;
+        SetActive(true);
         _wood = new ShaderMaterial { Shader = GD.Load<Shader>(C.ShaderPath) };
         _wood.SetShaderParameter(C.WoodParameter, C.Wood);
         AddCylinder(C.Radius, C.TopRadius, C.Height, Vector3.Up * C.Height * D.Half);

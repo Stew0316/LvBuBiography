@@ -7,6 +7,7 @@ namespace LvBuBiography;
 [GlobalClass]
 public partial class CharacterDefinition : Resource
 {
+    [Export] public HorseProfile DefaultMount { get; set; }
     [Export] public GourdPoseProfile GourdPose { get; set; }
     [Export] public float MaxHealth { get; set; } = BattleSettings.MaxHealth;
     [Export] public bool HasWarGodUltimate { get; set; }

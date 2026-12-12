@@ -52,6 +52,7 @@ public partial class LvBu3DPreview : Node3D
         var world=Descendants(stage).OfType<WorldEnvironment>().First();
         world.Environment.GlowEnabled=true;world.Environment.GlowIntensity=C.GlowIntensity;
         _horse=GetNodeOrNull<HorseMount>(HorseRunSettings.NodePath);
+        _horse?.ResetMount(waitForCall:true);
         BuildActor();BuildWeiYan();BuildCamera();BuildInterface();
         _dummy=GD.Load<PackedScene>(TrainingDummySettings.ScenePath).Instantiate<TrainingDummy>();
         _dummy.Name=TrainingDummySettings.NodeName;_dummy.Position=TrainingDummySettings.Spawn;AddChild(_dummy);
@@ -77,8 +78,16 @@ public partial class LvBu3DPreview : Node3D
         SetupDodgeValidation();
         SetupGourdValidation();
         SetupRidingValidation();
+        SetupMountedCombatValidation();
+        SetupMountedImpactValidation();
+        SetupMountedFallValidation();
+        SetupHorseCallValidation();
+        SetupCavalryValidation();
     }
     partial void SetupValidation();
+    partial void SetupMountedImpactValidation();
+    partial void SetupMountedFallValidation();
+    partial void SetupHorseCallValidation();
     partial void SetupModularValidation();
     partial void SetupFarmerValidation();
     partial void SetupRunValidation();
@@ -99,6 +108,7 @@ public partial class LvBu3DPreview : Node3D
     {
         _actor=GD.Load<PackedScene>(D.BaseScene).Instantiate<CharacterActor>();
         _actor.Definition=CharacterOverride??GD.Load<CharacterDefinition>(C.CharacterPath);_actor.Position=C.Start;AddChild(_actor);
+        if(_actor.Definition.DefaultMount!=null)_horse?.EquipProfile(_actor.Definition.DefaultMount);
         _actor.SetHeading(C.Heading);
         _actor.FillArenaRage();
         var player=_actor;
@@ -132,8 +142,15 @@ public partial class LvBu3DPreview : Node3D
     private void UpdateCamera()
     {
         float yaw=Mathf.DegToRad(_cameraYaw),pitch=Mathf.DegToRad(C.CameraPitch);
-        Vector3 focus=_zoom<C.FollowThreshold?_actor.Position+C.CloseFocus:C.CameraFocus;
+        Vector3 focus=_zoom<C.FollowThreshold || _duel?_actor.Position+C.CloseFocus:C.CameraFocus;
         if(_actor.IsMounted)focus=(_actor.GlobalPosition+C.CloseFocus).Lerp(_horse.GlobalPosition+RidingSettings.CameraFocus,_horse.SeatedBlend);
+        if(_actor.IsRecoveringFromFall)focus=_actor.FallCameraFocus(focus);
+        if(_duel && _zoom>=C.FollowThreshold)
+        {
+            var enemy=_weiYan.IsMounted?_enemyHorse.GlobalPosition+RidingSettings.CameraFocus:_weiYan.GlobalPosition+C.CloseFocus;
+            if(_weiYan.IsRecoveringFromFall)enemy=_weiYan.FallCameraFocus(enemy);
+            focus=focus.Lerp(enemy,D.Half);
+        }
         _camera.Position=focus+new Vector3(Mathf.Sin(yaw)*Mathf.Cos(pitch),Mathf.Sin(pitch),Mathf.Cos(yaw)*Mathf.Cos(pitch))*C.CameraDistance;
         _camera.Size=_zoom;_camera.LookAt(focus);
     }
@@ -158,15 +175,15 @@ public partial class LvBu3DPreview : Node3D
     }
     private void ResetActor(bool demo)
     {
-        _horse?.ResetMount();_dismountBlocked=false;
+        _horse?.ResetMount(waitForCall:true);_enemyHorse?.ResetMount(waitForCall:true);_dismountBlocked=false;
         _actor.ResetActor(C.Start,C.Heading);
-        ResetCompanion();
+        ResetCompanion();ResetDuel(demo);
         _actor.FillArenaRage();_lvBu?.FillArenaRage();_weiYan?.FillArenaRage();
         _ultimateShake=0;
         _hitShake=0;
         _dummy.ResetFeedback();
         _demo=demo;_demoTime=0;_demoAttack=-1;_paused=false;_slow=false;
-        _cameraYaw=C.CameraYaw;_zoom=C.CameraSize;UpdateCamera();_fx.Clear();_bladeFx.Clear();
+        _cameraYaw=_duel?CavalrySettings.CameraYaw:C.CameraYaw;_zoom=C.CameraSize;UpdateCamera();_fx.Clear();_bladeFx.Clear();
     }
     private static bool Down(Key a,Key b)=>Input.IsPhysicalKeyPressed(a)||Input.IsPhysicalKeyPressed(b);
     private static Vector2 ReadMoveAxes()=>new((Down(Key.D,Key.Right)?1:0)-(Down(Key.A,Key.Left)?1:0),(Down(Key.S,Key.Down)?1:0)-(Down(Key.W,Key.Up)?1:0));
@@ -229,6 +246,10 @@ public partial class LvBu3DPreview : Node3D
         string attackStatus=string.IsNullOrEmpty(_actor.ActiveSkill?.DisplayName)?SlashingStatus:_actor.ActiveSkill.DisplayName;
         _status.Text=string.Join(C.StatusSeparator,_actor.EquippedSkin?.DisplayName??CharacterAppearance.BaseLabel,_paused?C.PausedStatus:_actor.IsDodging?DodgeSettings.Status:_actor.IsActing?(_actor.ActiveSkill.Lightning?LightningStatus:attackStatus):_actor.IsRunning?C.RunStatus:_actor.IsWalking?WalkingStatus:C.IdleStatus,_demo?C.DemoStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
         if(_actor.IsMounted)_status.Text=string.Join(C.StatusSeparator,RidingSettings.RidingStatus+_horse.StateLabel,_paused?C.PausedStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
+        if(_actor.IsRecoveringFromFall)_status.Text=string.Join(C.StatusSeparator,
+            _actor.FallPhase switch {MountFallPhase.Airborne=>MountedFallSettings.Falling,
+                MountFallPhase.Rising=>MountedFallSettings.Rising,_=>MountedFallSettings.Grounded},
+            _paused?C.PausedStatus:_slow?C.SlowStatus:C.Normal);
         _skinButton.Text=_actor.EquippedSkin==null?CharacterAppearance.EquipArmor:CharacterAppearance.RemoveArmor;
         UpdateCharacterControls();
         _demoButton.Text=_demo?C.DemoOn:C.DemoOff;_pauseButton.Text=_paused?C.Resume:C.Pause;_slowButton.Text=_slow?C.Normal:C.Slow;
@@ -239,7 +260,8 @@ public partial class LvBu3DPreview : Node3D
         {
             if(_actor.IsMounted && key.PhysicalKeycode==MountedAttackSettings.StrongKey){UseMountedStrongAttack();return;}
             if(key.PhysicalKeycode==RidingSettings.InteractKey){ToggleMount();return;}
-            if(key.PhysicalKeycode==BattleSettings.AiKey){_combatAiEnabled=!_combatAiEnabled;_weiYanAi.Reset();return;}
+            if(key.PhysicalKeycode==BattleSettings.AiKey){ToggleAi();return;}
+            if(key.PhysicalKeycode==CavalrySettings.DuelKey){ToggleDuel();return;}
             if(key.PhysicalKeycode==WeiYanSettings.SwitchKey){SwitchCharacter();return;}
             if(key.PhysicalKeycode==WeiYanSkillSettings.TurnSlashKey && _actor.GetSkill(WeiYanSkillSettings.TurnSlashId)!=null){UseOrdinarySkill(WeiYanSkillSettings.TurnSlashId);return;}
             if(key.PhysicalKeycode==WeiYanSkillSettings.GroundCleaveKey && _actor.GetSkill(WeiYanSkillSettings.GroundCleaveId)!=null){UseOrdinarySkill(WeiYanSkillSettings.GroundCleaveId);return;}
@@ -280,12 +302,15 @@ public partial class LvBu3DPreview : Node3D
         var title=new VBoxContainer();titlePanel.AddChild(title);
         title.AddChild(new Label {Text=C.Title,Theme=ChineseTheme(C.TitleSize),Modulate=C.TitleColor});
         _characterSubtitle=new Label {Text=PreviewSubtitle,Theme=ChineseTheme(C.BodySize),Modulate=C.SubtitleColor};title.AddChild(_characterSubtitle);
-        title.AddChild(new Label {Text=TrainingDummySettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor});
+        _trainingHelp=new Label {Text=TrainingDummySettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};
+        title.AddChild(_trainingHelp);
         if(_weiYan!=null)
         {
-            _aiButton=AddButton(title,BattleSettings.AiOn,()=>{_combatAiEnabled=!_combatAiEnabled;_weiYanAi.Reset();});
-            title.AddChild(new Label {Text=BattleSettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor});
+            _aiButton=AddButton(title,BattleSettings.AiOn,ToggleAi);
+            _aiHelp=new Label {Text=BattleSettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};
+            title.AddChild(_aiHelp);
         }
+        BuildHorseStats(title);
         BuildRidingControls(title);
         var panel=new PanelContainer();root.AddChild(panel);panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomWide);
         panel.OffsetLeft=C.PanelSide;panel.OffsetRight=-C.PanelSide;panel.OffsetTop=-LvBuSkillSettings.PanelHeight;panel.OffsetBottom=-C.PanelBottom;
@@ -309,7 +334,7 @@ public partial class LvBu3DPreview : Node3D
         AddButton(buttons,C.Zoom,()=>{_zoom=_zoom>C.FollowThreshold?C.NearSize:C.CameraSize;UpdateCamera();});
         AddButton(buttons,C.Orbit,()=>{_cameraYaw+=C.CameraQuarterTurn;UpdateCamera();});
         _skinButton=AddButton(buttons,CharacterAppearance.RemoveArmor,ToggleSkin);AddButton(buttons,C.Reset,()=>ResetActor(false));
-        if(_weiYan!=null)AddButton(buttons,WeiYanSettings.SwitchLabel,SwitchCharacter);
+        if(_weiYan!=null)_switchButton=AddButton(buttons,WeiYanSettings.SwitchLabel,SwitchCharacter);
         _status=new Label {Theme=ChineseTheme(C.BodySize),Modulate=C.StatusColor};rows.AddChild(_status);
         _helpLabel=new Label {Text=LvBuSkillSettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};rows.AddChild(_helpLabel);
         BuildGourdHud(root);

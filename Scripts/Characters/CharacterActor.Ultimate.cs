@@ -46,6 +46,12 @@ public partial class CharacterActor
     public void GainHitRage(AttackKind kind)
     {
         if(!SupportsUltimate || IsDefeated || IsUltimateSequence)return;
+        if(kind==AttackKind.HorseImpact)
+        {
+            // A collision has its own contact limit and does not consume the current attack's allowance.
+            Rage=Mathf.Min(WarGodSettings.MaxRage,Rage+MountedImpactSettings.RiderRage);
+            return;
+        }
         float gain=Mathf.Min(kind==AttackKind.BasicAttack?U.BasicRage:U.SkillRage,U.MaxRagePerAttack-_rageFromAttack);
         _rageFromAttack+=gain;Rage=Mathf.Min(U.MaxRage,Rage+gain);
     }

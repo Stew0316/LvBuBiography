@@ -2,6 +2,7 @@ using Godot;
 using System.Linq;
 using C = LvBuBiography.RidingSettings;
 using T = LvBuBiography.MountTransitionSettings;
+using W = LvBuBiography.CavalrySettings;
 
 namespace LvBuBiography;
 
@@ -11,7 +12,9 @@ public partial class CharacterActor
     public bool IsMounted => Mount!=null;
     private Transform3D[] _rideBase, _rideRest;
     private int[][] _rideLegs;
-    private int[] _rideLeftArm;
+    private Vector3[] _rideSoles;
+    private bool _mirroredRide;
+    private int[] _rideReinArm;
     private int _ridePelvis, _rideSpine, _rideCape, _rideWeaponShoulder, _rideWeaponHand;
     private Basis _rideWeaponBasis;
     private float _rideClock;
@@ -21,8 +24,8 @@ public partial class CharacterActor
     private float _boardingHeading, _boardingSide;
     private bool _boardingEntering;
     private Vector3 _ridePalmLocal;
-    public Vector3 RidingSoleWorld(int index)=>Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_rideLegs[index][2])*T.SoleLocal[index];
-    public Vector3 RidingPalmWorld=>Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_rideLeftArm[2])*_ridePalmLocal;
+    public Vector3 RidingSoleWorld(int index)=>Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_rideLegs[index][2])*_rideSoles[index];
+    public Vector3 RidingPalmWorld=>Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_rideReinArm[2])*_ridePalmLocal;
 
     internal void BeginRiding(HorseMount mount)
     {
@@ -30,18 +33,23 @@ public partial class CharacterActor
         Play(Definition.IdleAnimation,true);
         _rideBase=Enumerable.Range(0,Skeleton.GetBoneCount()).Select(Skeleton.GetBonePose).ToArray();
         _rideRest=Enumerable.Range(0,Skeleton.GetBoneCount()).Select(Skeleton.GetBoneGlobalRest).ToArray();
-        _rideLegs=C.Legs.Select(chain=>chain.Select(Skeleton.FindBone).ToArray()).ToArray();
-        _rideLeftArm=C.LeftArm.Select(Skeleton.FindBone).ToArray();
-        _ridePelvis=Skeleton.FindBone(C.Pelvis);_rideSpine=Skeleton.FindBone(C.Spine);_rideCape=Skeleton.FindBone(C.Cape);
-        _rideWeaponShoulder=Skeleton.FindBone(T.WeaponShoulder);_rideWeaponHand=Skeleton.FindBone(T.WeaponHand);
+        _mirroredRide=Skeleton.FindBone(W.AttackArm[0])>=0;
+        _rideSoles=_mirroredRide?W.Soles:T.SoleLocal;
+        _rideLegs=(_mirroredRide?W.Legs:C.Legs).Select(chain=>chain.Select(Skeleton.FindBone).ToArray()).ToArray();
+        _rideReinArm=(_mirroredRide?W.ReinArm:C.LeftArm).Select(Skeleton.FindBone).ToArray();
+        _ridePelvis=Skeleton.FindBone(C.Pelvis);_rideSpine=Skeleton.FindBone(C.Spine);_rideCape=Skeleton.FindBone(_mirroredRide?W.Cape:C.Cape);
+        _mountedAttackArm=(_mirroredRide?W.AttackArm:CharacterHandedPose.RightArm).Select(Skeleton.FindBone).ToArray();
+        _rideWeaponShoulder=_mountedAttackArm[0];_rideWeaponHand=_mountedAttackArm[2];
         _rideWeaponBasis=Skeleton.GetBoneGlobalPose(_rideWeaponHand).Basis;
-        _ridePalmLocal=_rideRest[_rideLeftArm[2]].AffineInverse()*CharacterHandedPose.SourceGrip;
+        _ridePalmLocal=_mirroredRide?W.ReinPalm:_rideRest[_rideReinArm[2]].AffineInverse()*CharacterHandedPose.SourceGrip;
         _rideLayer=CollisionLayer;_rideMask=CollisionMask;CollisionLayer=0;CollisionMask=0;
         Mount=mount;PrepareRidingMeshSeams();_rideClock=0;Velocity=Vector3.Zero;ActualSpeed=0;IsSprinting=false;_sprintWind?.Clear();
     }
-    internal void EndRiding(Vector3 position)
+    internal void EndRiding(Vector3 position,float? fallHeading=null)
     {
         if(Mount==null)return;
+        if(fallHeading.HasValue){BeginMountedFall(position,fallHeading.Value);return;}
+        _hitFeedback?.RestorePose();
         ClearMountedAttack();
         float heading=Mount.Heading;Mount=null;
         CollisionLayer=_rideLayer;CollisionMask=_rideMask;GlobalPosition=position;Velocity=Vector3.Zero;ActualSpeed=0;
@@ -62,7 +70,7 @@ public partial class CharacterActor
         Visual.GlobalBasis=new Basis(facing,Mathf.DegToRad(inwardLean))*Visual.GlobalBasis;
         GlobalPosition+=pelvis-Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_ridePelvis).Origin;
     }
-    private Vector3 SeatedPelvis=>Mount.SaddleTransform.Origin+Mount.SaddleTransform.Basis.Orthonormalized().Y*C.SeatPelvisClearance;
+    internal Vector3 SeatedPelvis=>Mount.SaddleTransform.Origin+Mount.SaddleTransform.Basis.Orthonormalized().Y*C.SeatPelvisClearance;
     internal void UpdateRidingPose(float elapsed)
     {
         if(Mount==null)return;
@@ -72,16 +80,19 @@ public partial class CharacterActor
     }
     private void PoseRider()
     {
+        _hitFeedback?.RestorePose();
         RestoreRidingBase();
         SetRidingFrame(SeatedPelvis,Mount.Heading);
         Vector3 forward=Definition.SourceForward.Normalized(),side=Vector3.Up.Cross(forward).Normalized();
-        float speed=Mathf.Clamp(Mount.ActualSpeed/C.GallopSpeed,0,1),cycle=Mathf.Sin(Mount.GaitPhase*Mathf.Tau);
+        float speed=Mathf.Clamp(Mount.ActualSpeed/Mount.Profile.GallopSpeed,0,1),cycle=Mathf.Sin(Mount.GaitPhase*Mathf.Tau);
         float lean=Mathf.Lerp(C.WalkLeanDegrees,C.GallopLeanDegrees,speed)+cycle*C.RiderSwayDegrees*speed+Mathf.Sin(_rideClock*C.RiderBreathFrequency)*C.RiderBreathDegrees;
         RotateRideBone(_rideSpine,side,Mathf.DegToRad(lean));
         RotateRideBone(_rideCape,side,Mathf.DegToRad(C.CapeLiftDegrees+C.CapeRunLiftDegrees*speed));
         ApplyMountedAttackPose();
+        if(IsDefeated)RotateRideBone(_rideSpine,side,Mathf.DegToRad(MountedCombatSettings.DefeatedLeanDegrees));
+        else _hitFeedback?.ApplyPose();
         for(int leg=0;leg<_rideLegs.Length;leg++)SolveRidingFoot(leg,Mount.StirrupWorld(leg),0);
-        SolveRidingPalm(MountedReinContact(Mount.ModelContactWorld(T.RidingPalmModel)));
+        SolveRidingPalm(MountedReinContact(Mount.ModelContactWorld(_mirroredRide?W.ReinPoint:T.RidingPalmModel)));
         Velocity=Vector3.Zero;ActualSpeed=Mount.ActualSpeed;
     }
     internal void PrepareMountMotion(Vector3 ground,float mountSide,bool entering)
@@ -152,6 +163,7 @@ public partial class CharacterActor
     private static float Gesture(float[] keys,float[] values,float time)=>SampleMotion(keys,values.Select(value=>new Vector3(value,0,0)).ToArray(),time).X;
     internal void ApplyMountMotion(float phase,float elapsed)
     {
+        AdvanceMountedStagger(AdvanceHitFeedback(elapsed,CharacterDefaults.Unit));
         _rideClock+=elapsed;TickCooldowns(elapsed);TickUltimate(elapsed);RestoreRidingBase();
         float time=_boardingEntering?phase:1-phase;
         var keys=_boardingEntering?T.GestureKeys:T.ExitGestureKeys;
@@ -170,6 +182,7 @@ public partial class CharacterActor
         PoseVaultWeapon(weaponEffort);
         float cape=_boardingEntering?Mathf.SmoothStep(0,T.Takeoff,time):1-Mathf.SmoothStep(T.ExitTouchdown,1,time);
         RotateRideBone(_rideCape,side,Mathf.DegToRad(C.CapeLiftDegrees*cape+T.CapeExtraDegrees*Mathf.Sin(Mathf.Pi*time)));
+        _hitFeedback?.ApplyPose();
         int support=_boardingSide>0?1:0;
         for(int leg=0;leg<_rideLegs.Length;leg++)
         {
@@ -196,17 +209,17 @@ public partial class CharacterActor
                 Mathf.SmoothStep(0,T.ExitFreeKeys[1],time)*(1-Mathf.SmoothStep(T.ExitTurn,T.ExitTouchdown,time));
             SolveRidingFoot(leg,target,T.SwingFootDegrees*(leg==support?0:swing));
         }
-        Vector3 readyPalm=Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_rideLeftArm[2])*_ridePalmLocal;
+        Vector3 readyPalm=Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_rideReinArm[2])*_ridePalmLocal;
         var grip=T.SaddleGripModel;grip.Z*=_boardingSide;Vector3 saddlePalm=Mount.ModelContactWorld(grip);
         Vector3 hand;
         if(_boardingEntering)
         {
             hand=readyPalm.Lerp(saddlePalm,Mathf.SmoothStep(T.HandReachStart,T.HandReach,time));
-            hand=hand.Lerp(Mount.ModelContactWorld(T.RidingPalmModel),Mathf.SmoothStep(T.HandRelease,1,time));
+            hand=hand.Lerp(Mount.ModelContactWorld(_mirroredRide?W.ReinPoint:T.RidingPalmModel),Mathf.SmoothStep(T.HandRelease,1,time));
         }
         else
         {
-            hand=Mount.ModelContactWorld(T.RidingPalmModel).Lerp(saddlePalm,Mathf.SmoothStep(0,T.ExitFreeKeys[1],time));
+            hand=Mount.ModelContactWorld(_mirroredRide?W.ReinPoint:T.RidingPalmModel).Lerp(saddlePalm,Mathf.SmoothStep(0,T.ExitFreeKeys[1],time));
             hand=hand.Lerp(readyPalm,Mathf.SmoothStep(T.ExitHandRelease,T.ExitTouchdown,time));
         }
         SolveRidingPalm(hand);Velocity=Vector3.Zero;ActualSpeed=0;
@@ -231,16 +244,16 @@ public partial class CharacterActor
         var chain=_rideLegs[leg];float sign=Mathf.Sign((_rideRest[chain[0]].Origin-_rideRest[_ridePelvis].Origin).Dot(side));
         Vector3 pole=C.KneePole;pole.X*=sign;
         Basis basis=new Basis(side,Mathf.DegToRad(pitch))*_rideRest[chain[2]].Basis;
-        Vector3 target=Skeleton.GlobalTransform.AffineInverse()*contact-basis*T.SoleLocal[leg];
+        Vector3 target=Skeleton.GlobalTransform.AffineInverse()*contact-basis*_rideSoles[leg];
         SolveHandChain(chain,target,frame*pole,basis,_rideRest,pose);ApplyRideChain(chain,pose);
     }
     private void SolveRidingPalm(Vector3 contact)
     {
         var pose=Enumerable.Range(0,Skeleton.GetBoneCount()).Select(Skeleton.GetBoneGlobalPose).ToArray();
         Vector3 forward=Definition.SourceForward.Normalized(),side=Vector3.Up.Cross(forward).Normalized();
-        Basis basis=pose[_rideLeftArm[2]].Basis;
+        Basis basis=pose[_rideReinArm[2]].Basis;
         Vector3 target=Skeleton.GlobalTransform.AffineInverse()*contact-basis*_ridePalmLocal;
-        SolveHandChain(_rideLeftArm,target,new Basis(side,Vector3.Up,forward)*C.LeftElbowPole,basis,_rideRest,pose);ApplyRideChain(_rideLeftArm,pose);
+        SolveHandChain(_rideReinArm,target,new Basis(side,Vector3.Up,forward)*(_mirroredRide?W.Elbow:C.LeftElbowPole),basis,_rideRest,pose);ApplyRideChain(_rideReinArm,pose);
     }
     private void RotateRideBone(int bone,Vector3 axis,float radians)
     {

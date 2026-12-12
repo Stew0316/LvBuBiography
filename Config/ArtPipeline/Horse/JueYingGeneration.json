@@ -1,0 +1,17 @@
+{
+  "source": "Build/Horse/JueYing/Concept/WeiYan_JueYing_Standing_Chibi.png",
+  "input": "Build/Horse/JueYing/Concept/WeiYan_JueYing_Standing_Chibi.png",
+  "local_root": "G:/3D",
+  "output": "Build/Horse/JueYing/Hunyuan",
+  "steps": 50,
+  "resolution": 512,
+  "guidance": 5,
+  "chunks": 4000,
+  "seed": 12345,
+  "threads": 8,
+  "alpha_threshold": 127,
+  "method": "Local Hunyuan3D-2 DiT, single-view reconstruction of Wei Yan's black Jueying. Ivory background rejected by the conditioning mask. UV and rig are separate Blender passes.",
+  "mask_min_channel": 144,
+  "mask_red_max": 183,
+  "mask_hole_limit": 1400
+}

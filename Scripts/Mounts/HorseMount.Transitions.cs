@@ -14,7 +14,7 @@ public partial class HorseMount
     public bool LastExitBlocked {get;private set;}
     public float TransitionProgress=>Mathf.Clamp(_transitionTime/(State==MountState.Mounting || State==MountState.ReturningToGround?T.MountDuration:T.DismountDuration),0,1);
     public float SeatedBlend=>State==MountState.Mounting || State==MountState.ReturningToGround?TransitionProgress:State==MountState.Dismounting || State==MountState.ReturningToSeat?1-TransitionProgress:Rider!=null?1:0;
-    public string StateLabel=>State==MountState.Mounting?T.MountingLabel:State==MountState.Stopping?T.BrakingLabel:State==MountState.Dismounting?T.DismountingLabel:State==MountState.ReturningToSeat?T.ReturningLabel:State==MountState.ReturningToGround?T.ReturningToGroundLabel:GaitLabel;
+    public string StateLabel=>State==MountState.Mounting?T.MountingLabel:State==MountState.Stopping?T.BrakingLabel:State==MountState.Dismounting?T.DismountingLabel:State==MountState.ReturningToSeat?T.ReturningLabel:State==MountState.ReturningToGround?T.ReturningToGroundLabel:RiderStateLabel;
     public Vector3 ModelContactWorld(Vector3 point)=>Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_body)*Skeleton.GetBoneGlobalRest(_body).AffineInverse()*point;
     public Vector3 StirrupWorld(int leg)=>ModelContactWorld(T.StirrupModel[leg]);
     private float _transitionTime, _boardingSide=1;
@@ -24,6 +24,7 @@ public partial class HorseMount
     {
         if(!CanMount(actor) || !FindBoardingPoint(actor,out var ground,out float side))return false;
         Rider=actor;_speed=ActualSpeed=0;Velocity=Vector3.Zero;PlayGait(C.IdleClip,true);
+        CollisionLayer=D.ActorLayer|AttackSettings.TargetLayer;
         _mountStartGround=actor.GlobalPosition;_boardingSide=side;_transitionTime=0;LastExitBlocked=false;
         actor.BeginRiding(this);actor.PrepareMountMotion(ground,side,true);
         if(!TransitionPathClear(actor))
@@ -32,7 +33,7 @@ public partial class HorseMount
     }
     private bool RequestDismount()
     {
-        if(Rider==null || IsTransitioning || Rider.IsActing)return false;
+        if(Rider==null || IsTransitioning || !Rider.CanDismount)return false;
         if(!FindDismountPosition(out _)){LastExitBlocked=true;return false;}
         LastExitBlocked=false;
         if(_speed>T.StopSpeed || ActualSpeed>T.StopSpeed)State=MountState.Stopping;

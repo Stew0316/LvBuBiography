@@ -1,0 +1,565 @@
+{
+ "source_blend": "Build/Horse/JueYing/JueYing_Textured.blend",
+ "blend": "Build/Horse/JueYing/JueYing_Riding.blend",
+ "output": "Resource/Mounts/JueYing/JueYingRiding.glb",
+ "audit": "Build/Horse/JueYing/Gaits/MeshAudit.json",
+ "animation": "Gallop",
+ "fps": 60,
+ "frames": 48,
+ "body_pivot": [
+  0,
+  0,
+  1.65
+ ],
+ "body_crouch": 0.1,
+ "body_bob": [
+  [
+   0,
+   -0.035
+  ],
+  [
+   0.12,
+   -0.075
+  ],
+  [
+   0.3,
+   0.025
+  ],
+  [
+   0.48,
+   0.01
+  ],
+  [
+   0.65,
+   -0.055
+  ],
+  [
+   0.83,
+   0.09
+  ],
+  [
+   1,
+   -0.035
+  ]
+ ],
+ "body_pitch_degrees": [
+  [
+   0,
+   2
+  ],
+  [
+   0.15,
+   3
+  ],
+  [
+   0.35,
+   0
+  ],
+  [
+   0.55,
+   -3
+  ],
+  [
+   0.7,
+   -2
+  ],
+  [
+   0.88,
+   2
+  ],
+  [
+   1,
+   2
+  ]
+ ],
+ "neck_pitch_degrees": 3.5,
+ "head_pitch_degrees": 2.5,
+ "tail_sway_degrees": [
+  3.4,
+  4.6,
+  5.6
+ ],
+ "tail_lag": 0.14,
+ "stance": 0.25,
+ "stride_front": 0.57,
+ "stride_back": 0.55,
+ "fore_swing": [
+  [
+   0,
+   0.55,
+   0
+  ],
+  [
+   0.12,
+   0.64,
+   0.2
+  ],
+  [
+   0.36,
+   0.42,
+   0.58
+  ],
+  [
+   0.6,
+   0.03,
+   0.64
+  ],
+  [
+   0.83,
+   -0.58,
+   0.3
+  ],
+  [
+   1,
+   -0.57,
+   0
+  ]
+ ],
+ "hind_swing": [
+  [
+   0,
+   0.78,
+   0
+  ],
+  [
+   0.14,
+   0.82,
+   0.1
+  ],
+  [
+   0.35,
+   0.32,
+   0.23
+  ],
+  [
+   0.6,
+   -0.45,
+   0.44
+  ],
+  [
+   0.8,
+   -0.8,
+   0.4
+  ],
+  [
+   1,
+   -0.62,
+   0
+  ]
+ ],
+ "hoof_pitch_degrees": [
+  [
+   0,
+   0
+  ],
+  [
+   0.12,
+   0
+  ],
+  [
+   0.25,
+   -24
+  ],
+  [
+   0.45,
+   -45
+  ],
+  [
+   0.65,
+   -25
+  ],
+  [
+   0.85,
+   8
+  ],
+  [
+   1,
+   0
+  ]
+ ],
+ "hoof_clearance": 0.008,
+ "ik_reach": 0.9995,
+ "ik_upper_bias": {
+  "fore": 0.22,
+  "hind": 0.56
+ },
+ "weight_smoothing": 8,
+ "weight_smooth_factor": 0.45,
+ "weight_falloff": 0.13,
+ "max_weights": 4,
+ "weight_quantization": 4096,
+ "leg_blend_z": [
+  0.93,
+  1.58
+ ],
+ "leg_boundary_blend_z": [
+  0.7,
+  1.1
+ ],
+ "fore_lower_boundary": -0.67,
+ "hind_lower_boundary": 0.23,
+ "fore_boundary": [
+  -0.58,
+  -0.8
+ ],
+ "hind_boundary": [
+  0.37,
+  0.6
+ ],
+ "neck_blend_z": [
+  1.35,
+  2.21
+ ],
+ "neck_blend_x": [
+  -0.43,
+  -1.02
+ ],
+ "head_blend_z": [
+  1.8,
+  2.38
+ ],
+ "head_blend_x": [
+  -1.26,
+  -1.57
+ ],
+ "tail_boundary": [
+  1.11,
+  1.4
+ ],
+ "hoof_rigid_z": [
+  0.25,
+  0.34
+ ],
+ "legs": [
+  {
+   "id": "ForeNear",
+   "kind": "fore",
+   "touchdown": 0.49,
+   "points": [
+    [
+     -1.005,
+     -0.341,
+     1.47
+    ],
+    [
+     -0.917,
+     -0.357,
+     0.94
+    ],
+    [
+     -1.001,
+     -0.364,
+     0.59
+    ],
+    [
+     -1.058,
+     -0.367,
+     0.17
+    ],
+    [
+     -1.253,
+     -0.367,
+     0.091
+    ]
+   ]
+  },
+  {
+   "id": "ForeFar",
+   "kind": "fore",
+   "touchdown": 0.36,
+   "points": [
+    [
+     -1.098,
+     0.345,
+     1.47
+    ],
+    [
+     -1.006,
+     0.36,
+     0.94
+    ],
+    [
+     -1.104,
+     0.376,
+     0.59
+    ],
+    [
+     -1.175,
+     0.379,
+     0.17
+    ],
+    [
+     -1.392,
+     0.379,
+     0.09
+    ]
+   ]
+  },
+  {
+   "id": "HindNear",
+   "kind": "hind",
+   "touchdown": 0.12,
+   "points": [
+    [
+     0.844,
+     -0.44,
+     1.53
+    ],
+    [
+     0.7,
+     -0.468,
+     1.02
+    ],
+    [
+     0.963,
+     -0.47,
+     0.65
+    ],
+    [
+     0.913,
+     -0.486,
+     0.17
+    ],
+    [
+     0.68,
+     -0.486,
+     0.1
+    ]
+   ]
+  },
+  {
+   "id": "HindFar",
+   "kind": "hind",
+   "touchdown": 0,
+   "points": [
+    [
+     0.655,
+     0.46,
+     1.53
+    ],
+    [
+     0.53,
+     0.471,
+     1.02
+    ],
+    [
+     0.754,
+     0.482,
+     0.65
+    ],
+    [
+     0.66,
+     0.5,
+     0.17
+    ],
+    [
+     0.42,
+     0.5,
+     0.1
+    ]
+   ],
+   "stride_back": 0.86
+  }
+ ],
+ "neck": [
+  [
+   -0.98,
+   0,
+   1.76
+  ],
+  [
+   -1.4,
+   0,
+   2.55
+  ],
+  [
+   -1.9,
+   0,
+   2.17
+  ]
+ ],
+ "tail": [
+  [
+   0.92,
+   0,
+   2.04
+  ],
+  [
+   1.44,
+   0,
+   2.22
+  ],
+  [
+   2.04,
+   0,
+   1.82
+  ],
+  [
+   2.94,
+   0,
+   1.14
+  ]
+ ],
+ "render": {
+  "resolution": [
+   720,
+   540
+  ],
+  "samples": 16,
+  "camera_scale": 5.7,
+  "focus": [
+   0,
+   0,
+   1.5
+  ],
+  "direction": [
+   -0.5,
+   -8,
+   2.5
+  ],
+  "world": [
+   0.13,
+   0.16,
+   0.19,
+   1
+  ],
+  "world_strength": 0.7,
+  "key_energy": 650,
+  "key_position": [
+   -3,
+   -4,
+   7
+  ],
+  "fill_energy": 400,
+  "fill_position": [
+   3,
+   4,
+   5
+  ],
+  "light_size": 5
+ },
+ "joint_blend_width": 0.19,
+ "joint_limits_degrees": {
+  "hind": [
+   [
+    12,
+    125
+   ],
+   [
+    -118,
+    -14
+   ]
+  ],
+  "fore": [
+   [
+    -75,
+    5
+   ],
+   [
+    0,
+    115
+   ]
+  ]
+ },
+ "upper_angle_limits_degrees": [
+  -85,
+  85
+ ],
+ "ik_angle_samples": 171,
+ "stirrup_box": [
+  -0.677,
+  -0.06,
+  0.65,
+  1.69
+ ],
+ "stirrup_side_depth": 0.46,
+ "ik_continuity_weight": 1.5,
+ "ik_target_weight": 5000,
+ "ik_warmup_cycles": 2,
+ "ik_preference_weight": 0.015,
+ "neck_phase_lag": 0.12,
+ "head_phase_lag": 0.25,
+ "sole_region_threshold": 0.9,
+ "root_tail": [
+  0,
+  0,
+  0.3
+ ],
+ "body_tail": [
+  0,
+  0,
+  2
+ ],
+ "hind_coupling": {
+  "stifle_range_degrees": [
+   12,
+   125
+  ],
+  "iterations": 28,
+  "offset_degrees": 3,
+  "ratio": 0.92
+ },
+ "hind_stride_front": 0.62,
+ "hind_stride_back": 0.78,
+ "hind_hoof_pitch_degrees": [
+  [
+   0,
+   0
+  ],
+  [
+   0.12,
+   0
+  ],
+  [
+   0.25,
+   -25
+  ],
+  [
+   0.42,
+   -35
+  ],
+  [
+   0.65,
+   -22
+  ],
+  [
+   0.85,
+   5
+  ],
+  [
+   1,
+   0
+  ]
+ ],
+ "hind_validation": {
+  "minimum_push_reach": 0.94,
+  "samples_per_frame": 2,
+  "maximum_push_bend_degrees": 35,
+  "extension_phase": [
+   0.18,
+   0.25
+  ],
+  "front_pose_tolerance": 0.00001,
+  "baseline": "Build/Horse/Gallop/BeforeHindRepair/ChestnutHorse_Gallop.blend",
+  "coupling_tolerance_degrees": 0.2
+ },
+ "hind_push_blend_end": 0.35,
+ "stirrup_fit": {
+  "bx": [
+   -0.672,
+   -0.261
+  ],
+  "floor": 1.12,
+  "min_depth": 0.445,
+  "x": -0.18,
+  "y": 0.72,
+  "z": 1.5,
+  "anchor": [
+   -0.4,
+   0.47,
+   1.91
+  ],
+  "tread": 0.062
+ },
+ "tassel_limit": -1.355
+}

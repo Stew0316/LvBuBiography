@@ -41,7 +41,7 @@ public partial class CharacterActor
     {
         if (!GodotObject.IsInstanceValid(_wolfTarget) || !_wolfTarget.IsInsideTree()) return false;
         if (_wolfTarget is CharacterActor actor && (actor.IsDefeated || actor._comboCaptor != this)) return false;
-        return _wolfTarget.GlobalPosition.DistanceTo(GlobalPosition) <= U.MaxCaptureDistance &&
+        return AttackResolver.TargetOrigin(_wolfTarget).DistanceTo(CombatOrigin) <= U.MaxCaptureDistance &&
             AttackResolver.HasClearPath(this, GlobalPosition, _wolfTarget, HitFeedbackSettings.DefaultContactHeight);
     }
 

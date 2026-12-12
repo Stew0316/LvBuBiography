@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="HorseProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Mounts/HorseProfile.cs" id="1_profile"]
+
+[resource]
+script = ExtResource("1_profile")
+DisplayName = "重骑战马"
+WalkSpeed = 0.9
+TrotSpeed = 2.3
+GallopSpeed = 4.75
+Acceleration = 3.9
+Braking = 6.8
+TurnSpeed = 1.95
+MaxStamina = 105.0
+StaminaCost = 15.0
+StaminaRecovery = 12.0
+ImpactPower = 38.0
+Stability = 66.0

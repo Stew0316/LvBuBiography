@@ -140,12 +140,16 @@ public partial class WeiYanUltimateFx : Node3D
             Vector3 point = wave.Position + wave.Forward * step * i / samples;
             query.Transform = new Transform3D(basis, point);
             foreach (var result in space.IntersectShape(query, AttackSettings.MaxTargets))
-                if (result[AttackSettings.ColliderKey].AsGodotObject() is Node3D target && target is IAttackTarget attackTarget && !wave.Hits.Contains(target.GetInstanceId()) &&
+            {
+                if(result[AttackSettings.ColliderKey].AsGodotObject() is not Node3D collider)continue;
+                var target=AttackResolver.DamageTarget(collider);
+                if (target is IAttackTarget attackTarget && target!=wave.Source && !wave.Hits.Contains(target.GetInstanceId()) &&
                     AttackResolver.HasClearPath(wave.Source, point - Vector3.Up * C.WaveHeight, target, HitFeedbackSettings.DefaultContactHeight))
                 {
                     wave.Hits.Add(target.GetInstanceId());
                     AttackResolver.ApplyHit(wave.Source, target, attackTarget, AttackKind.Skill, wave.Damage, wave.Forward, ImpactWeight.Heavy, false);
                 }
+            }
         }
         wave.Position += wave.Forward * step; wave.Travel += step;
         if (blocked || wave.Travel >= C.WaveRange) wave.Ended = true;

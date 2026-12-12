@@ -8,6 +8,11 @@
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <Compile Remove="Build/**/*.cs" />
+    <Compile Include="Build/Validation/LvBu3DPreview.MountedImpactValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.MountedImpactValidation.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.CavalryValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.CavalryValidation.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.HorseCallValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.HorseCallValidation.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.MountedFallValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.MountedFallValidation.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.MountedCombatValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.MountedCombatValidation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.MountedSkillValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.MountedSkillValidation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.MountedAttackValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.MountedAttackValidation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.MountTransitionValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.MountTransitionValidation.cs')" />

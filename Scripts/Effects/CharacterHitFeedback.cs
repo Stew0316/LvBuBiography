@@ -12,6 +12,8 @@ public partial class CharacterHitFeedback : Node3D
 {
     public CharacterActor Actor { get; set; }
     public float FlashRemaining => _flash;
+    private float RecoilFraction => _recoilLife > 0 ? _recoil / _recoilLife : 0;
+    internal float RecoilPulse => _recoil > 0 ? _lean * Mathf.Sin(Mathf.Pi * (CharacterDefaults.Unit - RecoilFraction)) : 0;
     private ShaderMaterial _flashMaterial;
     private readonly List<(MeshInstance3D Source, MeshInstance3D Shell)> _shells = new();
     private readonly ImmediateMesh _mesh = new();
@@ -69,7 +71,9 @@ public partial class CharacterHitFeedback : Node3D
         _recoilLife = heavy ? C.HeavyRecoil : C.LightRecoil; _recoil = _recoilLife;
         _lean = Mathf.DegToRad(heavy ? C.HeavyLeanDegrees : C.LightLeanDegrees);
         _recoilDirection = hit.Direction;
-        ShowContact(hit); UpdateFlash(); ApplyPose();
+        ShowContact(hit); UpdateFlash();
+        if(Actor.IsMounted)Actor.RefreshMountedCombatPose();
+        else if(!Actor.IsRecoveringFromFall)ApplyPose();
     }
 
     public void ShowContact(DamageInfo hit)
@@ -80,6 +84,13 @@ public partial class CharacterHitFeedback : Node3D
         _sound.Position = hit.Position;
         _sound.Stream = hit.Weight == ImpactWeight.Heavy ? _heavySound : _lightSound;
         _sound.Play(); Draw();
+    }
+
+    internal void PlayLanding(Vector3 position)
+    {
+        _sound.Position = position;
+        _sound.Stream = _heavySound;
+        _sound.Play();
     }
 
     public void Advance(float elapsed)
@@ -94,7 +105,12 @@ public partial class CharacterHitFeedback : Node3D
     {
         _flashMaterial.SetShaderParameter(C.FlashParameter, _flashLife > 0 ? C.FlashOpacity * _flash / _flashLife : 0);
         foreach (var (source, shell) in _shells)
-            if (GodotObject.IsInstanceValid(source)) shell.Visible = _flash > 0 && source.IsVisibleInTree();
+        {
+            if (!GodotObject.IsInstanceValid(source)) continue;
+            // Mounting swaps the cape and leg meshes. Flash the current riding seams too.
+            if (_flash > 0 && shell.Mesh != source.Mesh) shell.Mesh = source.Mesh;
+            shell.Visible = _flash > 0 && source.IsVisibleInTree();
+        }
     }
 
     public void RestorePose()
@@ -114,7 +130,7 @@ public partial class CharacterHitFeedback : Node3D
         if (parent >= 0) parentBasis *= Actor.Skeleton.GetBoneGlobalPose(parent).Basis;
         Vector3 axis = parentBasis.Inverse() * Vector3.Up.Cross(_recoilDirection);
         if (axis.LengthSquared() <= 0) return;
-        float fade = _recoilLife > 0 ? _recoil / _recoilLife : 0;
+        float fade = RecoilFraction;
         float lean = Mathf.Max(_lean * fade * fade, held ? Mathf.DegToRad(C.ComboHoldLeanDegrees) : 0);
         Actor.Skeleton.SetBonePoseRotation(_spine, new Quaternion(axis.Normalized(), lean) * _originalPose);
         _poseApplied = true;

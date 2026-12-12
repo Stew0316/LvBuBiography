@@ -2,6 +2,7 @@ namespace LvBuBiography;
 
 public static class HorseRunSettings
 {
+    public const string ModelNode = "Model";
     public const string NodePath = "ChestnutHorse";
     public const string AnimationName = "Gallop";
     public const string DescendantPattern = "*";

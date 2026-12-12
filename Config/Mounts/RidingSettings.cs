@@ -7,10 +7,10 @@ public static class RidingSettings
 {
     public const Key InteractKey = Key.G, WalkKey = Key.Ctrl;
     public const string MountLabel = "上马  G", DismountLabel = "下马  G";
-    public const string Approach = "靠近马匹，按 G 上马", MountedHint = "骑乘练习中 · G 下马后恢复步战", MountedAi = "骑乘练习 · 对练暂停";
+    public const string Approach = "靠近马匹，按 G 上马";
     public const string Blocked = "旁边没有安全落脚点，请移动马匹后再下马";
-    public const string GroundHelp = "  ·  G 上下马";
-    public const string RidingHelp = "WASD 骑行 · Shift 疾驰 · Ctrl 慢步 · J / 左键 三连斩 · C / 右键 双扫 · E 破阵 · Q 雷击 · F 武神 / 终结 · G 下马 · P 暂停 · R 复位";
+    public const string GroundHelp = "  ·  G 召马 / 上下马";
+    public const string RidingHelp = "WASD 骑行 · Shift 疾驰冲撞 · Ctrl 慢步 · J / 左键 三连斩 · C / 右键 双扫 · E 破阵 · Q 雷击 · F 武神 / 终结 · G 下马 · P 暂停 · R 复位";
     public const string RidingStatus = "骑乘 · ", IdleLabel = "站立", WalkLabel = "慢步", TrotLabel = "小跑", GallopLabel = "疾驰";
     public const string BodyBone = "Body", IdleClip = "Idle", IdleLibrary = "Standing", BoneSeparator = ":";
     public const string MissingRig = "Horse mount requires a skeleton, Body bone and Walk/Trot/Gallop clips.";
@@ -21,8 +21,6 @@ public static class RidingSettings
     public static readonly Vector3 SeatModelPosition = new(0.0f, 2.02f, 0.0f);
     public const float SeatPelvisClearance = 0.09f;
     public const float MountDistance = 2.45f, MountHeightTolerance = 0.65f;
-    public const float WalkSpeed = 1.15f, TrotSpeed = 3.1f, GallopSpeed = 6.5f;
-    public const float Acceleration = 6f, Braking = 9f, TurnSpeed = 2.8f;
     public const float MovingThreshold = 0.08f, TrotThreshold = 1.8f, GallopThreshold = 4.0f;
     // Full-cycle travel = planted hoof sweep / stance fraction, at model scale 0.85.
     public const float WalkStride = 0.68f, TrotStride = 1.82143f, GallopStride = 3.808f;

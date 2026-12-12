@@ -19,13 +19,15 @@ public partial class CharacterActor
         IsMountedAttacking && !IsMountedCasting && !_mountedStrong && !_basicAttackQueued && !_mountedQueuedStrong:HitStopRemaining<=0);
     private int _mountedAttackStep=-1, _mountedHitWindow=-1;
     private float _mountedRecoveryTime;
-    private int[] _mountedRightArm;
+    private int[] _mountedAttackArm;
     private Vector3 _mountedPalmLocal, _mountedPreviousInner, _mountedPreviousTip;
     private bool _mountedStrong,_mountedRecovering,_mountedQueuedStrong,_mountedFromIdle,_mountedHasSample,_mountedWindowImpacted;
     private MountedStrikePose _mountedEntryPose,_mountedPose,_mountedRecoveryPose;
     private CharacterSkillDefinition[] _mountedSkills;
     private CharacterSkillDefinition _mountedStrongSkill;
-    private MountedStrikeMotion MountedMotion=>_mountedSkillMotion??(_mountedStrong?M.Strong:M.Basics[_mountedAttackStep]);
+    private MountedStrikeMotion[] MountedBasics=>_mirroredRide?CavalrySettings.Basics:M.Basics;
+    private MountedStrikeMotion MountedHeavy=>_mirroredRide?CavalrySettings.Heavy:M.Strong;
+    private MountedStrikeMotion MountedMotion=>_mountedSkillMotion??(_mountedStrong?MountedHeavy:MountedBasics[_mountedAttackStep]);
 
     private bool TryMountedBasicAttack()
     {
@@ -41,10 +43,9 @@ public partial class CharacterActor
     }
     private void StartMountedMotion(int step,bool strong,MountedStrikePose? entry,CharacterSkillDefinition skill=null,MountedStrikeMotion cast=null)
     {
-        _mountedSkills??=M.Basics.Select(m=>M.CreateSkill(m,false)).ToArray();
-        _mountedStrongSkill??=M.CreateSkill(M.Strong,true);
-        _mountedRightArm??=CharacterHandedPose.RightArm.Select(Skeleton.FindBone).ToArray();
-        _mountedPalmLocal=_rideRest[_mountedRightArm[2]].AffineInverse()*CharacterHandedPose.RightPalm;
+        _mountedSkills??=MountedBasics.Select(m=>M.CreateSkill(m,false)).ToArray();
+        _mountedStrongSkill??=M.CreateSkill(MountedHeavy,true);
+        _mountedPalmLocal=_rideRest[_rideWeaponHand].AffineInverse()*(_mirroredRide?_rideRest[_weaponBone].Origin:CharacterHandedPose.RightPalm);
         _mountedAttackStep=step;_mountedStrong=strong;_mountedFromIdle=!entry.HasValue;_mountedEntryPose=entry??default;
         _mountedRecovering=false;_mountedRecoveryTime=0;_actionTime=0;ActionPhase=0;
         _basicAttackQueued=false;_mountedQueuedStrong=false;_mountedHitWindow=-1;_mountedHasSample=false;
@@ -65,6 +66,7 @@ public partial class CharacterActor
     {
         // The horse keeps moving through hit feedback; the action clock consumes hit stop.
         float remaining=AdvanceHitFeedback(elapsed,CharacterDefaults.Unit);
+        AdvanceMountedStagger(remaining);
         while(remaining>RidingSettings.Epsilon && IsMountedAttacking)
         {
             if(_mountedRecovering)
@@ -89,7 +91,7 @@ public partial class CharacterActor
             {
                 // Switch directly at the shared blade pose. Recovery is a separate exit, never a link between cuts.
                 if(_mountedQueuedStrong && !_mountedStrong)StartMountedMotion(0,true,_mountedPose);
-                else if(_basicAttackQueued && !_mountedStrong && _mountedAttackStep<M.Basics.Length-1)
+                else if(_basicAttackQueued && !_mountedStrong && _mountedAttackStep<MountedBasics.Length-1)
                     StartMountedMotion(_mountedAttackStep+1,false,_mountedPose);
                 else {_mountedRecovering=true;_mountedRecoveryTime=0;_mountedRecoveryPose=_mountedPose;_mountedHasSample=false;}
             }
@@ -125,7 +127,7 @@ public partial class CharacterActor
     private Basis MountedPoseFrame()
     {
         Vector3 forward=Definition.SourceForward.Normalized(),right=Vector3.Up.Cross(forward);
-        right*=Mathf.Sign((_rideRest[_mountedRightArm[0]].Origin-_rideRest[_rideLeftArm[0]].Origin).Dot(right));
+        right*=Mathf.Sign((_rideRest[_mountedAttackArm[0]].Origin-_rideRest[_rideReinArm[0]].Origin).Dot(right));
         return new Basis(right,Vector3.Up,forward);
     }
     private Vector3 MountedReinContact(Vector3 reins)
@@ -139,7 +141,7 @@ public partial class CharacterActor
     {
         if(!IsMountedAttacking)return;
         var frame=MountedPoseFrame();
-        var neutral=Skeleton.GetBoneGlobalPose(_mountedRightArm[2]);
+        var neutral=Skeleton.GetBoneGlobalPose(_mountedAttackArm[2]);
         var palm=neutral*_mountedPalmLocal;var pelvis=Skeleton.GetBoneGlobalPose(_ridePelvis).Origin;
         var weapon=Skeleton.GetBoneGlobalPose(_weaponBone);
         Vector3 neutralDirection=(weapon*_bladeTipLocal-palm).Normalized();
@@ -166,8 +168,8 @@ public partial class CharacterActor
         Vector3 direction=(frame*_mountedPose.Blade).Normalized();
         Basis hand=new Basis(new Quaternion(neutralDirection,direction))*neutral.Basis;
         var pose=Enumerable.Range(0,Skeleton.GetBoneCount()).Select(Skeleton.GetBoneGlobalPose).ToArray();
-        SolveHandChain(_mountedRightArm,grip-hand*_mountedPalmLocal,frame*M.ElbowPole,hand,_rideRest,pose);
-        foreach(int bone in _mountedRightArm)
+        SolveHandChain(_mountedAttackArm,grip-hand*_mountedPalmLocal,frame*M.ElbowPole,hand,_rideRest,pose);
+        foreach(int bone in _mountedAttackArm)
         {
             int parent=Skeleton.GetBoneParent(bone);
             var local=parent<0?pose[bone]:pose[parent].AffineInverse()*pose[bone];

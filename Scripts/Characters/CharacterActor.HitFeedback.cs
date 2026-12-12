@@ -2,6 +2,7 @@ using Godot;
 using System;
 using C = LvBuBiography.HitFeedbackSettings;
 using D = LvBuBiography.CharacterDefaults;
+using M = LvBuBiography.MountedCombatSettings;
 
 namespace LvBuBiography;
 
@@ -9,7 +10,7 @@ public partial class CharacterActor
 {
     public float HitStopRemaining { get; private set; }
     public float HitStunRemaining => _hitStunRemaining;
-    public bool IsCombatLocked => IsMounted || IsDrinking || IsDodging || IsCapturedByCombo || HitStopRemaining > 0 || _hitStunRemaining > 0;
+    public bool IsCombatLocked => IsMounted || IsRecoveringFromFall || IsDrinking || IsDodging || IsCapturedByCombo || HitStopRemaining > 0 || _hitStunRemaining > 0;
     public bool HasImpactArmor => (Definition.HasWarGodUltimate && IsUltimateSequence) || (ActiveSkill != null &&
         ActiveSkill.ArmorEndPhase > ActiveSkill.ArmorStartPhase &&
         ActionPhase >= ActiveSkill.ArmorStartPhase && ActionPhase <= ActiveSkill.ArmorEndPhase);
@@ -18,6 +19,7 @@ public partial class CharacterActor
     private CharacterHitFeedback _hitFeedback;
     private float _hitStunRemaining, _staggerGrace, _knockRemaining;
     private Vector3 _knockDirection;
+    private Vector3 _nudgeRemaining;
     private float _knockDistance = C.KnockbackDistance, _knockDuration = C.KnockbackDuration;
 
     public void PauseCombatAudio(bool paused)
@@ -43,6 +45,7 @@ public partial class CharacterActor
         CancelGourd();
         CancelDodge();
         ReceivedHitCount++;
+        bool unseat = IsDefeated;
         HitStopRemaining = Mathf.Max(HitStopRemaining, hit.Weight == ImpactWeight.Heavy ? C.HeavyStop : C.LightStop);
         if (!IsDefeated && hit.Reaction == HitReaction.ComboHold && GodotObject.IsInstanceValid(hit.Attacker))
         {
@@ -52,19 +55,26 @@ public partial class CharacterActor
         else if (!IsDefeated && (hit.Reaction == HitReaction.ComboFinish ||
             (hit.Weight == ImpactWeight.Heavy && !IsCapturedByCombo && !HasImpactArmor && _staggerGrace <= 0 && _hitStunRemaining <= 0)))
         {
+            unseat = IsMounted && hit.Weight == ImpactWeight.Heavy && hit.Damage >= Mount.Profile.Stability && !HasImpactArmor;
             InterruptAction();
-            bool finish = hit.Reaction == HitReaction.ComboFinish;
-            _hitStunRemaining = finish ? WeiYanUltimateSettings.FinalStun : C.HeavyStun;
-            _knockDuration = finish ? WeiYanUltimateSettings.FinalKnockDuration : C.KnockbackDuration;
-            _knockDistance = finish ? WeiYanUltimateSettings.FinalKnockback : C.KnockbackDistance;
+            var push = hit.Knockback ?? (hit.Reaction == HitReaction.ComboFinish
+                ? new HitKnockback(hit.Direction, WeiYanUltimateSettings.FinalKnockback, WeiYanUltimateSettings.FinalKnockDuration, WeiYanUltimateSettings.FinalStun)
+                : IsMounted ? new HitKnockback(hit.Direction, M.KnockbackDistance, M.KnockbackDuration, M.HeavyStun)
+                : new HitKnockback(hit.Direction, C.KnockbackDistance, C.KnockbackDuration, C.HeavyStun));
+            _hitStunRemaining = push.Stun;
+            _knockDuration = push.Duration;
+            _knockDistance = IsMounted ? push.Distance * MountedFallSettings.ReferenceStability / Mount.Profile.Stability : push.Distance;
             _knockRemaining = _knockDuration;
-            _knockDirection = new Vector3(hit.Direction.X, 0, hit.Direction.Z).Normalized();
+            _knockDirection = new Vector3(push.Direction.X, 0, push.Direction.Z).Normalized();
         }
+        Mount?.ReactToRiderHit(MountedMovementLocked);
+        if (unseat) Mount?.TryUnseat(hit.Direction);
         _hitFeedback?.Receive(hit);
     }
 
     private void InterruptAction()
     {
+        _nudgeRemaining = Vector3.Zero;
         ClearMountedAttack();
         CancelGourd();
         _hitFeedback?.RestorePose();
@@ -73,7 +83,7 @@ public partial class CharacterActor
         ActiveSkill = null; _basicAttackQueued = false; _nextComboIndex = 0;
         _advanceHitTargets.Clear(); _advanceBlocked = false;
         _turnSlashFx?.Clear(); _groundCleaveFx?.Cancel(); _martialFx?.Clear();
-        if (Animator != null) Play(Definition.IdleAnimation, true);
+        if (Animator != null && !IsMounted && !IsRecoveringFromFall) Play(Definition.IdleAnimation, true);
     }
 
     // Returns the part of this tick not consumed by impact freeze; all action clocks share it.
@@ -86,19 +96,46 @@ public partial class CharacterActor
         return delta - frozen / rate;
     }
 
-    private bool SimulateStagger(float delta, float rate, float movementDelta)
+    // A trotting horse nudges a foot soldier without interrupting an action or registering a hit.
+    internal bool TryNudge(Vector3 displacement)
     {
-        float elapsed = delta * rate;
-        if (_hitStunRemaining <= 0) { _staggerGrace = Mathf.Max(0, _staggerGrace - elapsed); return false; }
+        if (IsDefeated || IsCombatLocked || HasImpactArmor) return false;
+        _nudgeRemaining = displacement;
+        return true;
+    }
+
+    private Vector3 AdvanceNudge(float elapsed)
+    {
+        var before = _nudgeRemaining;
+        _nudgeRemaining = before.MoveToward(Vector3.Zero, MountedImpactSettings.TrotPushSpeed * elapsed);
+        return before - _nudgeRemaining;
+    }
+
+    private Vector3 KnockbackTravel(float elapsed)
+    {
         float next = Mathf.Max(0, _knockRemaining - elapsed);
         float distance = _knockDistance * (_knockRemaining * _knockRemaining - next * next) /
             (_knockDuration * _knockDuration);
-        Vector3 movement = _knockDirection * distance / movementDelta;
+        return _knockDirection * distance;
+    }
+
+    private void AdvanceStagger(float elapsed)
+    {
+        if (_hitStunRemaining <= 0) { _staggerGrace = Mathf.Max(0, _staggerGrace - elapsed); return; }
+        _knockRemaining = Mathf.Max(0, _knockRemaining - elapsed);
+        _hitStunRemaining = Mathf.Max(0, _hitStunRemaining - elapsed);
+        if (_hitStunRemaining <= 0) _staggerGrace = IsMounted ? M.StaggerGrace : C.StaggerGrace;
+    }
+
+    private bool SimulateStagger(float delta, float rate, float movementDelta)
+    {
+        float elapsed = delta * rate;
+        bool stunned = _hitStunRemaining > 0;
+        Vector3 movement = stunned ? KnockbackTravel(elapsed) / movementDelta : Vector3.Zero;
+        AdvanceStagger(elapsed);
+        if (!stunned) return false;
         Velocity = new(movement.X, IsOnFloor() ? D.FloorVelocity : Velocity.Y - Definition.Gravity * delta, movement.Z);
         MoveAndSlide(); ActualSpeed = 0;
-        _knockRemaining = next;
-        _hitStunRemaining = Mathf.Max(0, _hitStunRemaining - elapsed);
-        if (_hitStunRemaining <= 0) _staggerGrace = C.StaggerGrace;
         Animator.Advance(elapsed);
         _sprintWind?.Advance(elapsed, false, GlobalPosition, Vector3.Zero);
         _warGodAura?.Advance(elapsed, this);
@@ -107,6 +144,7 @@ public partial class CharacterActor
 
     private void ResetHitFeedback()
     {
+        _nudgeRemaining = Vector3.Zero;
         HitStopRemaining = _hitStunRemaining = _knockRemaining = _staggerGrace = 0;
         ReceivedHitCount = 0;
         _hitFeedback?.Clear();

@@ -331,6 +331,7 @@ public partial class CharacterActor : CharacterBody3D
     public void ResetActor(Vector3 position,float heading)
     {
         Mount?.ResetMount();
+        EndMountedFall();
         ResetBattle();
         IsSprinting=false;_sprintWind?.Clear();
         _martialFx?.Clear();_advanceHitTargets.Clear();_advanceBlocked=false;
@@ -352,12 +353,14 @@ public partial class CharacterActor : CharacterBody3D
         float movementDelta=delta;
         delta=AdvanceHitFeedback(delta,playbackRate);
         IsSprinting=false;
-        if(delta<=0){ActualSpeed=0;_hitFeedback?.ApplyPose();return;}
+        if(delta<=0){ActualSpeed=0;if(!IsRecoveringFromFall)_hitFeedback?.ApplyPose();return;}
         TickCooldowns(delta*playbackRate);
         TickUltimate(delta*playbackRate);
+        if(IsRecoveringFromFall){AdvanceMountedFall(delta*playbackRate);return;}
         if(IsDefeated){Velocity=Vector3.Zero;ActualSpeed=0;_sprintWind.Advance(delta*playbackRate,false,GlobalPosition,Vector3.Zero);_martialFx.Advance(delta*playbackRate,this);_turnSlashFx?.Clear();return;}
         if(SimulateComboCapture(delta,playbackRate)){_hitFeedback?.ApplyPose();return;}
         if(SimulateStagger(delta,playbackRate,movementDelta)){_hitFeedback?.ApplyPose();return;}
+        var nudge=AdvanceNudge(delta*playbackRate);
         if(SimulateDodge(delta,playbackRate,movementDelta)){_hitFeedback?.ApplyPose();return;}
         if(SimulateGourd(delta,playbackRate)){_hitFeedback?.ApplyPose();return;}
         direction.Y=0;direction=direction.LimitLength();
@@ -372,6 +375,7 @@ public partial class CharacterActor : CharacterBody3D
             movement=Vector3.Back.Rotated(Vector3.Up,Heading)*advance/movementDelta;
         }
         if(IsWolfUltimate)movement=WolfMovement(delta*playbackRate*ActiveSkill.PlaybackSpeed,movementDelta);
+        movement+=nudge/movementDelta;
         Velocity=new(movement.X,IsOnFloor()?D.FloorVelocity:Velocity.Y-Definition.Gravity*delta,movement.Z);
         Vector3 before=Position, worldBefore=GlobalPosition;MoveAndSlide();Vector3 travel=Position-before;travel.Y=0;ActualSpeed=travel.Length()/delta;
         if(IsActing && ActiveSkill.StopAdvanceOnCollision)

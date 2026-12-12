@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="HorseProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Mounts/HorseProfile.cs" id="1_profile"]
+
+[resource]
+script = ExtResource("1_profile")
+DisplayName = "照夜玉狮子"
+WalkSpeed = 1.1
+TrotSpeed = 2.95
+GallopSpeed = 5.75
+Acceleration = 5.5
+Braking = 9.8
+TurnSpeed = 2.75
+MaxStamina = 115.0
+StaminaCost = 12.0
+StaminaRecovery = 17.0
+ImpactPower = 27.0
+Stability = 58.0

@@ -19,10 +19,17 @@ Combat/                             战斗规则与 AI
 
 Mounts/                             坐骑模型与场景摆放
   ChestnutHorse.tscn                 演武院枣红马：位置、模型引用与可移动坐骑碰撞体
-  RidingSettings.cs                  G 上下马、步态速度、转向/制动、站立动作、马鞍挂点、骑姿、下马空间与界面文案
+  Profiles/*.tres                     每匹名驹、普通马、重骑战马各自的速度、转向、耐力、冲撞力与稳定性
+  HorseProfileSettings.cs            可选坐骑列表、耐力恢复延时、解除疲劳比例与耐力条
+  CavalrySettings.cs                F4 骑兵对练、双方起点、魏延骑姿、接敌距离、横斩和重劈动作
+  RidingSettings.cs                  G 上下马、步态切换门槛、站立动作、马鞍挂点、骑姿、下马空间与界面文案
   MountTransitionSettings.cs         上下马时长、跨腿轨迹、脚掌/马镫/左手接触点、空间检查和骑乘披风接缝
   MountedAttackSettings.cs           马上三连斩、左右双扫与收招动作、命中窗口
   MountedSkillSettings.cs            马上突刺、雷击、武神爆气与终结的坐姿动作、突进距离及按钮文案
+  MountedCombatSettings.cs           骑乘受击减速、重击硬直与击退、硬直保护、战败姿势和对练提示
+  MountedImpactSettings.cs           马匹正面冲撞的方向、推挤、伤害、击退、硬直、怒气和重复命中限制
+  MountedFallSettings.cs             击退参考稳定性、落点范围、飞行轨迹、倒地与起身骨架动作
+  HorseCallSettings.cs               召马用时、镜头外进场位置、转向、制动、绕行与停靠间距
   HorseRunSettings.cs                共用步态名称与标签样式；旧 HorseRunPreview 单独预览脚本保留三秒轮播参数
 
 ArtPipeline/Horse/                  马匹制作参数
@@ -31,11 +38,11 @@ ArtPipeline/Horse/                  马匹制作参数
   HorseGallop.json                   四足骨架、蒙皮分区、关节限位、后腿膝/飞节联动及四拍疾驰基础参数
   HorseRiding.json                   从原马模型分离下方镫环，抬高后绑定 Body；保留鞍布与三种步态
   HorseGaits.json                    慢步、对角小跑、疾驰的独立周期、落蹄相位、抬蹄和躯干运动
-  当前马匹放在 Scene/LvBu3DPreview.tscn 的演武院左侧，保持 0.85 缩放。无人骑乘时站立，颈部、头部和尾部轻微摆动，四蹄保持落地。
-  吕布靠近后 G 或点击上马；WASD/方向键默认小跑，按住 Ctrl 慢步、Shift 疾驰，松开移动键制动至站立。P 暂停、慢放同时作用于人马，R 复位并下马。
+  演武院的坐骑沿用枣红马模型，保持 0.85 缩放。步战模式开场与 R 复位后马在场外等待召唤，隐藏模型并关闭碰撞。停稳时颈部、头部和尾部轻微摆动，四蹄保持落地。
+  步战时按 G 召马，靠近后再按 G 或点击上马。WASD/方向键默认小跑，按住 Ctrl 慢步、Shift 疾驰，松开移动键制动至站立。P 暂停、慢放同时作用于人马，R 复位并下马。
   HorseMount 负责移动与步态，CharacterActor.Riding 使用原骨架调整跨坐/左手/披风，并随 Body 骨骼上的马鞍位置和倾斜同步；原步战动作保持独立。
   上马约 1.05 秒：短蓄力、蹬地翻身、扶鞍跨腿、压身落座；下马约 0.95 秒，独立的翻腿离鞍、加速下落和屈膝缓冲，移动中先制动。支持马身两侧，动作期间锁定骑行和重复交互，P 暂停、慢放和 R 复位均同步。
-  上下马先检查地面、落点与身体路径；下马过程中落点或路径被新障碍挡住时返回马鞍。骑乘阶段暂停对练、闪避、喝葫芦及切换武将，下马恢复。
+  上下马先检查地面、落点与身体路径。下马过程中落点或路径被新障碍挡住时返回马鞍。骑乘时 F3 仍可开关魏延对练，闪避、喝葫芦及切换武将在下马后恢复。
   马上 J / 左键三连斩、C / 右键左右双扫；E 破阵突刺、Q / K 雷击、F 武神爆气 / 终结。技能保持坐姿与脚蹬接触，雷击、武神可在骑行中释放；突刺沿出手方向前冲，马匹碰撞体负责阻挡。
   马上技能沿用步战资源的伤害、命中阶段和冷却，上下马共享冷却；武神消耗怒气并持续计时，下马保留剩余时间。技能释放及收招期间不能下马或追加普攻，结束后恢复骑姿。
   马上技能验证 --validate-mounted-skills / --capture-mounted-skills；验证脚本、日志、报告与预览位于 Build/Validation 和 Build/Mount/Skills。
@@ -168,4 +175,58 @@ Mounts/MountedAttackSettings.cs：J / 鼠标左键为右侧三段普攻（右扫
 C / 鼠标右键为独立的马上强攻击：左右双扫，总动作 1.12 秒后归位，每侧 34 点伤害；可单独发动，也可在一段普攻中缓存，在该段完成后接强攻。强攻不被普攻输入打断。下马后 C 恢复原来的横扫千军。骑行过程中均可攻击，上下马与攻击互斥。
 手臂与转腰、探身、侧倾姿势叠加到骑乘姿势上，双脚保持马镫接触；左手随发力短暂离开扶缰点，归位后重新扶缰。右手与武器保留现有绑定。握持轨迹以骨盆为原点、骑手右/上/前方向定义，单位为世界米。动作端点、时间、伤害与攻击窗口均在上述配置中调整。
 判定沿实际戟刃连续扫掠，起手和收招不造成伤害，每段对同一目标只结算一次，保留墙体遮挡和原有命中声音/火星/闪光。命中停顿只作用于骑手动作时钟，马匹继续受移动输入控制。
-验证：--validate-mounted-attacks；渲染截图：--capture-mounted-attacks。检查代码位于 Build/Validation/LvBu3DPreview.MountedAttackValidation.cs，新版报告、日志、关键帧与预览位于 Build/Mount/Attacks/ThreeHit；原左右两段版本保留在 Build/Mount/Attacks。当前仍为骑乘练习模式，骑乘受击与敌方反击尚未扩展。
+使用 --validate-mounted-attacks 验证，使用 --capture-mounted-attacks 录制。检查代码位于 Build/Validation/LvBu3DPreview.MountedAttackValidation.cs，报告、日志、关键帧与预览位于 Build/Mount/Attacks/ThreeHit。
+
+骑乘受击与魏延反击
+
+上马保留 F3 对练开关和魏延当前的出招节奏。魏延会追击骑手，按距离选择普攻、裂地斩或刀气，近身绕到他背后可触发回身斩。可在命中前骑出范围。狂狼破阵首刀命中会暂时锁住人马，末段解除压制并尝试将骑手打落，交叉刀气对同一目标不再重复结算。
+马匹载人时用马身碰撞体判定命中，伤害、怒气、受击反馈和战败归骑手。空马不受伤。轻击使上身受挫、短暂顿帧并保留 85% 骑速，当前动作随后继续。
+普通重击可打断马上攻击、施法、突刺和下马前的制动，清空排队招式并保留已消耗的冷却。硬直 0.42 秒，赤兔在前 0.30 秒内后移最多 0.55 米，其他坐骑按稳定性换算，遇障碍受阻。硬直结束后 0.75 秒内或武神霸体期间仍扣血，普通重击不会再次打断。战败后马匹停下，按 R 复位。
+使用 --validate-mounted-combat 验证，使用 --capture-mounted-combat 录制。检查代码位于 Build/Validation/LvBu3DPreview.MountedCombatValidation.cs，报告、日志、截图与预览位于 Build/Mount/Combat。
+
+骑马冲撞
+
+按 G 上马，朝敌人骑行。慢步接触只会受阻。小跑时马头接触会把步行的对方推向较近的一侧，移动 0.28 至 0.60 米，不扣血也不打断动作。按住 Shift 和方向键助跑，达到疾驰速度后正面撞上敌人才会造成伤害。
+按接触前的速度结算。RidingSettings.cs 中小跑和疾驰的门槛分别为每秒 1.8 米和 4 米。以赤兔为例，疾驰从每秒 4 米到 6.5 米，伤害从 12 增至 30，击退从 1.7 米增至 2.2 米，硬直从 0.34 秒增至 0.52 秒。遇墙受阻，闪避无敌和霸体沿用步战规则。冲撞命中可获得 4 点怒气，武神期间遵循原有怒气规则。
+一次接触只处理同一敌人一次，持续顶住或换挡不会追加伤害。马匹从接触点移动至少 1.4 米且与敌人身体间距超过 0.55 米后，才允许重新冲撞该目标。空马、上下马、下马前制动和受击击退不触发冲撞。木桩与墙仍会挡马。
+冲撞和马上招式分别结算。J 三连斩仍在右侧，C 双扫仍覆盖左右。雷击或破阵突刺与冲撞可以在同一趟中分别命中。扬尘参数在 Effects/HorseImpactDustSettings.cs，命中反馈沿用 Combat/HitFeedbackSettings.cs。
+使用 --validate-mounted-impact 验证，使用 --capture-mounted-impact 实录。检查代码位于 Build/Validation/LvBu3DPreview.MountedImpactValidation.cs，报告与预览位于 Build/Mount/Impact。
+
+重击落马与起身
+
+在演武院按 G 上马，开启 F3 对练，在魏延正面约 2.4 米处等待蓄力裂地斩。坐稳后或下马制动时，单次可打断的重击达到坐骑的稳定性数值（赤兔为 50 点）就会尝试打落骑手。裂地斩为 58 点，狂狼破阵终式为 60 点，回身斩为 30 点。霸体能防止非致命落马，致命一击不受伤害门槛和霸体限制。
+落点优先顺着受击方向选取，同时检查地面、路径和躺倒所需的空间。遇到障碍会改选其他方向。所有候选点受阻时保留原有的马上受击或战败处理。上下马翻身过程中沿用原动作。
+落马时空马停在原处，骑手离鞍 0.66 秒、倒地 0.52 秒、起身 0.84 秒。包括重击停顿在内约 2.1 秒。期间不会重复受伤或接受操作，技能冷却继续计时。起身后可步战，也可在马旁按 G 重新上马。魏延会绕过挡路的空马。战败后保持倒地，随时可按 R 复位。
+使用 --validate-mounted-fall 验证，使用 --capture-mounted-fall 实录。检查代码位于 Build/Validation/LvBu3DPreview.MountedFallValidation.cs，报告与预览位于 Build/Mount/Fall。
+
+召马与停靠
+
+步战时按 G 或点击“召马”。首次召马根据当前镜头选择画面外的起跑点，从演武院正门跑入，目标用时 4 秒。马在吕布身侧约 1.65 米处停稳后，再按 G 翻身上马。下马或落马后，空马留在原处。吕布走远后按 G，马从停留位置跑来，近距离会提前到达。
+召马期间吕布可以移动、攻击或迎向马匹。空马按吕布的新位置调整路线，不触发冲撞伤害。马到达后等待上马，不会一直跟随。受击硬直、倒地、起身等状态结束后才能上马。通路堵住时，请到空地再按 G。P 暂停与慢放同步影响召马，R 取消召马并复位。
+使用 --validate-horse-call 验证，使用 --capture-horse-call 录制。脚本位于 Build/Validation/LvBu3DPreview.HorseCallValidation.cs，报告与动图位于 Build/Mount/Call。
+
+坐骑属性与选择
+
+在步战模式召马前，用左上角的下拉框选马。召马后本轮锁定选择，步战按 R 或从骑战按 F4 返回即可换马。
+Characters/LvBu.tres 和 Characters/WeiYan.tres 的 DefaultMount 分别指向赤兔、普通马。独立放置的 ChestnutHorse.tscn 默认使用普通马。
+每份 Mounts/Profiles/*.tres 都可单独调参。增加坐骑时复制一份资源，修改文件名、DisplayName 和参数，再把路径加入 HorseProfileSettings.Choices。若需更换某个武将的默认马，修改该武将的 DefaultMount 引用。
+
+文件名                     名称          疾驰速度   耐力    冲撞力   稳定性    特长
+RedHare.tres               赤兔            6.50     120       30      50       吕布默认，极速最高
+JueYing.tres               绝影            6.05     150       24      44       连续疾驰最久
+DiLu.tres                  的卢            5.90     100       23      46       转向、制动最快
+ZhuaHuangFeiDian.tres      爪黄飞电        6.30      95       25      40       起步加速最快
+ZhaoYeYuShiZi.tres         照夜玉狮子      5.75     115       27      58       名驹中最稳
+Ordinary.tres              普通马          5.15      72       18      32       普通骑兵通用
+HeavyCavalry.tres          重骑战马        4.75     105       38      66       冲撞、稳定性最高，预留给重骑兵
+
+WalkSpeed、TrotSpeed、GallopSpeed 单位为米/秒，Acceleration 和 Braking 为米/秒²，TurnSpeed 为弧度/秒。三挡速度应落在 RidingSettings 的对应步态区间。
+MaxStamina 为耐力上限。按 Shift 疾驰且实际速度达到每秒 4 米后，每秒消耗 StaminaCost。停止消耗 0.8 秒后，每秒恢复 StaminaRecovery。耗尽后降为小跑，恢复到上限的 30% 才能再次疾驰。空马也能恢复。共用一份资源的马各自结算耐力。
+ImpactPower 为满速冲撞伤害，疾驰门槛处为其 40%，按接触速度插值并取整。击退距离随冲撞力增加，骑手所受击退距离按 50 / Stability 缩放。Stability 同时作为单次重击落马门槛，仍遵循硬直保护、霸体、致命伤和落点检查。
+
+演武院骑兵对练
+
+按 F4 让吕布和魏延直接骑马入场。全景镜头跟随两人中点，近看跟随吕布。骑战中暂时移除木桩并锁定操作吕布。F3 开关魏延 AI，R 以本轮选择重开骑战，再按 F4 恢复步战和木桩。
+魏延骑普通马，远距离会追击、冲撞，近距离横斩，每第三次出手改用重劈。横斩伤害 22，重劈伤害 52。骑手承伤，空马不受伤。魏延被打落后起身切回步战。吕布起身后可步战，或按 G 召回自己的马、靠近后按 G 上马。
+重骑战马已可在下拉框试骑，重骑兵兵种尚未加入。不同属性沿用同一马匹模型，敌方坐骑使用深色材质。
+使用 --validate-cavalry 检查各匹马的实测速度、冲撞、落马、召马、耐力及双骑对战。使用 --capture-cavalry 录制。脚本位于 Build/Validation/LvBu3DPreview.CavalryValidation.cs，报告、截图与预览位于 Build/Mount/Cavalry。
