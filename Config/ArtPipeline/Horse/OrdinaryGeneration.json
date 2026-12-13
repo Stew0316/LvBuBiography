@@ -1,0 +1,17 @@
+{
+  "source": "Build/Horse/Ordinary/Concept/Ordinary_Standing_Chibi.png",
+  "input": "Build/Horse/Ordinary/Concept/Ordinary_Standing_Chibi.png",
+  "local_root": "G:/3D",
+  "output": "Build/Horse/Ordinary/Hunyuan",
+  "steps": 50,
+  "resolution": 512,
+  "guidance": 5,
+  "chunks": 4000,
+  "seed": 12345,
+  "threads": 8,
+  "alpha_threshold": 127,
+  "method": "Local Hunyuan3D-2 DiT, single-view reconstruction of the ordinary bay horse. Albedo and rig built separately in Blender.",
+  "mask_min_channel": 183,
+  "mask_red_max": 237,
+  "mask_hole_limit": 1550
+}

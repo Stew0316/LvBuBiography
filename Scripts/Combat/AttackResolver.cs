@@ -104,7 +104,8 @@ public static class AttackResolver
         return targets;
     }
 
-    public static bool HasClearPath(CharacterActor source, Vector3 origin, Node3D target, float height)
+    // 武将与士兵共用场景遮挡检查，排除攻击者及当前目标。
+    public static bool HasClearPath(PhysicsBody3D source, Vector3 origin, Node3D target, float height)
     {
         using var ray = PhysicsRayQueryParameters3D.Create(origin + Vector3.Up * height,
             TargetOrigin(target) + Vector3.Up * height, CharacterDefaults.GroundLayer);
@@ -112,7 +113,8 @@ public static class AttackResolver
         return source.GetWorld3D().DirectSpaceState.IntersectRay(ray).Count == 0;
     }
 
-    public static bool ApplyHit(CharacterActor source, Node3D node, IAttackTarget target,
+    // 统一结算伤害与接触点，仅武将攻击者需要确认顿帧和怒气。
+    public static bool ApplyHit(PhysicsBody3D source, Node3D node, IAttackTarget target,
         AttackKind kind, float damage, Vector3 direction, ImpactWeight weight, bool stopAttacker = true,
         HitReaction reaction = HitReaction.Standard, HitKnockback? knockback = null)
     {
@@ -130,7 +132,7 @@ public static class AttackResolver
         Vector3 point = TargetOrigin(node) + Vector3.Up * height - direction * reach;
         var hit = new DamageInfo(source, node, kind, damage, point, direction, weight, reaction, knockback);
         if (!target.ReceiveHit(hit)) return false;
-        if (GodotObject.IsInstanceValid(source)) source.ConfirmHit(hit, stopAttacker);
+        if (source is CharacterActor attacker && GodotObject.IsInstanceValid(attacker)) attacker.ConfirmHit(hit, stopAttacker);
         return true;
     }
 }

@@ -1,10 +1,13 @@
-[gd_resource type="Resource" script_class="HorseProfile" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="HorseProfile" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Mounts/HorseProfile.cs" id="1_profile"]
+
+[ext_resource type="PackedScene" path="res://Resource/Mounts/Ordinary/OrdinaryRiding.glb" id="2_model"]
 
 [resource]
 script = ExtResource("1_profile")
 DisplayName = "普通马"
+RidingModel = ExtResource("2_model")
 WalkSpeed = 1.0
 TrotSpeed = 2.55
 GallopSpeed = 5.15

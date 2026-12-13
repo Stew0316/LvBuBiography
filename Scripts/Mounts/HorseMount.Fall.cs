@@ -7,9 +7,12 @@ namespace LvBuBiography;
 
 public partial class HorseMount
 {
+    // 按来袭方向寻找安全落点，致命受击也能中断上下马。
     internal void TryUnseat(Vector3 direction)
     {
-        if(Rider==null || State!=MountState.Seated)return;
+        if(Rider==null)return;
+        bool fatal=Rider.IsDefeated && Rider.Definition.HasDefeatEffect;
+        if(State!=MountState.Seated && !fatal)return;
         var frame=new Basis(Vector3.Up,Heading);
         var local=frame.Inverse()*direction;
         foreach(var offset in F.LandingOffsets.OrderByDescending(p=>p.Normalized().Dot(local)))
@@ -21,9 +24,25 @@ public partial class HorseMount
             ReleaseRider(floor,heading);
             return;
         }
-        // In a sealed corner keep the original hit and stagger, never teleport through an obstacle.
+        // 狭窄处先用已验证的下马点。完全封闭时留在鞍上，避免穿墙。
+        if(!fatal)return;
+        if(FindDismountPosition(out var ground))
+        {
+            ReleaseRider(ground,Heading);
+            return;
+        }
+        // 中止未完成的翻身，否则返回原上马点的动作会阻塞战败计时。
+        State=MountState.Seated;
+        _transitionTime=0;
     }
 
+    // 四周完全封闭时让战败者留在鞍上播放战败效果，结束后归还空马。
+    internal void ReleaseDefeatedRider()
+    {
+        if(Rider?.IsDefeated==true)ReleaseRider(GlobalPosition);
+    }
+
+    // 同时检查腾空弧线和落地后所需的空间。
     private bool FallSpaceClear(Vector3 floor,float heading)
     {
         var space=GetWorld3D().DirectSpaceState;
@@ -52,5 +71,6 @@ public partial class HorseMount
         return true;
     }
 
+    // 根据落地点和朝向扬起灰尘。
     internal void ShowLandingDust(Vector3 floor,Vector3 direction)=>_impactDust.Emit(floor,direction,true);
 }

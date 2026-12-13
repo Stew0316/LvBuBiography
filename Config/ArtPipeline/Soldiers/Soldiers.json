@@ -1,0 +1,38 @@
+{
+  "local_root": "G:/3D",
+  "work": "Build/Soldiers/Models",
+  "output": "Resource/Characters/Soldiers",
+  "triangle_budget": 28500,
+  "atlas_size": 2048,
+  "uv_angle": 65,
+  "uv_margin": 0.008,
+  "bake_margin": 12,
+  "metallic": 0.05,
+  "roughness": 0.76,
+  "preview_size": 768,
+  "generation": {
+    "steps": 50,
+    "resolution": 384,
+    "guidance": 5,
+    "chunks": 6000,
+    "seed": 12345,
+    "threads": 8
+  },
+  "units": {
+    "Cavalry": {
+      "height": 2.03,
+      "center": 544,
+      "front_bounds": [147,31,876,1417]
+    },
+    "Infantry": {
+      "height": 1.97,
+      "center": 600,
+      "front_bounds": [34,19,1150,1262]
+    },
+    "Archer": {
+      "height": 1.99,
+      "center": 512,
+      "front_bounds": [129,21,830,1505]
+    }
+  }
+}

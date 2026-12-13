@@ -40,6 +40,7 @@ public partial class CharacterActor
         HitLanded?.Invoke(hit);
     }
 
+    // 处理武将和士兵的受击反馈，只有武将能建立连招捕获关系。
     private void ReactToHit(DamageInfo hit)
     {
         CancelGourd();
@@ -47,9 +48,9 @@ public partial class CharacterActor
         ReceivedHitCount++;
         bool unseat = IsDefeated;
         HitStopRemaining = Mathf.Max(HitStopRemaining, hit.Weight == ImpactWeight.Heavy ? C.HeavyStop : C.LightStop);
-        if (!IsDefeated && hit.Reaction == HitReaction.ComboHold && GodotObject.IsInstanceValid(hit.Attacker))
+        if (!IsDefeated && hit.Reaction == HitReaction.ComboHold && hit.Attacker is CharacterActor captor && GodotObject.IsInstanceValid(captor))
         {
-            InterruptAction(); _comboCaptor = hit.Attacker;
+            InterruptAction(); _comboCaptor = captor;
             _hitStunRemaining = _knockRemaining = 0;
         }
         else if (!IsDefeated && (hit.Reaction == HitReaction.ComboFinish ||

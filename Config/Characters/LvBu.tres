@@ -29,6 +29,7 @@ DefaultMount = ExtResource("20_mount")
 GourdPose = ExtResource("19")
 DisplayName = "吕布"
 HasWarGodUltimate = true
+Defeat = 2
 Model = ExtResource("2")
 DefaultSkin = ExtResource("7")
 WeaponModel = ExtResource("8")

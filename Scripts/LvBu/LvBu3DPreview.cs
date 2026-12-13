@@ -41,6 +41,7 @@ public partial class LvBu3DPreview : Node3D
     private float _cameraYaw=C.CameraYaw, _zoom=C.CameraSize;
     private int _demoAttack=-1, _attacks, _thunders, _trailSamples, _impacts;
 
+    // 装入演武院、武将、士卒展示和调试验证入口。
     public override void _Ready()
     {
         GetNodeOrNull<Node>(C.PreviewNode)?.Free();
@@ -52,6 +53,7 @@ public partial class LvBu3DPreview : Node3D
         var world=Descendants(stage).OfType<WorldEnvironment>().First();
         world.Environment.GlowEnabled=true;world.Environment.GlowIntensity=C.GlowIntensity;
         _horse=GetNodeOrNull<HorseMount>(HorseRunSettings.NodePath);
+        _soldiers=GetNodeOrNull<SoldierDisplay>(SoldierSettings.Display);
         _horse?.ResetMount(waitForCall:true);
         BuildActor();BuildWeiYan();BuildCamera();BuildInterface();
         _dummy=GD.Load<PackedScene>(TrainingDummySettings.ScenePath).Instantiate<TrainingDummy>();
@@ -173,11 +175,13 @@ public partial class LvBu3DPreview : Node3D
         _demo=false;
         _actor.TryUseSkill(id);
     }
+    // 复位参战角色、士卒生命与碰撞、巡场路线、演示和镜头。
     private void ResetActor(bool demo)
     {
         _horse?.ResetMount(waitForCall:true);_enemyHorse?.ResetMount(waitForCall:true);_dismountBlocked=false;
         _actor.ResetActor(C.Start,C.Heading);
         ResetCompanion();ResetDuel(demo);
+        _soldiers?.ResetPatrol(_duel);
         _actor.FillArenaRage();_lvBu?.FillArenaRage();_weiYan?.FillArenaRage();
         _ultimateShake=0;
         _hitShake=0;
@@ -198,9 +202,11 @@ public partial class LvBu3DPreview : Node3D
         if(_paused)return;
         _demo=false;_actor.TryDodge(MoveDirection(ReadMoveAxes()));
     }
+    // 按暂停和慢放状态驱动演武，士卒只在手动演武时追击当前武将。
     public override void _PhysicsProcess(double delta)
     {
         if(_actor?.Animator==null)return;
+        if(_viewSoldiers){_soldiers.Advance((float)delta,true);return;}
         _actor.PauseCombatAudio(_paused);Companion?.PauseCombatAudio(_paused);
         float dt=(float)delta;
         var input=ReadMoveAxes();
@@ -208,6 +214,8 @@ public partial class LvBu3DPreview : Node3D
         _fx.ProcessMode=_paused?ProcessModeEnum.Disabled:ProcessModeEnum.Inherit;
         _bladeFx.ProcessMode=_fx.ProcessMode;
         float rate=_slow?C.SlowRate:1;_fx.PlaybackRate=rate;_bladeFx.PlaybackRate=rate;
+        if(_soldierAiButton!=null)_soldierAiButton.Disabled=_duel;
+        if(!_duel && !_paused)_soldiers?.Advance(dt*rate,false,_demo?null:_actor);
         _dummy.ProcessMode=ProcessModeEnum.Inherit;_dummy.PlaybackRate=_paused?0:rate;
         if(!_paused)
         {
@@ -254,13 +262,19 @@ public partial class LvBu3DPreview : Node3D
         UpdateCharacterControls();
         _demoButton.Text=_demo?C.DemoOn:C.DemoOff;_pauseButton.Text=_paused?C.Resume:C.Pause;_slowButton.Text=_slow?C.Normal:C.Slow;
     }
+    // 展示镜头仅响应返回，常规演武可独立切换士卒与魏延的 AI。
     public override void _UnhandledInput(InputEvent input)
     {
+        if(_soldiers!=null && input is InputEventKey {Pressed:true,Echo:false} viewKey &&
+           (viewKey.PhysicalKeycode==SoldierSettings.ViewKey || (_viewSoldiers && viewKey.PhysicalKeycode==Key.Escape)))
+        {ToggleSoldiers();return;}
+        if(_viewSoldiers)return;
         if(input is InputEventKey key && key.Pressed && !key.Echo)
         {
             if(_actor.IsMounted && key.PhysicalKeycode==MountedAttackSettings.StrongKey){UseMountedStrongAttack();return;}
             if(key.PhysicalKeycode==RidingSettings.InteractKey){ToggleMount();return;}
             if(key.PhysicalKeycode==BattleSettings.AiKey){ToggleAi();return;}
+            if(_soldiers!=null && key.PhysicalKeycode==SoldierAiSettings.Toggle){ToggleSoldierAi();return;}
             if(key.PhysicalKeycode==CavalrySettings.DuelKey){ToggleDuel();return;}
             if(key.PhysicalKeycode==WeiYanSettings.SwitchKey){SwitchCharacter();return;}
             if(key.PhysicalKeycode==WeiYanSkillSettings.TurnSlashKey && _actor.GetSkill(WeiYanSkillSettings.TurnSlashId)!=null){UseOrdinarySkill(WeiYanSkillSettings.TurnSlashId);return;}
@@ -292,10 +306,13 @@ public partial class LvBu3DPreview : Node3D
         }
     }
     private static Theme ChineseTheme(int size)=>new() {DefaultFont=new SystemFont {FontNames=C.Fonts},DefaultFontSize=size};
+    // 创建武将与士卒血条、控制面板和列队近看入口。
     private void BuildInterface()
     {
         var canvas=new CanvasLayer();AddChild(canvas);
         var root=new Control {MouseFilter=Control.MouseFilterEnum.Ignore};canvas.AddChild(root);root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        if(_soldiers!=null)root.AddChild(new SoldierHealthBars {Name=SoldierSettings.BarsName,
+            Soldiers=_soldiers,Camera=_camera,MouseFilter=Control.MouseFilterEnum.Ignore});
         if(_weiYan!=null)root.AddChild(new CharacterHealthBar {Name=BattleSettings.HealthBarNode,Actor=_weiYan,Camera=_camera});
         var titlePanel=new PanelContainer {Position=C.TitlePosition,MouseFilter=Control.MouseFilterEnum.Ignore};root.AddChild(titlePanel);
         titlePanel.AddThemeStyleboxOverride(C.PanelStyle,new StyleBoxFlat {BgColor=C.TitlePanel,ContentMarginLeft=C.BodySize,ContentMarginRight=C.Margin,ContentMarginTop=C.ButtonGap,ContentMarginBottom=C.MarginY});
@@ -335,6 +352,7 @@ public partial class LvBu3DPreview : Node3D
         AddButton(buttons,C.Orbit,()=>{_cameraYaw+=C.CameraQuarterTurn;UpdateCamera();});
         _skinButton=AddButton(buttons,CharacterAppearance.RemoveArmor,ToggleSkin);AddButton(buttons,C.Reset,()=>ResetActor(false));
         if(_weiYan!=null)_switchButton=AddButton(buttons,WeiYanSettings.SwitchLabel,SwitchCharacter);
+        if(_soldiers!=null)BuildSoldierControls(canvas,buttons);
         _status=new Label {Theme=ChineseTheme(C.BodySize),Modulate=C.StatusColor};rows.AddChild(_status);
         _helpLabel=new Label {Text=LvBuSkillSettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};rows.AddChild(_helpLabel);
         BuildGourdHud(root);

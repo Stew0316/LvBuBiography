@@ -9,7 +9,7 @@ public static class MountedSkillSettings
 {
     public const string DashLabel="马上破阵  E", ThunderLabel="马上雷击  Q";
     public const string BusyHint="正在马上释放技能，收招后可下马";
-    public const string ReadyHint="J 三连斩 · C 双扫 · E 破阵 · Q 雷击 · F 武神 / 终结 · G 下马";
+    public const string ReadyHint="J 就近选侧三连斩 · C 双扫 · E 破阵 · Q 雷击 · F 武神 / 终结 · G 下马";
     public const float ChargeDistance=5.2f;
     private static readonly MountedHitWindow[] NoBladeHits=Array.Empty<MountedHitWindow>();
     private static readonly MountedStrikePose Raised=new(new(0.42f,1.04f,0.02f),new(0.20f,0.97f,0.12f),-18,-5,2,0.10f);

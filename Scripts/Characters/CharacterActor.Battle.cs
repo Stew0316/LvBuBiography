@@ -33,10 +33,12 @@ public partial class CharacterActor : IAttackTarget
             CombatOrigin + Vector3.Up * ContactHeight,
             GlobalBasis * Vector3.Forward.Rotated(Vector3.Up, Heading), ImpactWeight.Light));
 
+    // 结算伤害，致命一击时保留当前姿态并交给倒地流程。
     public bool ReceiveHit(DamageInfo hit)
     {
         if (IsDefeated || IsRecoveringFromFall || IsDodgeInvulnerable || hit.Damage<=0) return false;
         Health = Mathf.Max(0, Health - hit.Damage);
+        if (IsDefeated && Definition.HasDefeatEffect && !IsMounted) CaptureDefeatPose();
         ReactToHit(hit);
         if(SupportsUltimate && !IsUltimateSequence)Rage=Mathf.Min(WarGodSettings.MaxRage,Rage+WarGodSettings.HurtRage);
         if (!IsDefeated) return true;
@@ -46,12 +48,15 @@ public partial class CharacterActor : IAttackTarget
         _knockRemaining = 0;
         Velocity = Vector3.Zero;
         ActualSpeed = 0;
+        if (Definition.HasDefeatEffect && !IsMounted && !IsRecoveringFromFall) BeginGroundDefeat();
         RefreshMountedCombatPose();
         return true;
     }
 
+    // 复位战斗数值、受击表现和战败材质。
     private void ResetBattle()
     {
+        ResetDefeat();
         ResetGourd();
         ResetDodge();
         Health = Definition.MaxHealth;

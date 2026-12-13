@@ -24,6 +24,7 @@ public partial class HorseMount : CharacterBody3D
     private Label3D _label;
     private string _idleKey;
 
+    // 初始化物理状态、默认模型、马匹提示和冲撞特效。
     public override void _Ready()
     {
         RestoreStamina();
@@ -40,8 +41,7 @@ public partial class HorseMount : CharacterBody3D
     private Node3D _model;
     private PackedScene _defaultModel;
 
-    // Only the visual and its animation clock change. Keep the mount's collision,
-    // interactions and spawn transform when switching between profiles.
+    // 按配置更换模型，重新绑定鞍座、骨骼和动画，保留原有碰撞体与交互状态。
     private void BindModel()
     {
         var scene=Profile.RidingModel??_defaultModel;
@@ -68,7 +68,7 @@ public partial class HorseMount : CharacterBody3D
         PlayGait(C.IdleClip,true);
     }
 
-    // Key every bone so returning from a gait restores four planted legs.
+    // 为当前骨架创建站立动画，步态结束后四蹄重新落地。
     private void BuildStandingAnimation()
     {
         var idle=new Animation {Length=C.IdleDuration,LoopMode=Animation.LoopModeEnum.Linear};
@@ -93,14 +93,18 @@ public partial class HorseMount : CharacterBody3D
         var library=new AnimationLibrary();library.AddAnimation(C.IdleClip,idle);Animator.AddAnimationLibrary(C.IdleLibrary,library);
         _idleKey=C.IdleLibrary+D.PathSeparator+C.IdleClip;
     }
+    // 按需切换当前模型的步态并处理过渡。
     private void PlayGait(string gait,bool immediate=false)
     {
         if(!immediate && Gait==gait)return;
         Gait=gait;Animator.Play(gait==C.IdleClip?_idleKey:gait,immediate?0:C.AnimationBlend);Animator.Advance(0);
     }
+    // 判断步行角色和坐骑的当前状态是否允许交互。
     public bool CanInteract(CharacterActor actor)=>State==MountState.Empty && !IsCalling && actor!=null &&
         actor.Definition.UseRightHand && !actor.IsDefeated && !actor.IsCombatLocked && !actor.IsActing && !actor.IsUltimateActive;
+    // 检查角色能否从当前位置上马。
     public bool CanMount(CharacterActor actor)=>CanInteract(actor) && WithinMountRange(actor);
+    // 检查上马距离和人马之间的遮挡。
     internal bool WithinMountRange(CharacterActor actor)
     {
         if(!Visible || Rider!=null)return false;
@@ -112,8 +116,11 @@ public partial class HorseMount : CharacterBody3D
         ray.Exclude=new Godot.Collections.Array<Rid>{actor.GetRid(),GetRid()};
         return GetWorld3D().DirectSpaceState.IntersectRay(ray).Count==0;
     }
+    // 尝试开始翻身上马。
     public bool TryMount(CharacterActor actor)=>TryStartMount(actor);
+    // 请求制动或开始下马。
     public bool TryDismount()=>RequestDismount();
+    // 解除骑乘绑定，将骑手交给普通下马或受击落马流程。
     private void ReleaseRider(Vector3 position,float? fallHeading=null)
     {
         _contacts.Clear();_impactLabelTime=0;
@@ -121,6 +128,7 @@ public partial class HorseMount : CharacterBody3D
         CollisionLayer=D.ActorLayer;
         PlayGait(C.IdleClip,true);actor.EndRiding(position,fallHeading);_label.Text=C.Approach;
     }
+    // 寻找地面可站立且路径畅通的下马位置。
     public bool FindDismountPosition(out Vector3 position)
     {
         position=GlobalPosition;if(Rider==null)return false;
@@ -146,6 +154,7 @@ public partial class HorseMount : CharacterBody3D
         }
         return false;
     }
+    // 恢复坐骑初始状态，可让它留在场外等待召唤。
     public void ResetMount(bool waitForCall=false)
     {
         EndCall(false);RestoreStamina();
@@ -155,6 +164,7 @@ public partial class HorseMount : CharacterBody3D
         CollisionMask=waitForCall?0:D.GroundLayer|D.ActorLayer;
         State=MountState.Empty;LastExitBlocked=false;_transitionTime=0;Transform=_spawn;Velocity=Vector3.Zero;_speed=ActualSpeed=0;PlayGait(C.IdleClip,true);
     }
+    // 推进召马、上下马、移动碰撞、耐力和骑姿。
     public void Simulate(float delta,Vector3 direction,bool gallop,bool walk,float rate)
     {
         if(!Visible || delta<=0 || rate<=0)return;
@@ -203,6 +213,7 @@ public partial class HorseMount : CharacterBody3D
         if(State==MountState.Stopping && _speed<=MountTransitionSettings.StopSpeed)StartDismount();
         _label.Text=Rider==null?C.Approach:C.RidingStatus+StateLabel;
     }
+    // 根据实际速度匹配步态与步频。
     private void AdvanceGait(float elapsed)
     {
         string gait=ActualSpeed<C.MovingThreshold?C.IdleClip:

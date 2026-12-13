@@ -20,6 +20,7 @@ script = ExtResource("1")
 DefaultMount = ExtResource("13_mount")
 GourdPose = ExtResource("12")
 DisplayName = "魏延"
+Defeat = 1
 Model = ExtResource("2")
 SourceForward = Vector3(0, 0, 1)
 WeaponBone = &"Weapon"

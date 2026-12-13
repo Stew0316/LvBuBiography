@@ -145,8 +145,10 @@ public partial class CharacterActor : CharacterBody3D
         SetHeading(Heading);Play(Definition.IdleAnimation,true);
         if(Definition.GourdPose!=null){_gourdPresentation=new GourdDrinkPresentation {Name=GourdPoseSettings.NodeName,Actor=this};AddChild(_gourdPresentation); }
     }
+    // 更换外观，消融期间保留已绑定着色器的网格到复位为止。
     public void EquipSkin(CharacterSkinDefinition skin)
     {
+        if(_dissolve!=null)return;
         // Validate and build the replacement before removing the currently equipped outfit.
         if(skin!=null)
             foreach(var part in skin.HiddenBodyParts)
@@ -343,6 +345,7 @@ public partial class CharacterActor : CharacterBody3D
     public Vector3 BladeTip => (Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_weaponBone))*_bladeTipLocal;
     public Vector3 BladeInner => (Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_weaponBone))*_bladeInnerLocal;
 
+    // 按游戏时间推进步战、受击、倒地与消融，骑乘时由坐骑驱动。
     public void Simulate(float delta,Vector3 direction,bool running,float playbackRate)
     {
         if(delta<=0 || playbackRate<=0)return;
@@ -356,6 +359,7 @@ public partial class CharacterActor : CharacterBody3D
         if(delta<=0){ActualSpeed=0;if(!IsRecoveringFromFall)_hitFeedback?.ApplyPose();return;}
         TickCooldowns(delta*playbackRate);
         TickUltimate(delta*playbackRate);
+        if(IsDefeated && Definition.HasDefeatEffect){AdvanceDefeat(delta*playbackRate);return;}
         if(IsRecoveringFromFall){AdvanceMountedFall(delta*playbackRate);return;}
         if(IsDefeated){Velocity=Vector3.Zero;ActualSpeed=0;_sprintWind.Advance(delta*playbackRate,false,GlobalPosition,Vector3.Zero);_martialFx.Advance(delta*playbackRate,this);_turnSlashFx?.Clear();return;}
         if(SimulateComboCapture(delta,playbackRate)){_hitFeedback?.ApplyPose();return;}

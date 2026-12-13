@@ -20,6 +20,7 @@ public partial class HorseProfile : Resource
     [Export] public float ImpactPower { get; set; }
     [Export] public float Stability { get; set; }
 
+    // 校验步态速度区间以及耐力、冲撞和稳定性参数。
     public bool IsValidProfile()=>!string.IsNullOrWhiteSpace(DisplayName) &&
         WalkSpeed>RidingSettings.MovingThreshold && WalkSpeed<RidingSettings.TrotThreshold &&
         TrotSpeed>=RidingSettings.TrotThreshold && TrotSpeed<RidingSettings.GallopThreshold &&

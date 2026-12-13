@@ -27,10 +27,19 @@ public partial class CharacterActor
     public Vector3 RidingSoleWorld(int index)=>Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_rideLegs[index][2])*_rideSoles[index];
     public Vector3 RidingPalmWorld=>Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_rideReinArm[2])*_ridePalmLocal;
 
+    // 进入骑乘并将角色碰撞交给坐骑。
     internal void BeginRiding(HorseMount mount)
     {
         InterruptAction();_gourdPresentation?.RestorePose();_hitFeedback?.RestorePose();
         Play(Definition.IdleAnimation,true);
+        PrepareRiderRig();
+        CollisionLayer=0;CollisionMask=0;
+        Mount=mount;_rideClock=0;Velocity=Vector3.Zero;ActualSpeed=0;IsSprinting=false;_sprintWind?.Clear();
+    }
+
+    // 记录骑乘与倒地共用的骨架、关节、接触点及原碰撞状态。
+    private void PrepareRiderRig()
+    {
         _rideBase=Enumerable.Range(0,Skeleton.GetBoneCount()).Select(Skeleton.GetBonePose).ToArray();
         _rideRest=Enumerable.Range(0,Skeleton.GetBoneCount()).Select(Skeleton.GetBoneGlobalRest).ToArray();
         _mirroredRide=Skeleton.FindBone(W.AttackArm[0])>=0;
@@ -42,9 +51,10 @@ public partial class CharacterActor
         _rideWeaponShoulder=_mountedAttackArm[0];_rideWeaponHand=_mountedAttackArm[2];
         _rideWeaponBasis=Skeleton.GetBoneGlobalPose(_rideWeaponHand).Basis;
         _ridePalmLocal=_mirroredRide?W.ReinPalm:_rideRest[_rideReinArm[2]].AffineInverse()*CharacterHandedPose.SourceGrip;
-        _rideLayer=CollisionLayer;_rideMask=CollisionMask;CollisionLayer=0;CollisionMask=0;
-        Mount=mount;PrepareRidingMeshSeams();_rideClock=0;Velocity=Vector3.Zero;ActualSpeed=0;IsSprinting=false;_sprintWind?.Clear();
+        _rideLayer=CollisionLayer;_rideMask=CollisionMask;
+        PrepareRidingMeshSeams();
     }
+    // 按下马类型归还碰撞和动作控制，或继续播放受击落马。
     internal void EndRiding(Vector3 position,float? fallHeading=null)
     {
         if(Mount==null)return;
@@ -56,6 +66,7 @@ public partial class CharacterActor
         for(int i=0;i<_rideBase.Length;i++)Skeleton.SetBonePose(i,_rideBase[i]);
         _rideBase=null;RestoreRidingMeshSeams();SetHeading(heading);Play(Definition.IdleAnimation,true);
     }
+    // 恢复骑乘和倒地姿势共用的基础骨架。
     private void RestoreRidingBase()
     {
         for(int i=0;i<_rideBase.Length;i++)Skeleton.SetBonePose(i,_rideBase[i]);
@@ -71,10 +82,12 @@ public partial class CharacterActor
         GlobalPosition+=pelvis-Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_ridePelvis).Origin;
     }
     internal Vector3 SeatedPelvis=>Mount.SaddleTransform.Origin+Mount.SaddleTransform.Basis.Orthonormalized().Y*C.SeatPelvisClearance;
+    // 按坐骑时钟更新骑姿、攻击和狭窄场地下的战败表现。
     internal void UpdateRidingPose(float elapsed)
     {
         if(Mount==null)return;
         _rideClock+=elapsed;TickCooldowns(elapsed);TickUltimate(elapsed);AdvanceMountedAttack(elapsed);
+        if(IsDefeated && Definition.HasDefeatEffect)AdvanceDefeat(elapsed);
         _mountedSkillPreviousOrigin=CombatOrigin;
         _martialFx?.Advance(elapsed,this);_warGodAura?.Advance(elapsed,this);
     }

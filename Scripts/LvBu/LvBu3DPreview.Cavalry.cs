@@ -12,21 +12,28 @@ public partial class LvBu3DPreview
     private bool _duel;
     private readonly CavalryAi _cavalryAi=new();
     private Button _duelButton,_switchButton;
-    private OptionButton _profilePicker;
+    private OptionButton _profilePicker,_opponentPicker;
+    private HorseProfile[] _opponentProfiles;
     private HorseProfile[] _profiles;
     private ProgressBar _staminaBar;
     private Label _horseStats,_trainingHelp;
     private StyleBoxFlat _staminaFill;
 
+    // 切换骑战模式，入场时读取魏延的坐骑选择并保留专属模型的原色。
     private void ToggleDuel()
     {
         if(_weiYan==null || _horse==null)return;
-        if(_enemyHorse==null)
+        bool created=_enemyHorse==null;
+        if(created)
         {
             _enemyHorse=GD.Load<PackedScene>(C.HorseScene).Instantiate<HorseMount>();
             _enemyHorse.Name=C.EnemyNode;
             AddChild(_enemyHorse);
-            if(!_enemyHorse.EquipProfile(_weiYan.Definition.DefaultMount))throw new InvalidOperationException(C.MissingMount);
+        }
+        var choice=_opponentProfiles[_opponentPicker.Selected];
+        if(!_duel && (created || _enemyHorse.Profile!=choice))
+        {
+            if(!_enemyHorse.EquipProfile(choice))throw new InvalidOperationException(C.MissingMount);
             if(_enemyHorse.Profile.RidingModel==null)_enemyHorse.ApplyEnemyTack();
         }
         _duel=!_duel;
@@ -34,6 +41,7 @@ public partial class LvBu3DPreview
         ResetActor(false);
     }
 
+    // 准备本轮对练场地，让双方骑上各自选定的马。
     private void ResetDuel(bool demo)
     {
         if(demo)_duel=false;
@@ -47,12 +55,26 @@ public partial class LvBu3DPreview
         _enemyHorse.BeginDuel(_weiYan,C.EnemyStart,C.EnemyHeading,true);
     }
 
+    // 切换对练 AI 并重置步战与骑战的出招计时。
     private void ToggleAi()
     {
         _combatAiEnabled=!_combatAiEnabled;
         _weiYanAi.Reset();_cavalryAi.Reset();
     }
 
+    // 为指定武将生成带姓名的坐骑列表，初始选中该武将当前的坐骑。
+    private static OptionButton AddMountPicker(BoxContainer row,CharacterActor rider,HorseProfile[] choices,HorseProfile current,string hint)
+    {
+        var picker=new OptionButton{Theme=ChineseTheme(LvBuCourtyard.BodySize),
+            SizeFlagsHorizontal=Control.SizeFlags.ExpandFill,FocusMode=Control.FocusModeEnum.None,TooltipText=hint};
+        row.AddChild(picker);
+        foreach(var profile in choices)
+            picker.AddItem(string.Format(P.SelectorFormat,rider.Definition.DisplayName,profile.DisplayName));
+        picker.Select(Array.IndexOf(choices,current));
+        return picker;
+    }
+
+    // 创建双方坐骑下拉框和玩家耐力条。
     private void BuildHorseStats(BoxContainer parent)
     {
         if(_weiYan==null || _horse==null)return;
@@ -60,11 +82,10 @@ public partial class LvBu3DPreview
         parent.AddChild(row);
         _duelButton=AddButton(row,C.StartDuel,ToggleDuel);
         _profiles=P.Choices.Select(path=>GD.Load<HorseProfile>(path)).ToArray();
-        _profilePicker=new OptionButton{Theme=ChineseTheme(LvBuCourtyard.BodySize),
-            SizeFlagsHorizontal=Control.SizeFlags.ExpandFill,FocusMode=Control.FocusModeEnum.None,TooltipText=P.ChooseHint};
-        row.AddChild(_profilePicker);
-        foreach(var profile in _profiles)_profilePicker.AddItem(profile.DisplayName);
-        _profilePicker.Select(Array.IndexOf(_profiles,_horse.Profile));
+        _profilePicker=AddMountPicker(row,_lvBu,_profiles,_horse.Profile,P.ChooseHint);
+        var standard=_weiYan.Definition.DefaultMount;
+        _opponentProfiles=_profiles.Where(p=>p.RidingModel!=null).Prepend(standard).Distinct().ToArray();
+        _opponentPicker=AddMountPicker(row,_weiYan,_opponentProfiles,standard,P.OpponentHint);
         _profilePicker.ItemSelected+=index=>{
             if(_horse.Visible || !_horse.EquipProfile(_profiles[index]))
                 _profilePicker.Select(Array.IndexOf(_profiles,_horse.Profile));
@@ -79,6 +100,7 @@ public partial class LvBu3DPreview
         parent.AddChild(_staminaBar);
     }
 
+    // 刷新双方的选择权限、当前坐骑属性和剩余耐力。
     private void UpdateHorseStats()
     {
         if(_duelButton==null)return;
@@ -88,6 +110,7 @@ public partial class LvBu3DPreview
         var profile=_horse.Profile;
         _profilePicker.Visible=_actor==_lvBu;
         _profilePicker.Disabled=_horse.Visible || _paused;
+        _opponentPicker.Disabled=_duel || _paused;
         _horseStats.Visible=_actor==_lvBu;
         _staminaBar.Visible=_horseStats.Visible && _horse.Visible;
         _horseStats.Text=(_horse.Visible?string.Format(P.StaminaFormat,profile.DisplayName,_horse.Stamina,profile.MaxStamina):
@@ -98,5 +121,6 @@ public partial class LvBu3DPreview
         _staminaFill.BgColor=_horse.Exhausted?P.TiredColor:P.StaminaColor;
     }
 
+    // 在调试构建中按需启动骑兵和坐骑模型检查。
     partial void SetupCavalryValidation();
 }

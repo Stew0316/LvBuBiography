@@ -1,0 +1,42 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/SoldierDisplay.cs" id="1_display"]
+[ext_resource type="PackedScene" path="res://Resource/Characters/Soldiers/Cavalry.glb" id="2_cav"]
+[ext_resource type="PackedScene" path="res://Resource/Characters/Soldiers/Infantry.glb" id="3_inf"]
+[ext_resource type="PackedScene" path="res://Resource/Characters/Soldiers/Archer.glb" id="4_arc"]
+[ext_resource type="PackedScene" path="res://Resource/Mounts/Ordinary/OrdinaryRiding.glb" id="5_horse"]
+[ext_resource type="PackedScene" path="res://Resource/Characters/Soldiers/RidingReins.glb" id="6_reins"]
+
+[node name="SoldierDisplay" type="Node3D"]
+script = ExtResource("1_display")
+position = Vector3(0, 0.032, 0)
+
+[node name="Cavalry" parent="." instance=ExtResource("2_cav")]
+position = Vector3(-3.06, 0, -2.49)
+rotation = Vector3(0, 0.32, 0)
+
+[node name="Infantry" parent="." instance=ExtResource("3_inf")]
+position = Vector3(-1.04, 0, -2.72)
+rotation = Vector3(0, 0.15, 0)
+
+[node name="Archer" parent="." instance=ExtResource("4_arc")]
+position = Vector3(0.86, 0, -3.78)
+rotation = Vector3(0, 0.02, 0)
+
+[node name="Mounted" type="Node3D" parent="."]
+position = Vector3(3.79, 0, -1.88)
+rotation = Vector3(0, 0.88, 0)
+
+[node name="Horse" parent="Mounted" instance=ExtResource("5_horse")]
+rotation = Vector3(0, 1.570796, 0)
+scale = Vector3(0.75, 0.75, 0.75)
+
+[node name="Rider" parent="Mounted" instance=ExtResource("2_cav")]
+position = Vector3(0, 0.825, 0)
+
+[node name="Reins" parent="Mounted/Rider" instance=ExtResource("6_reins")]
+
+[node name="Cavalry" parent="Mounted/Rider" index="0"]
+blend_shapes/Ride = 1.0
+
+[editable path="Mounted/Rider"]
