@@ -10,7 +10,7 @@ public partial class CharacterActor
 {
     public float HitStopRemaining { get; private set; }
     public float HitStunRemaining => _hitStunRemaining;
-    public bool IsCombatLocked => IsMounted || IsRecoveringFromFall || IsDrinking || IsDodging || IsCapturedByCombo || HitStopRemaining > 0 || _hitStunRemaining > 0;
+    public bool IsCombatLocked => IsMounted || IsPostureBroken || IsRecoveringFromFall || IsDrinking || IsDodging || IsCapturedByCombo || HitStopRemaining > 0 || _hitStunRemaining > 0;
     public bool HasImpactArmor => (Definition.HasWarGodUltimate && IsUltimateSequence) || (ActiveSkill != null &&
         ActiveSkill.ArmorEndPhase > ActiveSkill.ArmorStartPhase &&
         ActionPhase >= ActiveSkill.ArmorStartPhase && ActionPhase <= ActiveSkill.ArmorEndPhase);
@@ -30,22 +30,31 @@ public partial class CharacterActor
         _dodgeFx?.SetAudioPaused(paused);
     }
 
+    // 命中后按有效目标恢复架势，并播放已有的命中停顿和反馈。
     public void ConfirmHit(DamageInfo hit, bool stopAttacker)
     {
         if (stopAttacker && !IsDefeated)
             HitStopRemaining = Mathf.Max(HitStopRemaining, hit.Weight == ImpactWeight.Heavy ? C.HeavyStop : C.LightStop);
+        RestoreOnContact(hit);
         GainHitRage(hit.Kind);
         // Props keep their own flash, but use the same contact sound and spark.
         if (hit.Defender is not CharacterActor) _hitFeedback?.ShowContact(hit);
         HitLanded?.Invoke(hit);
     }
 
-    // 处理武将和士兵的受击反馈，只有武将能建立连招捕获关系。
+    // 破防时仍保留受击反馈，但不让击退或连招捕获覆盖跪地和起身。
     private void ReactToHit(DamageInfo hit)
     {
         CancelGourd();
         CancelDodge();
         ReceivedHitCount++;
+        if (IsPostureBroken && !IsDefeated)
+        {
+            if (IsMounted && hit.Weight == ImpactWeight.Heavy && hit.Damage >= Mount.Profile.Stability && !HasImpactArmor)
+                Mount.TryUnseat(hit.Direction);
+            _hitFeedback?.Receive(hit);
+            return;
+        }
         bool unseat = IsDefeated;
         HitStopRemaining = Mathf.Max(HitStopRemaining, hit.Weight == ImpactWeight.Heavy ? C.HeavyStop : C.LightStop);
         if (!IsDefeated && hit.Reaction == HitReaction.ComboHold && hit.Attacker is CharacterActor captor && GodotObject.IsInstanceValid(captor))
@@ -61,7 +70,8 @@ public partial class CharacterActor
             var push = hit.Knockback ?? (hit.Reaction == HitReaction.ComboFinish
                 ? new HitKnockback(hit.Direction, WeiYanUltimateSettings.FinalKnockback, WeiYanUltimateSettings.FinalKnockDuration, WeiYanUltimateSettings.FinalStun)
                 : IsMounted ? new HitKnockback(hit.Direction, M.KnockbackDistance, M.KnockbackDuration, M.HeavyStun)
-                : new HitKnockback(hit.Direction, C.KnockbackDistance, C.KnockbackDuration, C.HeavyStun));
+                : new HitKnockback(hit.Direction, C.KnockbackDistance, C.KnockbackDuration, C.HeavyStun * PostureSettings.StatOffset /
+                    (PostureSettings.StatOffset + Definition.Tenacity)));
             _hitStunRemaining = push.Stun;
             _knockDuration = push.Duration;
             _knockDistance = IsMounted ? push.Distance * MountedFallSettings.ReferenceStability / Mount.Profile.Stability : push.Distance;
@@ -87,10 +97,11 @@ public partial class CharacterActor
         if (Animator != null && !IsMounted && !IsRecoveringFromFall) Play(Definition.IdleAnimation, true);
     }
 
-    // Returns the part of this tick not consumed by impact freeze; all action clocks share it.
+    // 先推进架势与特效时钟，再扣除本帧的命中停顿，步战与骑乘只推进一次。
     private float AdvanceHitFeedback(float delta, float rate)
     {
         _hitFeedback?.RestorePose();
+        AdvancePosture(delta * rate);
         _hitFeedback?.Advance(delta * rate);
         float frozen = Mathf.Min(HitStopRemaining, delta * rate);
         HitStopRemaining = Mathf.Max(0, HitStopRemaining - delta * rate);

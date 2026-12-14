@@ -34,7 +34,7 @@ public partial class CharacterActor : IAttackTarget
             CombatOrigin + Vector3.Up * ContactHeight,
             GlobalBasis * Vector3.Forward.Rotated(Vector3.Up, Heading), ImpactWeight.Light));
 
-    // 先排除友军和已结束的战局，致命一击保留姿态交给倒地流程。
+    // 仅有效受击消耗架势，致命一击优先保留姿态交给倒地流程。
     public bool ReceiveHit(DamageInfo hit)
     {
         if (Battle?.Over == true || (hit.Attacker != null && !ArmyBattle.CanHit(hit.Attacker, this))) return false;
@@ -43,7 +43,14 @@ public partial class CharacterActor : IAttackTarget
         if (IsDefeated && Definition.HasDefeatEffect && !IsMounted) CaptureDefeatPose();
         ReactToHit(hit);
         if(SupportsUltimate && !IsUltimateSequence)Rage=Mathf.Min(WarGodSettings.MaxRage,Rage+WarGodSettings.HurtRage);
-        if (!IsDefeated) return true;
+        if (!IsDefeated)
+        {
+            LosePosture(hit);
+            return true;
+        }
+        EndKneel();
+        BreakRemaining = Posture = 0;
+        _hitFeedback?.ClearPostureBreak();
         ResetUltimate();
         InterruptAction();
         _hitStunRemaining = 0;
@@ -62,6 +69,7 @@ public partial class CharacterActor : IAttackTarget
         ResetGourd();
         ResetDodge();
         Health = Definition.MaxHealth;
+        ResetPosture();
         _cooldowns.Clear();
         ResetUltimate();
         ResetHitFeedback();

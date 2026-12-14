@@ -30,6 +30,7 @@ public partial class CharacterActor
     // 进入骑乘并将角色碰撞交给坐骑。
     internal void BeginRiding(HorseMount mount)
     {
+        EndKneel();
         InterruptAction();_gourdPresentation?.RestorePose();_hitFeedback?.RestorePose();
         Play(Definition.IdleAnimation,true);
         PrepareRiderRig();
@@ -91,6 +92,7 @@ public partial class CharacterActor
         _mountedSkillPreviousOrigin=CombatOrigin;
         _martialFx?.Advance(elapsed,this);_warGodAura?.Advance(elapsed,this);
     }
+    // 在骑姿上叠加攻击、破防伏身或战败动作，并保持脚蹬与缰绳接触。
     private void PoseRider()
     {
         _hitFeedback?.RestorePose();
@@ -103,6 +105,7 @@ public partial class CharacterActor
         RotateRideBone(_rideCape,side,Mathf.DegToRad(C.CapeLiftDegrees+C.CapeRunLiftDegrees*speed));
         ApplyMountedAttackPose();
         if(IsDefeated)RotateRideBone(_rideSpine,side,Mathf.DegToRad(MountedCombatSettings.DefeatedLeanDegrees));
+        else if(IsPostureBroken)RotateRideBone(_rideSpine,side,Mathf.DegToRad(PosturePoseSettings.MountedLean)*KneelAmount);
         else _hitFeedback?.ApplyPose();
         for(int leg=0;leg<_rideLegs.Length;leg++)SolveRidingFoot(leg,Mount.StirrupWorld(leg),0);
         SolveRidingPalm(MountedReinContact(Mount.ModelContactWorld(_mirroredRide?W.ReinPoint:T.RidingPalmModel)));

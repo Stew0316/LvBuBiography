@@ -11,7 +11,7 @@ public static class BattleSettings
     public const float AttackInterval = 0.28f, ComboRecovery = 1.1f, InitialDelay = 1.2f;
     public const float FacingTolerance = 0.16f, ArrivalTolerance = 0.05f;
     public const float MeleeBodyGap = 0.4f;
-    public const string InvalidHealth = "Health must be positive and cooldown must be nonnegative.";
+    public const string InvalidHealth = "Health must be positive. Cooldown and posture damage must be nonnegative.";
     public const string CooldownFormat = "{0}  ({1:0.0}s)";
     public const string HealthFormat = "{0}  {1:0}/{2:0}";
     public const string Defeated = "已战败 · 按 R 重新开始";
@@ -20,7 +20,7 @@ public static class BattleSettings
     public const Key AiKey = Key.F3;
     public const string HealthBarNode = "WeiYanHealthBar";
     public static readonly Vector3 HealthOffset = new(0f, 3.1f, 0f);
-    public static readonly Vector2 HealthBarSize = new(134f, 12f);
+    public static readonly Vector2 HealthBarSize = new(134f, 18f);
     public const float HealthBarBorder = 2f, LabelHeight = 23f;
     public const int HealthFontSize = 15;
     public static readonly Color HealthBackground = new("251c1cee"), HealthFill = new("d9534f"), HealthBorder = new("e3d2ae");

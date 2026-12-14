@@ -12,7 +12,7 @@ public partial class CharacterActor
     public bool MountedStrongQueued=>_mountedQueuedStrong;
     public float MountedFreeHand=>IsMountedAttacking?_mountedPose.FreeHand:0;
     private bool MountedInputReady=>IsMounted && Mount.State==MountState.Seated && !IsDefeated &&
-        !IsDrinking && !IsDodging && !IsCapturedByCombo && _hitStunRemaining<=0;
+        !IsPostureBroken && !IsDrinking && !IsDodging && !IsCapturedByCombo && _hitStunRemaining<=0;
     public bool CanUseMountedBasicAttack=>MountedInputReady && (IsActing?
         IsMountedAttacking && !IsMountedCasting && !_mountedStrong && !_basicAttackQueued && !_mountedQueuedStrong:HitStopRemaining<=0);
     public bool CanUseMountedStrongAttack=>MountedInputReady && (IsActing?

@@ -65,10 +65,12 @@ public partial class LvBu3DPreview
         else if(supported)_helpLabel.Text+=C.GroundHelp;
         if(_actor.IsMounted && _horse.ActualSpeed>C.MovingThreshold)_dismountBlocked=false;
     }
+    // 根据主控角色当前状态提示骑乘、召马、受击或架势崩溃信息。
     private string RidingHint(bool nearby)
     {
         if(_actor.IsDefeated)return BattleSettings.Defeated;
         if(_actor.IsRecoveringFromFall)return MountedFallSettings.Help;
+        if(_actor.IsPostureBroken)return PosturePresentation.Status;
         if(!_actor.IsMounted)return _horse.IsCalling?HorseCallSettings.RunningHint:nearby?MountTransitionSettings.ApproachHint:
             _horse.CallBlocked?HorseCallSettings.BlockedHint:HorseCallSettings.Hint;
         if(_actor.IsCapturedByCombo)return MountedCombatSettings.CapturedHint;

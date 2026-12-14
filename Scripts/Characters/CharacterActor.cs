@@ -57,6 +57,7 @@ public partial class CharacterActor : CharacterBody3D
     private int _nextComboIndex;
     private bool _basicAttackQueued;
 
+    // 校验角色和招式属性，初始化战斗数值、模型及动画。
     public override void _Ready()
     {
         if(Definition?.Model==null)throw new InvalidOperationException(D.ConfigurationMissing);
@@ -117,7 +118,7 @@ public partial class CharacterActor : CharacterBody3D
             Animator.AddAnimationLibrary(CharacterCombat.LibraryKey,(AnimationLibrary)Definition.CombatActions.Duplicate(true));
         foreach(var skill in Definition.Skills)
         {
-            if(skill!=null && skill.CooldownSeconds<0)throw new InvalidOperationException(BattleSettings.InvalidHealth);
+            if(skill!=null && (skill.CooldownSeconds<0 || skill.PostureDamage<0))throw new InvalidOperationException(BattleSettings.InvalidHealth);
             if(skill==null || string.IsNullOrWhiteSpace(skill.Id) || skill.PlaybackSpeed<=0 || skill.AdvanceDistance<0 || skill.AdvanceStartPhase<0 || skill.AdvanceEndPhase>1 || skill.AdvanceEndPhase<=skill.AdvanceStartPhase || skill.TrailStartPhase<0 || skill.TrailEndPhase<skill.TrailStartPhase || skill.TrailEndPhase>1 || skill.ImpactPhase<0 || skill.ImpactPhase>1 || !_skills.TryAdd(skill.Id,skill))
                 throw new InvalidOperationException(D.InvalidSkill+skill?.Id);
             if(skill.HitRange<=0 || skill.HitHeight<=0 || skill.HitArcDegrees<=0 || skill.HitArcDegrees>Mathf.RadToDeg(Mathf.Tau))
@@ -146,6 +147,7 @@ public partial class CharacterActor : CharacterBody3D
         if(Definition.GourdPose!=null){_gourdPresentation=new GourdDrinkPresentation {Name=GourdPoseSettings.NodeName,Actor=this};AddChild(_gourdPresentation); }
     }
     // 更换外观，消融期间保留已绑定着色器的网格到复位为止。
+    // 更换外观后重建受击闪白，跪地时仍保持披风和腿甲分离。
     public void EquipSkin(CharacterSkinDefinition skin)
     {
         if(_dissolve!=null)return;
@@ -154,12 +156,14 @@ public partial class CharacterActor : CharacterBody3D
             foreach(var part in skin.HiddenBodyParts)
                 if(!_bodyMeshes.ContainsKey(part))throw new InvalidOperationException(CharacterAppearance.MissingBodyPart+part);
         var replacement=skin?.Outfit==null?new List<MeshInstance3D>():AttachAppearance(skin.Outfit);
+        if(_kneeling)RestoreRidingMeshSeams();
         foreach(var mesh in _outfitMeshes)mesh.Free();
         _outfitMeshes.Clear();_outfitMeshes.AddRange(replacement);
         foreach(var pair in _bodyMeshes)
             pair.Value.Visible=(skin==null || !skin.HiddenBodyParts.Contains(pair.Key)) &&
                 (Definition.HeadgearModel==null || !Definition.HeadgearHiddenBodyParts.Contains(pair.Key));
         EquippedSkin=skin;
+        if(_kneeling)PrepareRidingMeshSeams();
         _hitFeedback?.RebuildShells();
     }
     private List<MeshInstance3D> AttachAppearance(PackedScene asset)
@@ -345,7 +349,7 @@ public partial class CharacterActor : CharacterBody3D
     public Vector3 BladeTip => (Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_weaponBone))*_bladeTipLocal;
     public Vector3 BladeInner => (Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_weaponBone))*_bladeInnerLocal;
 
-    // 按游戏时间推进步战、受击、倒地与消融，骑乘时由坐骑驱动。
+    // 按游戏时间推进步战、受击、破防、倒地与消融，骑乘时由坐骑驱动。
     public void Simulate(float delta,Vector3 direction,bool running,float playbackRate)
     {
         if(delta<=0 || playbackRate<=0)return;
@@ -362,6 +366,7 @@ public partial class CharacterActor : CharacterBody3D
         if(IsDefeated && Definition.HasDefeatEffect){AdvanceDefeat(delta*playbackRate);return;}
         if(IsRecoveringFromFall){AdvanceMountedFall(delta*playbackRate);return;}
         if(IsDefeated){Velocity=Vector3.Zero;ActualSpeed=0;_sprintWind.Advance(delta*playbackRate,false,GlobalPosition,Vector3.Zero);_martialFx.Advance(delta*playbackRate,this);_turnSlashFx?.Clear();return;}
+        if(IsPostureBroken){SimulatePostureBreak(delta*playbackRate);return;}
         if(SimulateComboCapture(delta,playbackRate)){_hitFeedback?.ApplyPose();return;}
         if(SimulateStagger(delta,playbackRate,movementDelta)){_hitFeedback?.ApplyPose();return;}
         var nudge=AdvanceNudge(delta*playbackRate);

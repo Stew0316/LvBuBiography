@@ -95,7 +95,7 @@ public partial class LvBu3DPreview
             Theme = ChineseTheme(C.BodySize), Modulate = A.Text };
         row.AddChild(count);
         meter = new ProgressBar { ShowPercentage = false, CustomMinimumSize = new Vector2(0,A.Meter),
-            MouseFilter = Control.MouseFilterEnum.Ignore, MaxValue = BattleSettings.MaxHealth };
+            MouseFilter = Control.MouseFilterEnum.Ignore };
         meter.AddThemeStyleboxOverride(WarGodSettings.BackgroundStyle,new StyleBoxFlat { BgColor = C.BorderColor });
         meter.AddThemeStyleboxOverride(WarGodSettings.FillStyle,new StyleBoxFlat { BgColor = red ? A.Red : A.Blue });
         column.AddChild(meter);
@@ -176,9 +176,11 @@ public partial class LvBu3DPreview
         if (_armyMode) RefreshArmies();
     }
 
-    // 主将和士卒独立计数，不把清空士卒作为胜负条件。
+    // 按两将各自的生命上限显示血量，士卒存活数独立统计。
     private void RefreshArmies()
     {
+        _redLife.MaxValue = _lvBu.Definition.MaxHealth;
+        _blueLife.MaxValue = _weiYan.Definition.MaxHealth;
         _redLife.Value = _lvBu.Health;
         _blueLife.Value = _weiYan.Health;
         int red = RedRemaining, blue = BlueRemaining;

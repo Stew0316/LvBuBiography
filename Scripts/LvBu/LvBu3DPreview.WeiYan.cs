@@ -14,7 +14,7 @@ public partial class LvBu3DPreview
     private bool OpponentEnabled => _armyMode ? _armyOpponent : _soldiers != null && !_duel ? _groupOpponent : _combatAiEnabled;
     private Button _aiButton;
 
-    // 群战开局让魏延在场边待命，可用 F3 单独参战。
+    // 接入魏延命中和破防反馈，群战开局用 F3 可让他从场边参战。
     private void BuildWeiYan()
     {
         if(CharacterOverride!=null)return;
@@ -31,6 +31,7 @@ public partial class LvBu3DPreview
         _weiYan.TrailSampled+=(inner,tip)=>{if(!_weiYan.IsWolfUltimate)_bladeFx.AddTrail(inner,tip);};
         _weiYan.SkillImpacted+=(skill,point)=>{if(skill.BladeWave)_bladeFx.Launch(_weiYan);};
         _weiYan.HitLanded+=OnCombatHit;
+        _weiYan.PostureBroken+=OnPostureBreak;
     }
 
     private CharacterActor Companion=>_weiYan==null?null:(_actor==_weiYan?_lvBu:_weiYan);
@@ -109,7 +110,7 @@ public partial class LvBu3DPreview
         }
         _skinButton.Disabled=_actor.Definition.DefaultSkin==null;
         _characterSubtitle.Text=isWeiYan?W.Subtitle:PreviewSubtitle;
-        _status.Text+=C.StatusSeparator+string.Format(BattleSettings.HealthFormat,_actor.Definition.DisplayName,_actor.Health,_actor.Definition.MaxHealth);
+        _status.Text+=C.StatusSeparator+string.Format(BattleSettings.HealthFormat,_actor.Definition.DisplayName,Mathf.Ceil(_actor.Health),_actor.Definition.MaxHealth);
         if(_actor.IsDefeated)_status.Text+=C.StatusSeparator+BattleSettings.Defeated;
         if(isWeiYan)_status.Text=_status.Text.Replace(CharacterAppearance.BaseLabel,W.Appearance).Replace(WalkingStatus,W.WalkStatus);
         UpdateRidingControls();UpdateHorseStats();

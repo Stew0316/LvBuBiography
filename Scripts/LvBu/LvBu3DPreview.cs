@@ -85,7 +85,9 @@ public partial class LvBu3DPreview : Node3D
         SetupMountedFallValidation();
         SetupHorseCallValidation();
         SetupCavalryValidation();
+        SetupPostureValidation();
     }
+    partial void SetupPostureValidation();
     partial void SetupValidation();
     partial void SetupMountedImpactValidation();
     partial void SetupMountedFallValidation();
@@ -106,6 +108,7 @@ public partial class LvBu3DPreview : Node3D
     partial void SetupDodgeValidation();
     partial void SetupGourdValidation();
 
+    // 创建主控角色并连接技能、命中与破防反馈。
     private void BuildActor()
     {
         _actor=GD.Load<PackedScene>(D.BaseScene).Instantiate<CharacterActor>();
@@ -125,6 +128,13 @@ public partial class LvBu3DPreview : Node3D
         };
         _actor.SkillStarted+=skill=>{_attacks++;if(skill.Lightning)_thunders++;};
         _actor.HitLanded+=OnCombatHit;
+        _actor.PostureBroken+=OnPostureBreak;
+    }
+    // 复用演武场震屏时钟，破防时保留正在播放的更强冲击。
+    private void OnPostureBreak()
+    {
+        _ultimateShakeStrength=_ultimateShake>0?Mathf.Max(_ultimateShakeStrength,PosturePresentation.Shake):PosturePresentation.Shake;
+        _ultimateShake=WarGodSettings.ShakeLife;
     }
     // 统计受控武将的士卒命中，保留原有重击震屏。
     private void OnCombatHit(DamageInfo hit)
@@ -213,7 +223,7 @@ public partial class LvBu3DPreview : Node3D
         if(_paused)return;
         _demo=false;_actor.TryDodge(MoveDirection(ReadMoveAxes()));
     }
-    // 同步武将与士卒的时钟，混战分出胜负后只播放收招和退场。
+    // 同步武将和士卒的战斗时钟、架势状态与震屏，混战结束后只播放收招和退场。
     public override void _PhysicsProcess(double delta)
     {
         if(_actor?.Animator==null)return;
@@ -265,8 +275,8 @@ public partial class LvBu3DPreview : Node3D
         if(!_paused)_hitShake=Mathf.Max(0,_hitShake-dt*rate);
         if(_hitShake>0)_camera.Position+=_camera.GlobalBasis.Y*(Mathf.Sin(_hitShake*HitFeedbackSettings.CameraFrequency)*HitFeedbackSettings.CameraStrength*_hitShake/HitFeedbackSettings.CameraLife);
         string attackStatus=string.IsNullOrEmpty(_actor.ActiveSkill?.DisplayName)?SlashingStatus:_actor.ActiveSkill.DisplayName;
-        _status.Text=string.Join(C.StatusSeparator,_actor.EquippedSkin?.DisplayName??CharacterAppearance.BaseLabel,_paused?C.PausedStatus:_actor.IsDodging?DodgeSettings.Status:_actor.IsActing?(_actor.ActiveSkill.Lightning?LightningStatus:attackStatus):_actor.IsRunning?C.RunStatus:_actor.IsWalking?WalkingStatus:C.IdleStatus,_demo?C.DemoStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
-        if(_actor.IsMounted)_status.Text=string.Join(C.StatusSeparator,RidingSettings.RidingStatus+_horse.StateLabel,_paused?C.PausedStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
+        _status.Text=string.Join(C.StatusSeparator,_actor.EquippedSkin?.DisplayName??CharacterAppearance.BaseLabel,_paused?C.PausedStatus:_actor.IsPostureBroken?PosturePresentation.Status:_actor.IsDodging?DodgeSettings.Status:_actor.IsActing?(_actor.ActiveSkill.Lightning?LightningStatus:attackStatus):_actor.IsRunning?C.RunStatus:_actor.IsWalking?WalkingStatus:C.IdleStatus,_demo?C.DemoStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
+        if(_actor.IsMounted)_status.Text=string.Join(C.StatusSeparator,RidingSettings.RidingStatus+_horse.StateLabel,_paused?C.PausedStatus:_actor.IsPostureBroken?PosturePresentation.Status:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
         if(_actor.IsRecoveringFromFall)_status.Text=string.Join(C.StatusSeparator,
             _actor.FallPhase switch {MountFallPhase.Airborne=>MountedFallSettings.Falling,
                 MountFallPhase.Rising=>MountedFallSettings.Rising,_=>MountedFallSettings.Grounded},
@@ -328,14 +338,15 @@ public partial class LvBu3DPreview : Node3D
         }
     }
     private static Theme ChineseTheme(int size)=>new() {DefaultFont=new SystemFont {FontNames=C.Fonts},DefaultFontSize=size};
-    // 创建血条、战绩和控制面板，混战时可收起坐骑与对练设置。
+    // 创建双方武将生命与架势条、战绩和控制面板，混战时可收起坐骑与对练设置。
     private void BuildInterface()
     {
         var canvas=new CanvasLayer();AddChild(canvas);
         var root=new Control {MouseFilter=Control.MouseFilterEnum.Ignore};canvas.AddChild(root);root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         if(_soldiers!=null)root.AddChild(new SoldierHealthBars {Name=SoldierSettings.BarsName,
             Soldiers=_soldiers,Camera=_camera,MouseFilter=Control.MouseFilterEnum.Ignore});
-        if(_weiYan!=null)root.AddChild(new CharacterHealthBar {Name=BattleSettings.HealthBarNode,Actor=_weiYan,Camera=_camera});
+        if(_lvBu!=null)root.AddChild(new CharacterHealthBar {Name=PosturePresentation.PlayerBar,Actor=_lvBu,Opponent=_weiYan,Camera=_camera});
+        if(_weiYan!=null)root.AddChild(new CharacterHealthBar {Name=BattleSettings.HealthBarNode,Actor=_weiYan,Opponent=_lvBu,Camera=_camera});
         var titlePanel=new PanelContainer {Position=C.TitlePosition,MouseFilter=Control.MouseFilterEnum.Ignore};root.AddChild(titlePanel);
         titlePanel.AddThemeStyleboxOverride(C.PanelStyle,new StyleBoxFlat {BgColor=C.TitlePanel,ContentMarginLeft=C.BodySize,ContentMarginRight=C.Margin,ContentMarginTop=C.ButtonGap,ContentMarginBottom=C.MarginY});
         var title=new VBoxContainer();titlePanel.AddChild(title);

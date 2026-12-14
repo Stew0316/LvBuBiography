@@ -47,7 +47,7 @@ public static class AttackResolver
                 if(!HasClearPath(source,origin,node,HitFeedbackSettings.DefaultContactHeight))continue;
                 Vector3 direction=TargetOrigin(node)-origin;direction.Y=0;
                 direction=direction.LengthSquared()>RidingSettings.Epsilon?direction.Normalized():Vector3.Back.Rotated(Vector3.Up,source.Heading);
-                if(ApplyHit(source,node,target,skill.HitKind,source.SkillDamage(skill),direction,skill.ImpactWeight))hitTargets.Add(node.GetInstanceId());
+                if(ApplyHit(source,node,target,skill.HitKind,source.SkillDamage(skill),direction,skill.ImpactWeight,postureDamage:skill.PostureDamage))hitTargets.Add(node.GetInstanceId());
             }
         }
     }
@@ -65,6 +65,7 @@ public static class AttackResolver
             ResolveAt(source, skill, from.Lerp(to, (float)i / steps), hitTargets);
     }
 
+    // 按动作配置结算扇区中的每个有效目标及其架势损失。
     private static void ResolveAt(CharacterActor source, CharacterSkillDefinition skill, Vector3 origin, HashSet<ulong> hitTargets)
     {
         if (!skill.DealsDamage) return;
@@ -73,7 +74,7 @@ public static class AttackResolver
             if (hitTargets != null && !hitTargets.Add(node.GetInstanceId())) continue;
             Vector3 direction = TargetOrigin(node) - origin; direction.Y = 0;
             direction = direction.LengthSquared() > 0 ? direction.Normalized() : source.GlobalBasis * Vector3.Back.Rotated(Vector3.Up, source.Heading);
-            ApplyHit(source, node, (IAttackTarget)node, skill.HitKind, source.SkillDamage(skill), direction, skill.ImpactWeight);
+            ApplyHit(source, node, (IAttackTarget)node, skill.HitKind, source.SkillDamage(skill), direction, skill.ImpactWeight, postureDamage: skill.PostureDamage);
         }
     }
 
@@ -114,10 +115,10 @@ public static class AttackResolver
         return source.GetWorld3D().DirectSpaceState.IntersectRay(ray).Count == 0;
     }
 
-    // 按阵营过滤并结算真实伤害，保留武将的命中停顿与怒气。
+    // 先检查阵营，再按攻防结算生命与架势，只有有效接触才触发命中反馈。
     public static bool ApplyHit(PhysicsBody3D source, Node3D node, IAttackTarget target,
         AttackKind kind, float damage, Vector3 direction, ImpactWeight weight, bool stopAttacker = true,
-        HitReaction reaction = HitReaction.Standard, HitKnockback? knockback = null)
+        HitReaction reaction = HitReaction.Standard, HitKnockback? knockback = null, float postureDamage = 0)
     {
         if (damage <= 0) return false;
         if (node is HorseMount mount)
@@ -131,10 +132,11 @@ public static class AttackResolver
         var actor = node as CharacterActor;
         float before = actor?.Health ?? (node as SoldierCombatant)?.Health ?? 0;
         if (battle != null) damage = ArmyBattle.Scale(source, node, damage);
+        damage = CharacterActor.CombatDamage(source, node, kind, damage);
         float height = actor?.ContactHeight ?? HitFeedbackSettings.DefaultContactHeight;
         float reach = actor?.Mount?.BodyReach(-direction) ?? target.HitRadius;
         Vector3 point = TargetOrigin(node) + Vector3.Up * height - direction * reach;
-        var hit = new DamageInfo(source, node, kind, damage, point, direction, weight, reaction, knockback);
+        var hit = new DamageInfo(source, node, kind, damage, point, direction, weight, reaction, knockback, postureDamage);
         if (!target.ReceiveHit(hit)) return false;
         battle?.Record(source, damage, before);
         if (source is CharacterActor attacker && GodotObject.IsInstanceValid(attacker)) attacker.ConfirmHit(hit, stopAttacker);

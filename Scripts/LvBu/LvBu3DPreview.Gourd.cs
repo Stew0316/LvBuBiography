@@ -5,19 +5,21 @@ public partial class LvBu3DPreview
 {
     private TextureButton _gourdButton;
     private ShaderMaterial _gourdMaterial;
-    private Label _gourdCount, _gourdState, _gourdHealth;
+    private Label _gourdCount, _gourdState, _gourdHealth, _gourdPosture;
     private ProgressBar _gourdProgress;
     private CharacterActor _gourdOwner;
     private float _gourdLevel, _gourdWaveTime, _gourdMotion;
     private float _gourdSipTime = G.SipEffectDuration;
     private int _gourdLastCharges;
     private void UseGourd() { if (_paused) return; _demo = false; _actor.TryDrinkGourd(); }
+    // 在葫芦上方并列显示当前主控武将的生命和架势读数。
     private void BuildGourdHud(Control root)
     {
         var hud = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         root.AddChild(hud); hud.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomLeft);
         hud.OffsetLeft=G.Left; hud.OffsetRight=G.Left+G.Width; hud.OffsetTop=-G.Bottom-G.Height; hud.OffsetBottom=-G.Bottom;
         _gourdHealth=new Label {Theme=ChineseTheme(G.SmallSize),Modulate=G.Text}; hud.AddChild(_gourdHealth);
+        _gourdPosture=new Label {Theme=ChineseTheme(G.SmallSize),Modulate=PosturePresentation.Gold}; hud.AddChild(_gourdPosture);
         var row=new HBoxContainer(); hud.AddChild(row);
         _gourdMaterial=new ShaderMaterial {Shader=GD.Load<Shader>(G.Shader)};
         _gourdMaterial.SetShaderParameter(G.OutlineParameter,G.OutlineWidth);
@@ -33,6 +35,7 @@ public partial class LvBu3DPreview
         _gourdProgress.AddThemeStyleboxOverride(WarGodSettings.FillStyle,new StyleBoxFlat {BgColor=G.Text});
         _gourdProgress.AddThemeStyleboxOverride(WarGodSettings.BackgroundStyle,new StyleBoxFlat {BgColor=G.Track});
     }
+    // 随武将切换刷新葫芦和两项战斗数值。
     private void UpdateGourdHud()
     {
         if (_gourdButton==null) return;
@@ -66,7 +69,10 @@ public partial class LvBu3DPreview
         _gourdButton.Disabled=_paused || !_actor.CanDrink;
         _gourdCount.Text=string.Format(G.Count,_actor.GourdCharges,G.Capacity);
         _gourdState.Text=_actor.IsDrinking?G.Drinking:_actor.GourdCharges<=0?G.Empty:_actor.Health>=_actor.Definition.MaxHealth?G.Full:_paused || !_actor.CanDrink?G.Busy:G.Ready;
-        _gourdHealth.Text=string.Format(G.Health,_actor.Health,_actor.Definition.MaxHealth);
+        _gourdHealth.Text=string.Format(G.Health,Mathf.Ceil(_actor.Health),_actor.Definition.MaxHealth);
+        _gourdPosture.Visible=_actor.MaxPosture>0;
+        _gourdPosture.Text=string.Format(PosturePresentation.Meter,Mathf.Ceil(_actor.Posture),_actor.MaxPosture);
+        _gourdPosture.Modulate=_actor.IsPostureBroken?PosturePresentation.Warning:PosturePresentation.Gold;
         _gourdProgress.Value=_actor.GourdProgress;
     }
 }

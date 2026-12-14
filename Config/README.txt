@@ -266,3 +266,11 @@ Scenes/Courtyard/CourtyardBuildSettings.cs  34 × 26 场地、围墙与外围摆
 Combat/ArmySettings.cs    双方站位、人数限制、伤害倍率、镜头、军旗与界面
 Scenes/Soldiers/ArmyUniform.gdshader    保留原贴图，按阵营给士卒的衣甲着色
 Scenes/Courtyard/CourtyardFlag.gdshader    演武院旗帜的风动与阵营配色
+
+武将属性体系与动态架势破防
+
+吕布（Characters/LvBu.tres）：生命 1000、武力 100、防御 80、架势 300、韧性 80、破势 90、恢复 15，第一阶段保留现有四段普攻。
+魏延（Characters/WeiYan.tres）：生命 850、武力 85、防御 70、架势 220、韧性 60、破势 75、恢复 12。初始属性对照定义位于 Characters/GeneralAttributeSettings.cs。
+攻防与架势规则（Combat/PostureSettings.cs）：生命伤害按 (100 + 武力) / (100 + 防御) 换算；受击架势消耗区分轻普攻 5、重普攻 20、普通技能 18、重技能 28、蓄力裂地斩与焚天重劈 35，并按 (100 + 破势) / (100 + 韧性) 换算；小兵仅造成受韧性减免的少量架势伤害（基础 1.5，间隔 0.35 秒）。主动命中敌将恢复架势（轻击 +3、重击 +8）。脱离交战 3 秒后按剩余生命分四档（100% / 80% / 55% / 30%）自然恢复架势。
+武将头顶双条与破防表现（Effects/PosturePresentation.cs、Characters/PosturePoseSettings.cs、Audio/CombatAudio.json）：武将头顶显示姓名、红色「生命」条与数值、金黄色「架势」条与数值（低于 25% 闪烁提示），小兵保持单生命条。架势归零触发破防音效、震屏、碎裂金环与立体金片迸发（参照 effect/src/fx/impacts/crit-hit.js 与 ice-shatter.js）、单膝跪地动作与头顶「破」字，持续 2 秒禁止主动攻击，起身后恢复 45% 架势并获得 1.6 秒破防保护期。
+演武场实战验证：--validate-posture；实机渲染截图：--capture-posture。脚本位于 Build/Validation/LvBu3DPreview.PostureValidation.cs 与 Config/Validation/PostureValidationSettings.cs，报告与截图位于 Build/Combat/Posture。

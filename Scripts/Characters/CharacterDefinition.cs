@@ -10,6 +10,12 @@ public partial class CharacterDefinition : Resource
     [Export] public HorseProfile DefaultMount { get; set; }
     [Export] public GourdPoseProfile GourdPose { get; set; }
     [Export] public float MaxHealth { get; set; } = BattleSettings.MaxHealth;
+    [Export] public float Might { get; set; }
+    [Export] public float Defense { get; set; }
+    [Export] public float MaxPosture { get; set; }
+    [Export] public float Tenacity { get; set; }
+    [Export] public float BreakPower { get; set; }
+    [Export] public float PostureRecovery { get; set; }
     [Export] public DefeatStyle Defeat { get; set; }
     public bool HasDefeatEffect => Defeat != DefeatStyle.None;
     [Export] public bool HasWarGodUltimate { get; set; }

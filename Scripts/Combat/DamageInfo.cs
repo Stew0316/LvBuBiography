@@ -10,4 +10,4 @@ public readonly record struct HitKnockback(Vector3 Direction, float Distance, fl
 public readonly record struct DamageInfo(
     PhysicsBody3D Attacker, Node3D Defender, AttackKind Kind, float Damage,
     Vector3 Position, Vector3 Direction, ImpactWeight Weight, HitReaction Reaction = HitReaction.Standard,
-    HitKnockback? Knockback = null);
+    HitKnockback? Knockback = null, float PostureDamage = 0);

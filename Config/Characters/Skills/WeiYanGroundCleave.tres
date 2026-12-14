@@ -9,6 +9,7 @@ DisplayName = "蓄力裂地斩"
 Animation = &"WeiYanGroundCleave"
 CooldownSeconds = 9.0
 Damage = 58.0
+PostureDamage = 35.0
 ImpactWeight = 1
 ArmorStartPhase = 0.18
 ArmorEndPhase = 0.57

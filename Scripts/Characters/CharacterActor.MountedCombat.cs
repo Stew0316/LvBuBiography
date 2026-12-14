@@ -4,7 +4,7 @@ namespace LvBuBiography;
 
 public partial class CharacterActor
 {
-    public bool MountedMovementLocked=>IsMounted && (IsDefeated || IsCapturedByCombo || _hitStunRemaining>0);
+    public bool MountedMovementLocked=>IsMounted && (IsDefeated || IsPostureBroken || IsCapturedByCombo || _hitStunRemaining>0);
     public bool CanDismount=>MountedInputReady && !IsActing && HitStopRemaining<=0;
     internal float MountedRecoil=>_hitFeedback?.RecoilPulse??0;
 

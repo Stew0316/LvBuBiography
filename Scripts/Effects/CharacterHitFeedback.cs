@@ -47,7 +47,12 @@ public partial class CharacterHitFeedback : Node3D
         RebuildShells();
     }
 
-    public void SetAudioPaused(bool paused) { if (_sound != null) _sound.StreamPaused = paused; }
+    // 普通命中和破防音效一起随战斗暂停。
+    public void SetAudioPaused(bool paused)
+    {
+        if (_sound != null) _sound.StreamPaused = paused;
+        if (_breakSound != null) _breakSound.StreamPaused = paused;
+    }
 
     public void RebuildShells()
     {
@@ -93,8 +98,14 @@ public partial class CharacterHitFeedback : Node3D
         _sound.Play();
     }
 
+    // 同步推进普通命中和破防反馈。
     public void Advance(float elapsed)
     {
+        if (_breakAge < PosturePresentation.Lifetime)
+        {
+            _breakAge += elapsed;
+            DrawPostureBreakMesh();
+        }
         _flash = Mathf.Max(0, _flash - elapsed); _recoil = Mathf.Max(0, _recoil - elapsed);
         foreach (var burst in _bursts) burst.Age += elapsed;
         _bursts.RemoveAll(b => b.Age >= C.BurstLife);
@@ -136,15 +147,19 @@ public partial class CharacterHitFeedback : Node3D
         _poseApplied = true;
     }
 
+    // 复位受击姿态、粒子、闪白与音效。
     public void Clear()
     {
+        ClearPostureBreak();
         RestorePose(); _flash = _recoil = 0; _bursts.Clear(); _mesh.ClearSurfaces();
         _sound?.Stop(); if (_flashMaterial != null) UpdateFlash();
     }
 
+    // 绘制普通受击的接触火花。
     private void Draw()
     {
-        _mesh.ClearSurfaces(); if (_bursts.Count == 0) return;
+        _mesh.ClearSurfaces();
+        if (_bursts.Count == 0) return;
         var camera = GetViewport().GetCamera3D();
         Vector3 right = camera?.GlobalBasis.X ?? Vector3.Right, up = camera?.GlobalBasis.Y ?? Vector3.Up;
         _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
