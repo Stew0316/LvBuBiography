@@ -20,7 +20,7 @@ public static class AttackResolver
     // projectile hit sets. Never count horse and rider as separate opponents.
     public static Node3D DamageTarget(Node3D node)=>node is HorseMount mount?mount.Rider:node;
     public static Vector3 TargetOrigin(Node3D node)=>node is CharacterActor actor?actor.CombatOrigin:node.GlobalPosition;
-    // Sweep the cutting section in world space, including the horse's actual displacement.
+    // 骑乘扫击按实际轨迹排除友军，马身与骑手只结算一次。
     // A target can take damage only once per swing, even across many physics frames.
     public static void ResolveBladeSweep(CharacterActor source, CharacterSkillDefinition skill,
         Vector3 fromInner, Vector3 fromTip, Vector3 inner, Vector3 tip, HashSet<ulong> hitTargets)
@@ -41,7 +41,7 @@ public static class AttackResolver
             {
                 if(result[C.ColliderKey].AsGodotObject() is not Node3D collider)continue;
                 var node=DamageTarget(collider);
-                if(node==source || node is not IAttackTarget target || hitTargets.Contains(node.GetInstanceId()))continue;
+                if(node==source || !ArmyBattle.CanHit(source,node) || node is not IAttackTarget target || hitTargets.Contains(node.GetInstanceId()))continue;
                 if(node is CharacterActor actor && actor.IsDefeated)continue;
                 Vector3 origin=source.CombatOrigin;
                 if(!HasClearPath(source,origin,node,HitFeedbackSettings.DefaultContactHeight))continue;
@@ -77,6 +77,7 @@ public static class AttackResolver
         }
     }
 
+    // 扇区索敌先过滤友军，避免友方抢占近战锁定、连招捕获或骑乘选侧。
     public static List<Node3D> TargetsInSector(CharacterActor source, Vector3 origin, float range, float arc, float height)
     {
         var targets = new List<Node3D>();
@@ -92,7 +93,7 @@ public static class AttackResolver
         {
             if (result[C.ColliderKey].AsGodotObject() is not Node3D collider) continue;
             var node=DamageTarget(collider);
-            if(node==source || node is not IAttackTarget target || !found.Add(node.GetInstanceId()))continue;
+            if(node==source || !ArmyBattle.CanHit(source,node) || node is not IAttackTarget target || !found.Add(node.GetInstanceId()))continue;
             if (node is CharacterActor actor && actor.IsDefeated) continue;
             Vector3 offset = TargetOrigin(node) - origin; offset.Y = 0;
             float distance = offset.Length();
@@ -113,7 +114,7 @@ public static class AttackResolver
         return source.GetWorld3D().DirectSpaceState.IntersectRay(ray).Count == 0;
     }
 
-    // 统一结算伤害与接触点，仅武将攻击者需要确认顿帧和怒气。
+    // 按阵营过滤并结算真实伤害，保留武将的命中停顿与怒气。
     public static bool ApplyHit(PhysicsBody3D source, Node3D node, IAttackTarget target,
         AttackKind kind, float damage, Vector3 direction, ImpactWeight weight, bool stopAttacker = true,
         HitReaction reaction = HitReaction.Standard, HitKnockback? knockback = null)
@@ -125,13 +126,17 @@ public static class AttackResolver
             node = mount.Rider;
             target = mount.Rider;
         }
-        if (node == source) return false;
+        if (node == source || !ArmyBattle.CanHit(source,node)) return false;
+        var battle = ArmyBattle.Of(source);
         var actor = node as CharacterActor;
+        float before = actor?.Health ?? (node as SoldierCombatant)?.Health ?? 0;
+        if (battle != null) damage = ArmyBattle.Scale(source, node, damage);
         float height = actor?.ContactHeight ?? HitFeedbackSettings.DefaultContactHeight;
         float reach = actor?.Mount?.BodyReach(-direction) ?? target.HitRadius;
         Vector3 point = TargetOrigin(node) + Vector3.Up * height - direction * reach;
         var hit = new DamageInfo(source, node, kind, damage, point, direction, weight, reaction, knockback);
         if (!target.ReceiveHit(hit)) return false;
+        battle?.Record(source, damage, before);
         if (source is CharacterActor attacker && GodotObject.IsInstanceValid(attacker)) attacker.ConfirmHit(hit, stopAttacker);
         return true;
     }

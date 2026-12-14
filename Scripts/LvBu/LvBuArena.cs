@@ -158,6 +158,7 @@ public partial class LvBuArena : Node3D
     }
     private void RefreshDemo()=>_demoButton.Text=_demo?C.DemoOn:C.DemoOff;
 
+    // 保留拖拽旋转和按键切换视角，忽略滚轮缩放。
     public override void _UnhandledInput(InputEvent @event)
     {
         if(@event is InputEventMouseButton mouse)
@@ -165,8 +166,6 @@ public partial class LvBuArena : Node3D
             if(mouse.ButtonIndex==MouseButton.Right)_orbit=mouse.Pressed;
             if(!mouse.Pressed)return;
             if(mouse.ButtonIndex==MouseButton.Left){_demo=false;RefreshDemo();StartAttack(false);}
-            if(mouse.ButtonIndex==MouseButton.WheelUp)_zoom=Mathf.Max(_headView?C.HeadMinZoom:C.MinZoom,_zoom-C.ZoomStep);
-            if(mouse.ButtonIndex==MouseButton.WheelDown)_zoom=Mathf.Min(C.MaxZoom,_zoom+C.ZoomStep);
         }
         if(@event is InputEventMouseMotion motion && _orbit)
         {_yaw-=motion.Relative.X*C.OrbitSensitivity;_pitch=Mathf.Clamp(_pitch+motion.Relative.Y*C.OrbitSensitivity,C.MinPitch,C.MaxPitch);}

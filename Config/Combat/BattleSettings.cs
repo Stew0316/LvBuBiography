@@ -16,7 +16,7 @@ public static class BattleSettings
     public const string HealthFormat = "{0}  {1:0}/{2:0}";
     public const string Defeated = "已战败 · 按 R 重新开始";
     public const string AiOn = "魏延 AI：开 F3", AiOff = "魏延 AI：关 F3";
-    public const string Help = "魏延会主动追击吕布 · F3 开关 AI · F2 控制魏延 · R 恢复血量与技能";
+    public const string Help = "F3 魏延参战 / 待命 · F2 换将 · R 恢复血量与技能";
     public const Key AiKey = Key.F3;
     public const string HealthBarNode = "WeiYanHealthBar";
     public static readonly Vector3 HealthOffset = new(0f, 3.1f, 0f);

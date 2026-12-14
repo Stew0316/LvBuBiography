@@ -12,7 +12,8 @@ public sealed class WeiYanCombatAi
     private bool _rearEpisode, _rearPending;
     public void Reset() { _wait = C.InitialDelay; _ultimateWait = WeiYanUltimateSettings.AiInitialDelay; _rearEpisode = _rearPending = false; }
 
-    public void Simulate(CharacterActor actor, CharacterActor target, float delta, float rate, bool enabled, HorseMount horse=null, HorseMount otherHorse=null)
+    // 混战以吕布为主要目标，也可转向近身士卒，原有招式仍遵循武将的冷却和动作。
+    public void Simulate(CharacterActor actor, Node3D target, float delta, float rate, bool enabled, HorseMount horse=null, HorseMount otherHorse=null)
     {
         if (delta <= 0 || rate <= 0) return;
         float elapsed = Mathf.Max(0, delta * rate - actor.HitStopRemaining);
@@ -20,14 +21,16 @@ public sealed class WeiYanCombatAi
         bool running = false;
         // Disabled AI and impact freeze retain recovery.
         if (enabled) { _wait = Mathf.Max(0, _wait - elapsed); _ultimateWait = Mathf.Max(0, _ultimateWait - elapsed); }
-        if (enabled && !actor.IsDefeated && !target.IsDefeated && !target.IsRecoveringFromFall)
+        var opponent = target as CharacterActor;
+        if (enabled && !actor.IsDefeated && actor.Battle?.Over != true &&
+            target is not SoldierCombatant { IsDefeated:true } && opponent is not ({ IsDefeated:true } or { IsRecoveringFromFall:true }))
         {
-            Vector3 offset = target.CombatOrigin - actor.CombatOrigin;
+            Vector3 offset = AttackResolver.TargetOrigin(target) - actor.CombatOrigin;
             offset.Y = 0;
             float distance = offset.Length();
-            float reach = target.Mount?.BodyReach(-offset) ?? target.HitRadius;
+            float reach = opponent?.Mount?.BodyReach(-offset) ?? ((IAttackTarget)target).HitRadius;
             float spacing = Mathf.Max(C.MeleeDistance, actor.HitRadius + reach + C.MeleeBodyGap);
-            if (distance > C.ArrivalTolerance && distance <= C.DetectionRange)
+            if (distance > C.ArrivalTolerance && distance <= (actor.Battle == null ? C.DetectionRange : ArmySettings.ChaseRange))
             {
                 float heading = Mathf.Atan2(offset.X, offset.Z);
                 float angle = Mathf.AngleDifference(actor.Heading, heading);
@@ -40,7 +43,7 @@ public sealed class WeiYanCombatAi
                 if(detour==Vector3.Zero)detour=HorseDetour(actor,target,otherHorse);
                 bool clear = detour == Vector3.Zero && HasLineOfSight(actor, target);
                 // A passing rider may already be well beyond the counter's reach.
-                bool inCounterRange = !target.IsMounted ||
+                bool inCounterRange = opponent?.IsMounted != true ||
                     (actor.GetSkill(WeiYanSkillSettings.TurnSlashId) is { } counter && distance <= counter.HitRange + reach);
                 if (_rearPending && rearThreat && clear && inCounterRange && actor.TryUseSkill(WeiYanSkillSettings.TurnSlashId))
                 {
@@ -54,7 +57,7 @@ public sealed class WeiYanCombatAi
                     actor.GetSkill(actor.Definition.SpecialSkill) != null && actor.GetCooldownRemaining(actor.Definition.SpecialSkill) <= 0;
                 bool canCleave = distance >= A.CleaveMinDistance && distance <= A.CleaveMaxDistance && actor.NextComboStep == 0;
                 // Hold position at close range. Contact must not make the AI yield to the player.
-                if (_wait <= 0 && _ultimateWait <= 0 && facing && clear && distance <= WeiYanUltimateSettings.AiRange && actor.NextComboStep == 0 && actor.TryUseUltimate())
+                if (opponent != null && _wait <= 0 && _ultimateWait <= 0 && facing && clear && distance <= WeiYanUltimateSettings.AiRange && actor.NextComboStep == 0 && actor.TryUseUltimate())
                 {
                     _wait = actor.GetSkillDuration(WeiYanUltimateSettings.SkillId);
                     _ultimateWait = WeiYanUltimateSettings.AiInterval;
@@ -85,13 +88,13 @@ public sealed class WeiYanCombatAi
 
     // After an ejection the empty horse may stand between the two fighters.
     // Follow the shortest visible route around its oriented body until the path clears.
-    internal static Vector3 HorseDetour(CharacterActor actor, CharacterActor target, HorseMount horse)
+    internal static Vector3 HorseDetour(CharacterActor actor, Node3D target, HorseMount horse)
     {
         if (horse == null || !horse.Visible || horse.Rider != null) return Vector3.Zero;
         var clearance = actor.Mount?.HitRadius ?? actor.Definition.ColliderRadius;
         var bounds = horse.LocalBody.Grow(clearance - C.ArrivalTolerance);
         var start = horse.ToLocal(actor.CombatOrigin);
-        var end = horse.ToLocal(target.CombatOrigin);
+        var end = horse.ToLocal(AttackResolver.TargetOrigin(target));
         start.Y = end.Y = bounds.GetCenter().Y;
         if (!bounds.IntersectsSegment(start, end)) return Vector3.Zero;
         var route = bounds.Grow(actor.IsMounted ? CavalrySettings.TurnClearance : A.HorseCornerClearance);
@@ -117,11 +120,7 @@ public sealed class WeiYanCombatAi
         return horse.GlobalBasis * step;
     }
 
-    private static bool HasLineOfSight(CharacterActor actor, CharacterActor target)
-    {
-        using var ray = PhysicsRayQueryParameters3D.Create(actor.CombatOrigin + Vector3.Up * A.SightHeight,
-            target.CombatOrigin + Vector3.Up * A.SightHeight, CharacterDefaults.GroundLayer);
-        ray.Exclude = new Godot.Collections.Array<Rid> { actor.GetRid(), target.GetRid() };
-        return actor.GetWorld3D().DirectSpaceState.IntersectRay(ray).Count == 0;
-    }
+    // 对武将和士卒使用同样的地形视线判定。
+    private static bool HasLineOfSight(CharacterActor actor, Node3D target)
+        => AttackResolver.HasClearPath(actor, actor.CombatOrigin, target, A.SightHeight);
 }

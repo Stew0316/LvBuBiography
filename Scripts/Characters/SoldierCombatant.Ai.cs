@@ -1,4 +1,5 @@
 using Godot;
+using G = LvBuBiography.SoldierGroupSettings;
 using A = LvBuBiography.SoldierAiSettings;
 using S = LvBuBiography.SoldierSettings;
 
@@ -7,8 +8,15 @@ namespace LvBuBiography;
 public partial class SoldierCombatant
 {
     private A.Profile _profile;
-    private Transform3D _home, _beforeView;
-    private CharacterActor _target;
+    private Transform3D _home, _beforeView, _spawn;
+    private SoldierDisplay _group;
+    private float _bearing, _orbit, _entryTime, _retry;
+    public bool InFront { get; internal set; }
+    internal float Bearing => _bearing;
+    internal bool CanEnter => !Ranged && !IsDefeated && !Staggered && _wait <= 0 && _retry <= 0;
+    public bool Busy => _striking || _shot is { Flying: true };
+    public string SoldierRole => _profile.Role.ToString();
+    private Node3D _target;
     private float _opening, _wait, _swing, _detour, _detourTime, _retreatTime;
     private bool _striking;
     private Vector3 _aim;
@@ -19,12 +27,18 @@ public partial class SoldierCombatant
     public int Hits { get; private set; }
     public float Travel { get; private set; }
     public float WindupRatio => IsWindingUp ? _swing / _profile.Windup : 0;
-    private bool Ranged => _profile.Role == A.Role.Archer;
+    internal bool Ranged => _profile.Role == A.Role.Archer;
 
-    // 复位时才返回初始站位，战斗中切换 AI 不瞬移士卒。
-    private void ResetBrain()
+    // 复位时重排站位，被动陪练的弓手、骑兵站在步卒外侧，切换 AI 时保留原地。
+    private void ResetBrain(bool activeGroup, bool original)
     {
-        _unit.Transform = _home;
+        _unit.Transform = Battle != null ? _rank : activeGroup || !original ? _spawn : _home;
+        if (Battle == null && !activeGroup && !original)
+        {
+            float radius = _mounted ? G.DrillRiderRadius : Ranged ? G.DrillArcherRadius : G.DrillRadius;
+            _unit.Position = Vector3.Back.Rotated(Vector3.Up, _bearing) * radius;
+        }
+        _orbit = _bearing;
         Attacks = Hits = 0;
         Travel = _detourTime = _detour = 0;
         StopFighting();
@@ -33,24 +47,31 @@ public partial class SoldierCombatant
     // 停战或换人时清除旧目标、出招和飞行物。
     internal void StopFighting()
     {
-        _target = null;
-        _opening = _profile.FirstMove;
+        InFront = false;
+        _entryTime = _retry = 0;
+        _target = Enemy = null;
+        _opening = Battle == null ? _profile.FirstMove : ArmySettings.SoldierWindup + _profile.FirstMove * ArmySettings.Stagger;
         _wait = _swing = _retreatTime = 0;
         _striking = false;
         _shot?.Cancel();
         RestMotion();
     }
 
-    // 近看保存交战位置与动作进度，返回后继续原来的回合。
+    // 近看改用原始贴图，返回后恢复阵营色、交战位置与动作进度。
     internal void Inspect(bool inspect, bool duel)
     {
         if (inspect)
         {
+            if (Battle != null) _model.MaterialOverride = _originalCloth;
             _beforeView = _unit.Transform;
             _unit.Transform = _home;
             DisplayMotion(0, 0, 0);
         }
-        else _unit.Transform = _beforeView;
+        else
+        {
+            _unit.Transform = _beforeView;
+            if (_uniform != null && Battle != null) _model.MaterialOverride = _uniform;
+        }
         SetActive(!inspect && !duel);
         if (!inspect) ApplyMotion();
         if (_shot != null) _shot.Visible = !inspect && !duel && _shot.Flying;
@@ -66,20 +87,20 @@ public partial class SoldierCombatant
     }
 
     // 统一沿用玩家闪避、受击停顿、坐骑承伤与战败判定。
-    private void DealDamage(Vector3 direction)
+    private void DealDamage(Node3D defender, Vector3 direction)
     {
-        if (AttackResolver.ApplyHit(this, _target, _target, AttackKind.BasicAttack, _profile.Damage,
+        if (defender is IAttackTarget target && AttackResolver.ApplyHit(this, defender, target, AttackKind.BasicAttack, _profile.Damage,
             direction, ImpactWeight.Light, stopAttacker: false)) Hits++;
     }
 
     // 扣除目标在接近方向上的半径，骑乘时按真实马身的侧面或前后端测量。
     private float Gap(Vector3 toward)
     {
-        float reach = _target.Mount?.BodyReach(-toward) ?? _target.HitRadius;
+        float reach = (_target as CharacterActor)?.Mount?.BodyReach(-toward) ?? ((IAttackTarget)_target).HitRadius;
         return toward.Length() - reach;
     }
 
-    // 锁定本次起手朝向，近战只在命中帧复查距离、朝向和遮挡。
+    // 出手帧就预留收招与冷却，防止击杀、换目标或中途受击让普攻提前恢复。
     private void AdvanceAttack(float dt, Vector3 toward)
     {
         float before = _swing;
@@ -87,6 +108,7 @@ public partial class SoldierCombatant
         if (before < _profile.Windup && _swing >= _profile.Windup)
         {
             Attacks++;
+            _wait = _profile.Recovery + _profile.Interval;
             if (Ranged)
             {
                 _shot ??= SoldierShot.Create(this);
@@ -95,7 +117,7 @@ public partial class SoldierCombatant
             else if (Gap(toward) <= _profile.Reach &&
                 GlobalBasis.Z.AngleTo(toward) <= Mathf.DegToRad(_profile.Arc) * S.Half &&
                 AttackResolver.HasClearPath(this, GlobalPosition, _target, A.RayHeight))
-                DealDamage(toward.Normalized());
+                DealDamage(_target, toward.Normalized());
         }
         if (_swing >= _profile.Windup + _profile.Recovery)
         {
@@ -156,43 +178,85 @@ public partial class SoldierCombatant
         return retreat ? -length : length;
     }
 
-    // 弓手被逼近时先拉开距离，靠墙时限制后撤时间，近战则在冷却期间继续追击。
+    // 以武将为圆心分配近、中、远三层站位，靠墙时将目标收回场内。
+    private Vector3 PostOffset(float radius, float angle)
+    {
+        var player = (CharacterActor)_target;
+        Vector3 center = player.CombatOrigin.Slide(Vector3.Up);
+        Vector3 outward = Vector3.Back.Rotated(Vector3.Up, angle);
+        float support = player.Mount?.BodyReach(outward) ?? player.HitRadius;
+        Vector3 post = center + outward * (radius + support);
+        var limits = CourtyardBuildSettings.GroundSize * S.Half;
+        post.X = Mathf.Clamp(post.X, -limits.X + G.OuterMargin, limits.X - G.OuterMargin);
+        post.Z = Mathf.Clamp(post.Z, -limits.Z + G.OuterMargin, limits.Z - G.OuterMargin);
+        return post - GlobalPosition.Slide(Vector3.Up);
+    }
+
+    // 获得队伍出手名额才启动攻击，未获准时保持原冷却进度。
+    private bool BeginStrike()
+    {
+        if (!AttackResolver.HasClearPath(this, GlobalPosition, _target, A.RayHeight) || !_group.TryBegin(this))
+            return false;
+        _striking = true;
+        _retreatTime = 0;
+        _swing = 0;
+        float height = (_target as CharacterActor)?.ContactHeight ?? ArmySettings.FootContact;
+        _aim = AttackResolver.TargetOrigin(_target) + Vector3.Up * height;
+        return true;
+    }
+
+    // 到达超时、遭到打断或收招后交还近身位置，下一位从外圈补上。
+    internal void RotateFront(float dt)
+    {
+        _retry -= dt;
+        if (!InFront) return;
+        _entryTime += dt;
+        if (_striking || (CanEnter && _entryTime < G.EntryTime)) return;
+        if (_entryTime >= G.EntryTime) _retry = G.RetryTime;
+        _entryTime = 0;
+        InFront = false;
+    }
+
+    // 近战沿空位围拢，弓手保持射距，骑兵收招后从侧面拉开再接近。
     private float Pursue(float dt, Vector3 toward)
     {
-        float angle = Face(toward, dt, out var clearance);
-        if (angle >= A.TurnTolerance && !clearance.IsZeroApprox()) return Walk(clearance, dt);
         float gap = Gap(toward);
         bool retreat = Ranged && gap < A.Retreat;
         _retreatTime = retreat ? _retreatTime + dt : 0;
-        bool close = gap <= _profile.Approach + A.StopTolerance;
-        bool ready = _wait <= 0 && angle < A.TurnTolerance && gap <= _profile.Reach &&
-            (!retreat || _retreatTime >= A.RetreatTime);
-        if (ready && (close || gap <= _profile.Reach - A.StopTolerance) &&
-            AttackResolver.HasClearPath(this, GlobalPosition, _target, A.RayHeight))
+        _orbit += dt * G.OrbitSpeed;
+        float bearing = _bearing + Mathf.Sin(_orbit) * G.Sidestep;
+        bool waiting = !Ranged && !InFront;
+        bool loop = _mounted && waiting && _wait > _profile.Interval - G.RepositionTime;
+        float radius = !waiting ? _profile.Approach : _mounted ? _profile.Approach + G.RiderLoop :
+            G.WaitRadius + (_profile.Role == A.Role.Spear ? G.SpearSpacing : 0);
+        if (loop) bearing += G.RiderArc;
+        var offset = PostOffset(radius, bearing);
+        float distance = offset.Length();
+        bool inReach = gap <= _profile.Reach - A.StopTolerance;
+        bool onSide = (-toward).AngleTo(Vector3.Back.Rotated(Vector3.Up, bearing)) < G.AimSlack;
+        bool ready = !waiting && inReach && _wait <= 0 && (!retreat || _retreatTime >= A.RetreatTime);
+        bool flanking = !Ranged && !onSide && distance > G.PostMargin && !inReach;
+        Vector3 heading = _mounted && (waiting || !inReach) && distance > G.PostMargin ? offset : toward;
+        float angle = Face(heading, dt, out var clearance);
+        if (angle >= A.TurnTolerance && !clearance.IsZeroApprox()) return Walk(clearance, dt);
+        if (ready && !flanking && angle < A.TurnTolerance && BeginStrike()) return 0;
+        if (retreat) return Walk(-toward.Normalized(), dt, true);
+        if (distance <= G.PostMargin && (inReach || waiting)) return 0;
+        if (_mounted && angle > G.HorseTurn) return 0;
+        var direction = distance > G.PostMargin ? offset.Normalized() : toward.Normalized();
+        if (flanking && gap < radius + G.WaitingGap)
         {
-            _striking = true;
-            _retreatTime = 0;
-            _swing = 0;
-            _aim = _target.CombatOrigin + Vector3.Up * _target.ContactHeight;
-            return 0;
+            var side = Vector3.Up.Cross(toward).Normalized();
+            direction = side.Dot(offset) > 0 ? side : -side;
         }
-        if (!retreat && close && !ready) return 0;
-        if (angle > A.AimTolerance && !_mounted) return 0;
-        Vector3 direction = toward.Normalized();
-        if (retreat) direction = -direction;
-        else if (close) direction = Vector3.Up.Cross(direction);
-        else if (_mounted && angle > A.AimTolerance)
-        {
-            if (angle > Mathf.Pi * S.Half) return 0;
-            direction = GlobalBasis.Z;
-        }
-        return Walk(direction, dt, retreat);
+        return Walk(direction, dt, !_mounted && direction.Dot(toward) < 0);
     }
 
     // 决策、在途投射物和表现共用演武场时钟，返回实际行程驱动马的步态。
     internal float Fight(float dt, CharacterActor player)
     {
         if (!_active || IsDefeated) return 0;
+        if (Battle != null) return FightArmy(dt);
         if (player == null || player.IsDefeated || player.IsRecoveringFromFall)
         {
             if (_target != null) StopFighting();
@@ -200,19 +264,24 @@ public partial class SoldierCombatant
         }
         if (_target != player)
         {
-            StopFighting();
+            if (_target != null) StopFighting();
             _target = player;
         }
         Vector3 toward = player.CombatOrigin - GlobalPosition;
         toward.Y = 0;
-        if (_shot is { Flying: true } && _shot.Advance(dt, player, out var incoming)) DealDamage(incoming);
+        if (_shot is { Flying: true } && _shot.Advance(dt, out var incoming) == player) DealDamage(player, incoming);
         _detourTime -= dt;
         _wait -= dt;
         _opening -= dt;
         float distance = 0;
         if (_striking) AdvanceAttack(dt, toward);
-        else if (_opening <= 0 && _hitAge >= _recoilTime && toward.Length() <= A.AggroRange && !toward.IsZeroApprox())
-            distance = Pursue(dt, toward);
+        else if (!Staggered)
+        {
+            Vector3 aside = _group.PlayerHorse?.PassageFor(GlobalPosition, HitRadius) ?? Vector3.Zero;
+            if (!aside.IsZeroApprox()) distance = Walk(aside, dt);
+            else if (_opening <= 0 && toward.Length() <= A.AggroRange && !toward.IsZeroApprox())
+                distance = Pursue(dt, toward);
+        }
         AnimateMotion(dt, distance);
         return Mathf.Abs(distance);
     }

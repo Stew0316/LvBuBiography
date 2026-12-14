@@ -5,6 +5,7 @@ namespace LvBuBiography;
 
 public partial class CharacterActor : IAttackTarget
 {
+    internal ArmyBattle Battle { get; set; }
     public float Health { get; private set; }
     public bool IsDefeated => Health <= 0;
     public float HitRadius => IsMounted?Mount.HitRadius:Definition.ColliderRadius;
@@ -33,9 +34,10 @@ public partial class CharacterActor : IAttackTarget
             CombatOrigin + Vector3.Up * ContactHeight,
             GlobalBasis * Vector3.Forward.Rotated(Vector3.Up, Heading), ImpactWeight.Light));
 
-    // 结算伤害，致命一击时保留当前姿态并交给倒地流程。
+    // 先排除友军和已结束的战局，致命一击保留姿态交给倒地流程。
     public bool ReceiveHit(DamageInfo hit)
     {
+        if (Battle?.Over == true || (hit.Attacker != null && !ArmyBattle.CanHit(hit.Attacker, this))) return false;
         if (IsDefeated || IsRecoveringFromFall || IsDodgeInvulnerable || hit.Damage<=0) return false;
         Health = Mathf.Max(0, Health - hit.Damage);
         if (IsDefeated && Definition.HasDefeatEffect && !IsMounted) CaptureDefeatPose();

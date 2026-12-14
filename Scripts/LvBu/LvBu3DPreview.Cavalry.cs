@@ -41,13 +41,13 @@ public partial class LvBu3DPreview
         ResetActor(false);
     }
 
-    // 准备本轮对练场地，让双方骑上各自选定的马。
+    // 双骑和混战都收起木桩，双骑模式还要让两名武将直接上马。
     private void ResetDuel(bool demo)
     {
         if(demo)_duel=false;
         _cavalryAi.Reset();
-        _dummy.SetActive(!_duel);
-        _trainingHelp.Text=TrainingDummySettings.Help;
+        _dummy.SetActive(!_duel && !_armyMode);
+        _trainingHelp.Text=_armyMode?ArmySettings.Goal:TrainingDummySettings.Help;
         if(!_duel)return;
         var enemy=_enemyHorse.Profile;
         _trainingHelp.Text=string.Format(C.DuelOpponent,_weiYan.Definition.DisplayName,enemy.DisplayName,enemy.ImpactPower,enemy.Stability);
@@ -55,10 +55,12 @@ public partial class LvBu3DPreview
         _enemyHorse.BeginDuel(_weiYan,C.EnemyStart,C.EnemyHeading,true);
     }
 
-    // 切换对练 AI 并重置步战与骑战的出招计时。
+    // 只切换当前模式的魏延 AI，并清除上一轮的出招计时。
     private void ToggleAi()
     {
-        _combatAiEnabled=!_combatAiEnabled;
+        if(_armyMode)_armyOpponent=!_armyOpponent;
+        else if(_soldiers!=null && !_duel)_groupOpponent=!_groupOpponent;
+        else _combatAiEnabled=!_combatAiEnabled;
         _weiYanAi.Reset();_cavalryAi.Reset();
     }
 
@@ -100,12 +102,12 @@ public partial class LvBu3DPreview
         parent.AddChild(_staminaBar);
     }
 
-    // 刷新双方的选择权限、当前坐骑属性和剩余耐力。
+    // 混战和双骑锁定吕布，同时刷新坐骑与耐力面板。
     private void UpdateHorseStats()
     {
         if(_duelButton==null)return;
         _duelButton.Text=_duel?C.LeaveDuel:C.StartDuel;
-        _switchButton.Disabled=_duel;
+        _switchButton.Disabled=_duel || _armyMode;
         if(_duel)_aiHelp.Text=C.DuelHelp;
         var profile=_horse.Profile;
         _profilePicker.Visible=_actor==_lvBu;

@@ -10,7 +10,7 @@ public static class LvBuDemo
     public const string Subtitle = "雷霆 · 方天画戟";
     public const string Eyebrow = "武将演武  /  CHARACTER STUDY 01";
     public const string Description = "赤翎金甲，执戟引雷。\n在演武台上试试身法与雷霆斩。";
-    public const string Help = "W A S D / 方向键     移动\n鼠标左键 / J          挥戟\n空格 / K                 雷霆斩\nShift                       奔跑\n鼠标右键拖动         旋转视角\n滚轮                         缩放\nH                             头部 / 全身\nR                              复位";
+    public const string Help = "W A S D / 方向键     移动\n鼠标左键 / J          挥戟\n空格 / K                 雷霆斩\nShift                       奔跑\n鼠标右键拖动         旋转视角\nH                             头部 / 全身\nR                              复位";
     public const string Footer = "虎牢关 · 演武场     /     赤翎 · 玄甲 · 雷光";
     public const string Ready = "待命  /  READY";
     public const string Moving = "行军  /  MOVE";

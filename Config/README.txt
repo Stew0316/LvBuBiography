@@ -244,3 +244,25 @@ JueYing.tres 引用 Resource/Mounts/JueYing/JueYingRiding.glb，使用黑色马�
 魏延的选马列表包含其默认坐骑，以及 HorseProfileSettings.Choices 中指定了 RidingModel 的坐骑。更换坐骑时模型和属性一同切换。
 调试构建下，普通马用 --validate-ordinary 验证换马、步态与骑姿，用 --capture-ordinary 录制试骑。绝影对应 --validate-jueying 和 --capture-jueying。报告和预览分别位于 Build/Horse/Ordinary 和 Build/Horse/JueYing。
 使用 --validate-cavalry 检查各匹马的实测速度、冲撞、落马、召马、耐力及双骑对战。使用 --capture-cavalry 录制。脚本位于 Build/Validation/LvBu3DPreview.CavalryValidation.cs，报告、截图与预览位于 Build/Mount/Cavalry。
+
+演武院群战
+
+Scene/LvBu3DPreview.tscn 默认由吕布面对 6 名刀盾兵、4 名枪兵、4 名弓箭手和 2 名骑兵。魏延在场边待命，按 F3 可让他参战。F2 换将后士卒会转向当前操控的武将。F4 双骑对练期间士兵退出交互，魏延的对练开关单独保留。
+按 T 切换士兵 AI，保留当前站位与血量。关闭后再按 R 可练习攻击固定目标，第一匹马恢复巡场。按 V 近看四个原型，再按 V 或 Esc 回到原战局。全景与近看均跟随当前武将，滚轮缩放已禁用，保留近看与全景切换按钮。
+前排最多 4 人，最多 2 名近战和 1 名弓手同时出招。外围士卒轮换补位，普攻保留各兵种原有的冷却和动作，头顶只显示血量与失血。按 C 横扫可同时击飞多名步卒。骑兵受重击会后退。上马后小跑可推开步卒，按住 Shift 疾驰冲撞会造成伤害。
+右上角统计本轮击破、连击和最高连击。每次对士卒造成有效命中计一次，骑手与马身共用同一目标。超过 2.35 秒未命中会结束本次连击。暂停或展示期间计时停止，按 R 复位清空本轮统计。
+
+Combat/SoldierGroupSettings.cs    编队、出手人数、站位、受击位移、倒地时间和连击统计
+Combat/SoldierAiSettings.cs       各兵种速度、攻击距离、起手、恢复、冷却与伤害
+Scenes/Soldiers/SoldierSettings.cs  血量、碰撞、血条、展示与巡场
+Scenes/Courtyard/CourtyardBuildSettings.cs  34 × 26 场地、围墙与外围摆设。石砖按材质合批。烘焙时使用图形模式。
+
+演武院两军混战
+
+在 Scene/LvBu3DPreview.tscn 按 M 或点击“两军混战”进入，再按 M 返回围攻。吕布军为红方，魏延军为蓝方。每军有 3 名刀盾兵、2 名枪兵、2 名弓箭手和 1 名骑兵。玩家只操控吕布，混战时禁用 F2 换将。两军会各自接敌，魏延追击吕布并处理近身的敌兵。F3 和 T 可分别切换魏延与双方士卒的 AI。点击左上角“演武设置”可选马或进入双骑对练。按 V 近看时暂停战局，返回后继续。
+武将对士卒的伤害乘 1.7，士卒对武将的伤害乘 0.7，结果取整。双方武将单挑与士卒间的伤害沿用原值。友军保留碰撞，近战、坐骑冲撞和技能均不会伤害友军。弓手射出的箭会越过友军，并可被前面的敌军拦下。普通攻击没有读条，出手后的剩余冷却会保留。
+顶部显示主将生命和存活士卒。击败魏延获胜，吕布战败则失败，士卒全灭仍可继续战斗。结算统计吕布击破的士卒、实际造成的伤害、对士卒的最高连击和双方折损。按 R 清零战绩并重开，保留本模式的 AI 开关。返回围攻时恢复进入混战前的士卒开关。
+
+Combat/ArmySettings.cs    双方站位、人数限制、伤害倍率、镜头、军旗与界面
+Scenes/Soldiers/ArmyUniform.gdshader    保留原贴图，按阵营给士卒的衣甲着色
+Scenes/Courtyard/CourtyardFlag.gdshader    演武院旗帜的风动与阵营配色

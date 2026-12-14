@@ -20,7 +20,7 @@ public static class SoldierAiSettings
 
     public const Key Toggle = Key.T;
     public const string On = "士兵 AI  开  T", Off = "士兵 AI  关  T";
-    public const float AggroRange = 20f, Retreat = 3.6f, RetreatSpeed = .75f, RetreatTime = .94f, StopTolerance = .065f;
+    public const float AggroRange = 44f, Retreat = 3.6f, RetreatSpeed = .75f, RetreatTime = .94f, StopTolerance = .065f;
     public const float TurnTolerance = .24f, AimTolerance = .35f, DelayAfterHit = .42f;
     public const float AvoidTime = .55f, RayHeight = 1.05f, TravelStep = .10f;
     public static readonly float[] Detours = { .52f, 1.06f, 1.54f, 1.94f };

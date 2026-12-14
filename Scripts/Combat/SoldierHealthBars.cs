@@ -24,21 +24,23 @@ public partial class SoldierHealthBars : Control
             var origin = Camera.UnprojectPosition(anchor)
                 - new Vector2(S.BarSize.X * S.Half, S.BarSize.Y + S.BarGap);
             var bar = new Rect2(origin.Round(), S.BarSize);
-            DrawBar(bar, unit.HealthRatio, unit.LossRatio);
+            DrawBar(bar, unit.HealthRatio, unit.LossRatio, unit.Side);
         }
     }
 
-    // 暗底细金边与红色血量，失去的部分先亮起再回落。
-    private void DrawBar(Rect2 rect, float health, float loss)
+    // 混战以红蓝标记归属，保留近期失血的浅色残影。
+    private void DrawBar(Rect2 rect, float health, float loss, ArmySide side)
     {
+        var fill = side == ArmySide.Blue ? ArmySettings.Blue : side == ArmySide.Red ? ArmySettings.Red : S.BarFill;
+        var rim = side == ArmySide.Blue ? ArmySettings.BlueTrim : side == ArmySide.Red ? ArmySettings.RedTrim : S.BarTrim;
         DrawRect(rect, S.BarOutline);
-        DrawRect(rect.Grow(-S.BarBorder), S.BarTrim);
+        DrawRect(rect.Grow(-S.BarBorder), rim);
         var inner = rect.Grow(-S.BarInset);
         DrawRect(inner, BattleSettings.HealthBackground);
         float width = Mathf.Round(inner.Size.X * health);
         if (loss > health)
             DrawRect(new Rect2(inner.Position, new Vector2(inner.Size.X * loss, inner.Size.Y)), HitFeedbackSettings.FlashColor);
-        DrawRect(new Rect2(inner.Position, new Vector2(width, inner.Size.Y)), S.BarFill);
-        DrawRect(new Rect2(inner.Position, new Vector2(width, S.BarBorder)), S.BarLight);
+        DrawRect(new Rect2(inner.Position, new Vector2(width, inner.Size.Y)), fill);
+        DrawRect(new Rect2(inner.Position, new Vector2(width, S.BarBorder)), side == ArmySide.None ? S.BarLight : rim);
     }
 }

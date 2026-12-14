@@ -24,6 +24,7 @@ public partial class CharacterHealthBar : Control
         AddChild(_label);
     }
 
+    // 混战时敌将头顶的血量颜色与所属部队一致。
     public override void _Draw()
     {
         if (!IsInstanceValid(Actor)) return;
@@ -32,7 +33,7 @@ public partial class CharacterHealthBar : Control
         Vector2 inner = C.HealthBarSize - inset / CharacterDefaults.Half;
         DrawRect(new Rect2(inset, inner), C.HealthBackground);
         inner.X *= Mathf.Clamp(Actor.Health / Actor.Definition.MaxHealth, 0, CharacterDefaults.Unit);
-        DrawRect(new Rect2(inset, inner), C.HealthFill);
+        DrawRect(new Rect2(inset, inner), Actor.Battle?.SideOf(Actor) == ArmySide.Blue ? ArmySettings.Blue : C.HealthFill);
     }
 
     public override void _Process(double delta)

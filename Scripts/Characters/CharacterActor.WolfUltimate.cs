@@ -37,9 +37,11 @@ public partial class CharacterActor
         return WolfForward * distance / movementDelta;
     }
 
+    // 目标退场或战局结束时立即释放连击捕获。
     private bool ValidWolfTarget()
     {
         if (!GodotObject.IsInstanceValid(_wolfTarget) || !_wolfTarget.IsInsideTree()) return false;
+        if (!ArmyBattle.CanHit(this,_wolfTarget)) return false;
         if (_wolfTarget is CharacterActor actor && (actor.IsDefeated || actor._comboCaptor != this)) return false;
         return AttackResolver.TargetOrigin(_wolfTarget).DistanceTo(CombatOrigin) <= U.MaxCaptureDistance &&
             AttackResolver.HasClearPath(this, GlobalPosition, _wolfTarget, HitFeedbackSettings.DefaultContactHeight);

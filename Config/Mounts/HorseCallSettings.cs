@@ -15,7 +15,7 @@ public static class HorseCallSettings
     public const float FollowDistance=0.65f, StuckTime=0.30f, GiveUpTime=1.5f;
     public const float GroundGap=0.012f, MaxStep=0.31f, StrideRamp=1.1f;
     public const float RouteMargin=0.065f, ScreenPadding=2.2f;
-    public const float EntranceLane=4.2f, InsideGate=3.95f;
+    public const float EntranceLane=7.8f, InsideGate=10.3f;
     public static readonly int[] SideSigns={1,-1};
     public static readonly float[] LaneOffsets={0,-EntranceLane,EntranceLane};
     public static readonly float[] BypassOffsets={2.1f,-2.1f,3.4f,-3.4f};
@@ -23,7 +23,7 @@ public static class HorseCallSettings
     // Exterior points on the open side of the courtyard. Only use a point
     // if the whole horse fits beyond the edge of the current camera.
     public static readonly Vector2[] Approaches={
-        new(-11,14),new(7,17),new(12,15),new(-5,17),
+        new(-11,17),new(7,17),new(12,17),new(-5,17),
         new(-15,16),new(2.5f,20),new(15,18),new(-8,20),new(9,20),new(-19,19),new(19,19)
     };
 }

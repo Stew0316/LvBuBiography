@@ -10,9 +10,11 @@ public partial class LvBu3DPreview
     private Button _attackButton, _thunderButton;
     private Label _characterSubtitle, _aiHelp;
     private readonly WeiYanCombatAi _weiYanAi = new();
-    private bool _combatAiEnabled = true;
+    private bool _combatAiEnabled = true, _groupOpponent;
+    private bool OpponentEnabled => _armyMode ? _armyOpponent : _soldiers != null && !_duel ? _groupOpponent : _combatAiEnabled;
     private Button _aiButton;
 
+    // 群战开局让魏延在场边待命，可用 F3 单独参战。
     private void BuildWeiYan()
     {
         if(CharacterOverride!=null)return;
@@ -24,7 +26,7 @@ public partial class LvBu3DPreview
         definition.TurnSpeed=_lvBu.Definition.TurnSpeed;
         definition.Gravity=_lvBu.Definition.Gravity;
         _weiYan=GD.Load<PackedScene>(CharacterDefaults.BaseScene).Instantiate<CharacterActor>();
-        _weiYan.Name=W.NodeName;_weiYan.Definition=definition;_weiYan.Position=W.Spawn;
+        _weiYan.Name=W.NodeName;_weiYan.Definition=definition;_weiYan.Position=CompanionStart;
         AddChild(_weiYan);_weiYan.SetHeading(C.Heading);_weiYan.FillArenaRage();
         _weiYan.TrailSampled+=(inner,tip)=>{if(!_weiYan.IsWolfUltimate)_bladeFx.AddTrail(inner,tip);};
         _weiYan.SkillImpacted+=(skill,point)=>{if(skill.BladeWave)_bladeFx.Launch(_weiYan);};
@@ -33,33 +35,37 @@ public partial class LvBu3DPreview
 
     private CharacterActor Companion=>_weiYan==null?null:(_actor==_weiYan?_lvBu:_weiYan);
 
+    // 混战和双骑中固定操控吕布，其他模式仍可换将。
     private void SwitchCharacter()
     {
-        if(_duel || _weiYan==null || _actor.IsActing || _actor.IsCombatLocked)return;
+        if(_armyMode || _duel || _weiYan==null || _actor.IsActing || _actor.IsCombatLocked)return;
         _actor.Velocity=Vector3.Zero;
         _actor=Companion;
         _demo=false;_demoTime=0;_demoAttack=-1;
         _fx?.Clear();_bladeFx?.Clear();UpdateCamera();UpdateCharacterControls();
     }
 
+    // 群战与双骑对练各自保留魏延的开关状态。
     private void SimulateCompanion(float delta,float rate)
     {
         if(_duel && _weiYan.IsMounted)
         {
-            _cavalryAi.Simulate(_enemyHorse,_lvBu,_horse,delta,rate,_combatAiEnabled && !_demo);
+            _cavalryAi.Simulate(_enemyHorse,_lvBu,_horse,delta,rate,OpponentEnabled && !_demo);
             return;
         }
         if(_duel)_enemyHorse.Simulate(delta,Vector3.Zero,false,false,rate);
         if(Companion==_weiYan && _weiYan!=null)
-            _weiYanAi.Simulate(_weiYan,_lvBu,delta,rate,_combatAiEnabled && !_demo,_horse,_duel?_enemyHorse:null);
+            _weiYanAi.Simulate(_weiYan,_soldiers?.Battle?.WeiTarget() ?? _lvBu,delta,rate,OpponentEnabled && !_demo,_horse,_duel?_enemyHorse:null);
         else Companion?.Simulate(delta,Vector3.Zero,false,rate);
     }
 
+    // 重置两位武将并按当前演武模式选择魏延的站位。
     private void ResetCompanion()
     {
         if(_weiYan==null)return;
         _weiYanAi.Reset();
-        _lvBu.ResetActor(C.Start,C.Heading);_weiYan.ResetActor(W.Spawn,C.Heading);
+        _lvBu.ResetActor(_armyMode?ArmySettings.GeneralStart:C.Start,_armyMode?Mathf.Pi*C.Half:C.Heading);
+        _weiYan.ResetActor(CompanionStart,_armyMode?-Mathf.Pi*C.Half:C.Heading);
         UpdateCamera();
     }
 
@@ -70,6 +76,7 @@ public partial class LvBu3DPreview
         button.Text=cooldown>0?string.Format(BattleSettings.CooldownFormat,label,cooldown):label;
         button.Disabled=_paused || _actor.IsDefeated || _actor.IsCombatLocked || _actor.IsActing || cooldown>0;
     }
+    // 刷新当前模式的 AI 开关、技能与武将状态。
     private void UpdateCharacterControls()
     {
         UpdateGourdHud();
@@ -82,7 +89,7 @@ public partial class LvBu3DPreview
         UpdateOrdinarySkillButton(_dashButton,LvBuSkillSettings.DashId,LvBuSkillSettings.DashLabel);
         UpdateOrdinarySkillButton(_turnSlashButton,WeiYanSkillSettings.TurnSlashId,WeiYanSkillSettings.TurnSlashLabel);
         UpdateOrdinarySkillButton(_groundCleaveButton,WeiYanSkillSettings.GroundCleaveId,WeiYanSkillSettings.GroundCleaveLabel);
-        _helpLabel.Text=isWeiYan?W.Help:hasNewSkills?LvBuSkillSettings.Help:HelpText;
+        _helpLabel.Text=_armyMode?ArmySettings.Actions:isWeiYan?W.Help:hasNewSkills?LvBuSkillSettings.Help:HelpText;
         _ultimateButton.Visible=_rageBar.Visible=_actor.SupportsUltimate;
         _ultimateButton.Disabled=_paused || !_actor.CanUseUltimate;
         _ultimateButton.Text=isWeiYan ? (_actor.Rage>=WarGodSettings.MaxRage?WeiYanUltimateSettings.ReadyLabel:string.Format(WeiYanUltimateSettings.RageFormat,_actor.Rage,WarGodSettings.MaxRage)) :
@@ -97,8 +104,8 @@ public partial class LvBu3DPreview
         _thunderButton.Disabled=_paused || _actor.IsDefeated || _actor.IsCombatLocked || _actor.IsActing || cooldown>0 || _actor.GetSkill(_actor.Definition.SpecialSkill)==null;
         if(_aiButton!=null)
         {
-            _aiButton.Text=_combatAiEnabled?BattleSettings.AiOn:BattleSettings.AiOff;
-            _aiHelp.Text=_actor.IsMounted?MountedCombatSettings.CombatHelp:BattleSettings.Help;
+            _aiButton.Text=OpponentEnabled?BattleSettings.AiOn:BattleSettings.AiOff;
+            _aiHelp.Text=_armyMode?ArmySettings.Help:_actor.IsMounted?MountedCombatSettings.CombatHelp:BattleSettings.Help;
         }
         _skinButton.Disabled=_actor.Definition.DefaultSkin==null;
         _characterSubtitle.Text=isWeiYan?W.Subtitle:PreviewSubtitle;
@@ -108,5 +115,3 @@ public partial class LvBu3DPreview
         UpdateRidingControls();UpdateHorseStats();
     }
 }
-
-

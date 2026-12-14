@@ -11,6 +11,8 @@ public partial class SoldierShot : Node3D
     private Vector3 _start, _velocity;
     private float _time, _duration;
     private PhysicsRayQueryParameters3D _ray;
+    private SoldierCombatant _shooter;
+    private Godot.Collections.Array<Rid> _drillSkip;
 
     // 参照 effect 的箭矢亮边和尾迹配色，使用世界坐标独立于弓手的后续走位。
     internal static SoldierShot Create(SoldierCombatant shooter)
@@ -22,7 +24,8 @@ public partial class SoldierShot : Node3D
         shot._ray = PhysicsRayQueryParameters3D.Create(Vector3.Zero, Vector3.Up, D.GroundLayer | D.ActorLayer);
         var skip = new Godot.Collections.Array<Rid>();
         foreach (var ally in shooter.GetParent().GetParent<SoldierDisplay>().Combatants) skip.Add(ally.GetRid());
-        shot._ray.Exclude = skip;
+        shot._drillSkip = skip;
+        shot._shooter = shooter;
         return shot;
     }
 
@@ -38,9 +41,10 @@ public partial class SoldierShot : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
 
-    // 出手后维持已锁定的方向，给走位和闪避留下窗口。
+    // 每次发射更新友方排除列表，固定瞄准方向以便走位或闪避。
     internal void Launch(Vector3 start, Vector3 aim)
     {
+        _ray.Exclude = _shooter.Battle?.FriendlyBodies(_shooter) ?? _drillSkip;
         _start = start;
         _duration = Mathf.Max(A.TravelStep, start.DistanceTo(aim)) / A.ShotSpeed;
         _velocity = (aim - start) / _duration;
@@ -51,7 +55,7 @@ public partial class SoldierShot : Node3D
     }
 
     // 扫描前后两帧之间的弧线段，地形、木桩和其他武将都能阻挡飞行物。
-    internal bool Advance(float dt, CharacterActor target, out Vector3 direction)
+    internal Node3D Advance(float dt, out Vector3 direction)
     {
         _time += dt;
         float t = _time / _duration;
@@ -63,13 +67,13 @@ public partial class SoldierShot : Node3D
         if (collision.Count > 0)
         {
             Cancel();
-            return collision[AttackSettings.ColliderKey].AsGodotObject() is Node3D body &&
-                AttackResolver.DamageTarget(body) == target;
+            return collision[AttackSettings.ColliderKey].AsGodotObject() is Node3D body ?
+                AttackResolver.DamageTarget(body) : null;
         }
         if (GlobalPosition != next) LookAt(next);
         GlobalPosition = next;
         if (_time >= A.ArrowLife) Cancel();
-        return false;
+        return null;
     }
 
     // 复位、切换武将或弓手退场时清掉残留投射物。

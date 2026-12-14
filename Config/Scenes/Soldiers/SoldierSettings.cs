@@ -5,8 +5,8 @@ namespace LvBuBiography;
 // 士卒展示、巡场、受击与头顶血条的参数。
 public static class SoldierSettings
 {
-    public const string Display = "SoldierDisplay", Mounted = "Mounted", Horse = "Mounted/Horse";
-    public const string Rider = "Mounted/Rider", Ride = "Ride", Breath = "Breath";
+    public const string Display = "SoldierDisplay", Mounted = "Mounted", Horse = "Horse";
+    public const string Rider = "Rider", Ride = "Ride", Breath = "Breath";
     public static readonly string[] Units = { "Cavalry/Cavalry", "Infantry/Infantry", "Archer/Archer", "Mounted/Rider/Cavalry" };
     public const string Trot = "Trot", Open = "小兵展示  V", Close = "返回演武场  V";
     public const Key ViewKey = Key.V;
@@ -27,7 +27,7 @@ public static class SoldierSettings
     public const float RiderRadius = 0.43f, RiderHeight = 1.55f, RiderBase = 1.1f;
     public const float WalkClearance = 0.003f, FadeTime = 0.48f;
     public const float BarHeight = 2.11f, BarGap = 5f, BarBorder = 1f, BarInset = 2f;
-    public static readonly Vector2 BarSize = new(64f, 9f);
+    public static readonly Vector2 BarSize = new(50f, 8f);
     public static readonly Color BarOutline = new("211810ef"), BarTrim = new("c1a375");
     public static readonly Color BarFill = new("cf4036"), BarLight = new("ff8c6c");
     public const float LossHold = 0.18f, LossDrain = 0.33f;

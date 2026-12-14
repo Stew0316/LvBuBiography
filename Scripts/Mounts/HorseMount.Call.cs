@@ -16,6 +16,23 @@ public partial class HorseMount
     private Vector3? _via;
     private bool _waitingForRoute;
 
+    internal SoldierDisplay Formation { get; set; }
+
+    // 召马过程中让会移动的士卒避开马身、马头和上马位置，实际移动仍检测碰撞。
+    internal Vector3 PassageFor(Vector3 position, float radius)
+    {
+        if (!IsCalling) return Vector3.Zero;
+        Vector3 start = Flat(GlobalPosition), end = Flat(_via ?? _goal);
+        Vector3 point = Flat(position);
+        Vector3 line = (end - start).Normalized();
+        if (line.IsZeroApprox()) return Vector3.Zero;
+        end += line * SoldierGroupSettings.HeadRoom;
+        Vector3 away = point - Geometry3D.GetClosestPointToSegment(point, start, end);
+        if (away.Length() > radius + SoldierGroupSettings.Passage) return Vector3.Zero;
+        return away.IsZeroApprox() ? Vector3.Up.Cross(line) : away.Normalized();
+    }
+
+    // 从场外或马匹当前的位置选择可达的召马路线。
     public bool TryCall(CharacterActor actor,Camera3D camera)
     {
         if(!CanInteract(actor) || CanMount(actor))return false;
@@ -69,15 +86,18 @@ public partial class HorseMount
         PlayGait(R.IdleClip);
     }
 
-    // Aim the last leg tangent to the rider's boarding circle. This brings
-    // the stirrup to the player without driving the horse's head into them.
+    // 规划时允许主动避让的编队让路，墙体、待命士卒和其他角色仍然阻挡路线。
     private bool PlanApproach(Vector3 start)
     {
         var target=_caller.GlobalPosition;
+        var excluded=new Godot.Collections.Array<Rid>{GetRid()};
+        if(Formation?.AiEnabled==true)
+            foreach(var unit in Formation.Combatants)excluded.Add(unit.GetRid());
+        var sight=new Godot.Collections.Array<Rid>(excluded){_caller.GetRid()};
         using var box=new BoxShape3D();
         using var query=new PhysicsShapeQueryParameters3D{
             Shape=box,CollisionMask=D.GroundLayer|D.ActorLayer,Margin=R.QueryMargin,
-            Exclude=new Godot.Collections.Array<Rid>{GetRid()}};
+            Exclude=excluded};
         var space=GetWorld3D().DirectSpaceState;
         bool Clear(Vector3 a,Vector3 b)
         {
@@ -104,7 +124,7 @@ public partial class HorseMount
                 stop.Y=target.Y;
                 if(!Clear(last,stop))continue;
                 using var ray=PhysicsRayQueryParameters3D.Create(target+Vector3.Up,stop+Vector3.Up,D.GroundLayer|D.ActorLayer);
-                ray.Exclude=new Godot.Collections.Array<Rid>{GetRid(),_caller.GetRid()};
+                ray.Exclude=sight;
                 if(space.IntersectRay(ray).Count!=0)continue;
                 _via=turn?last:null;_goal=stop;_trackedPosition=target;_routeDelay=C.RetryDelay;
                 float travel=Flat(last-start).Length()+Flat(stop-last).Length();
