@@ -46,7 +46,9 @@ public partial class MartialSkillFx : Node3D
     {
         _clock += delta;
         var skill = actor.ActiveSkill;
-        if (skill?.Id == LvBuSkillSettings.SweepId && actor.ActionPhase >= skill.TrailStartPhase && actor.ActionPhase <= skill.TrailEndPhase)
+        bool isSweep = skill != null && (skill.Id == LvBuSkillSettings.SweepId ||
+            skill.Id == HeavyAttackSettings.DeriveSweepId || skill.Id == HeavyAttackSettings.SpinSweepId);
+        if (isSweep && actor.ActionPhase >= skill.TrailStartPhase && actor.ActionPhase <= skill.TrailEndPhase)
         {
             float progress = Mathf.Clamp((actor.ActionPhase - skill.TrailStartPhase) / (skill.TrailEndPhase - skill.TrailStartPhase), 0, D.Unit);
             _sweepCenter = actor.GlobalPosition + Vector3.Up * C.Height;

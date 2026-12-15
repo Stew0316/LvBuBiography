@@ -102,6 +102,12 @@ public partial class LvBu3DPreview
         float cooldown=_actor.GetCooldownRemaining(_actor.Definition.SpecialSkill);
         if(cooldown>0)_thunderButton.Text=string.Format(BattleSettings.CooldownFormat,_thunderButton.Text,cooldown);
         _attackButton.Disabled=_paused || _actor.IsDefeated || _actor.IsCombatLocked || _actor.Definition.Skills.Count==0;
+        _heavyButton.Visible=!_actor.IsMounted && _actor.SupportsHeavyAttack;
+        _heavyButton.Text=_actor.IsChargeReady?HeavyAttackSettings.ChargedLabel:_actor.IsChargingHeavy?string.Format(HeavyAttackSettings.ChargingLabel,_actor.HeavyChargeRatio*HeavyAttackSettings.PercentScale):HeavyAttackSettings.HeavyLabel;
+        _heavyButton.Disabled=_paused || _actor.IsDefeated || (!_actor.IsChargingHeavy && !_actor.IsActing && _actor.IsCombatLocked);
+        _guardButton.Visible=!_actor.IsMounted;
+        _guardButton.Text=_actor.IsGuarding?GuardSettings.GuardingLabel:GuardSettings.GuardLabel;
+        _guardButton.Disabled=_paused || _actor.IsDefeated || (!_actor.IsGuarding && _actor.IsCombatLocked);
         _thunderButton.Disabled=_paused || _actor.IsDefeated || _actor.IsCombatLocked || _actor.IsActing || cooldown>0 || _actor.GetSkill(_actor.Definition.SpecialSkill)==null;
         if(_aiButton!=null)
         {

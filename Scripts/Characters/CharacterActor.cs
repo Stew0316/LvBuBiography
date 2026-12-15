@@ -61,7 +61,7 @@ public partial class CharacterActor : CharacterBody3D
     public override void _Ready()
     {
         if(Definition?.Model==null)throw new InvalidOperationException(D.ConfigurationMissing);
-        if(Definition.ModelScale<=0 || Definition.WalkSpeed<=0 || Definition.SourceWalkSpeed<=0 || Definition.SourceRunSpeed<=0 || Definition.RunMultiplier<=0 || Definition.IdlePlaybackSpeed<=0 || Definition.ColliderRadius<=0 || Definition.ColliderHeight<=0)
+        if(Definition.ModelScale<=0 || Definition.WalkSpeed<=0 || Definition.SourceWalkSpeed<=0 || Definition.SourceRunSpeed<=0 || Definition.RunMultiplier<=0 || Definition.IdlePlaybackSpeed<=0 || Definition.AttackSpeed<=0 || Definition.ColliderRadius<=0 || Definition.ColliderHeight<=0)
             throw new InvalidOperationException(D.InvalidSpeed);
         if(Definition.WalkArmAmplitude<=0 || Definition.WalkLegAmplitude<=0 || Definition.WalkBobAmplitude<=0 ||
            Definition.RunArmAmplitude<=0 || Definition.RunLegAmplitude<=0 || Definition.RunBobAmplitude<=0 ||
@@ -130,6 +130,10 @@ public partial class CharacterActor : CharacterBody3D
         foreach(string id in Definition.BasicCombo)
             if(!_skills.TryGetValue(id,out var comboSkill) || comboSkill.Lightning)
                 throw new InvalidOperationException(CharacterCombat.InvalidCombo+id);
+        if(!string.IsNullOrEmpty(Definition.ChargeAnimation))
+            ResolveClip(Definition.ChargeAnimation,true);
+        if(!string.IsNullOrEmpty(Definition.GuardAnimation))
+            ResolveClip(Definition.GuardAnimation,true);
         CompleteAnimationTracks();
         _weaponBone=Skeleton.FindBone(Definition.WeaponBone);
         ConfigureIdleWeaponArm();
@@ -143,6 +147,8 @@ public partial class CharacterActor : CharacterBody3D
         if(GetSkill(WeiYanUltimateSettings.SkillId)!=null){_wolfFx=new WeiYanUltimateFx();AddChild(_wolfFx);}
         _hitFeedback=new CharacterHitFeedback {Name=HitFeedbackSettings.NodeName,Actor=this};AddChild(_hitFeedback);
         _dodgeFx=new DodgeFx();AddChild(_dodgeFx);
+        if(SupportsHeavyCharge){_heavyChargeFx=new HeavyChargeFx {Name=HeavyAttackSettings.FxNodeName};AddChild(_heavyChargeFx);}
+        _guardClashFx=new GuardClashFx {Name=GuardSettings.FxNodeName};AddChild(_guardClashFx);
         SetHeading(Heading);Play(Definition.IdleAnimation,true);
         if(Definition.GourdPose!=null){_gourdPresentation=new GourdDrinkPresentation {Name=GourdPoseSettings.NodeName,Actor=this};AddChild(_gourdPresentation); }
     }
@@ -299,20 +305,34 @@ public partial class CharacterActor : CharacterBody3D
         if(Visual!=null)Visual.Rotation=new(0,radians-Mathf.Atan2(Definition.SourceForward.X,Definition.SourceForward.Z),0);
     }
     public CharacterSkillDefinition GetSkill(string id)=>_skills.GetValueOrDefault(id);
+    // 结合招式自身倍速与武将攻速倍率，返回本次攻击的实际播放倍速。
+    private float EffectivePlaybackSpeed(CharacterSkillDefinition skill)=>skill.PlaybackSpeed*Definition.AttackSpeed;
+    // 返回招式在当前形态下的完整持续时长（秒）。
     public float GetSkillDuration(string id)
     {
         var skill=_skills[id];
         if(IsMounted && MountedSkillSettings.ForSkill(skill) is { } motion)return motion.Seconds;
-        return (float)Animator.GetAnimation(_clips[skill.Animation]).Length/skill.PlaybackSpeed;
+        return (float)Animator.GetAnimation(_clips[skill.Animation]).Length/EffectivePlaybackSpeed(skill);
     }
+    // 按条件发起招式，完美格挡后的反击窗内允许直接从防御架势衔接出招。
     public bool TryUseSkill(string id)
     {
         if((id==WarGodSettings.AwakenId || id==WarGodSettings.FinishId || id==Definition.UltimateSkill) && !_castingUltimate)return false;
         if(IsMounted)return TryMountedSkill(id);
+        if(IsGuarding)
+        {
+            if(!IsParryCounterWindow)return false;
+            CancelGuard(clearHeld:false);
+        }
         if(IsDefeated || IsCombatLocked || IsActing || GetCooldownRemaining(id)>0 || !_skills.TryGetValue(id,out var skill))return false;
         if(skill.CooldownSeconds>0)_cooldowns[id]=skill.CooldownSeconds;
         _basicAttackQueued=false;
+        _queuedHeavySkill=null;
+        _deriveWindow=0f;
+        _parryCounterWindow=0f;
+        _clashedOpponents.Clear();
         int comboIndex=Definition.BasicCombo.IndexOf(id);
+        _lastComboStep=comboIndex<0?0:comboIndex+1;
         _nextComboIndex=comboIndex<0?0:(comboIndex+1)%Definition.BasicCombo.Count;
         ActiveSkill=skill;_actionTime=0;ActionPhase=0;_impacted=false;
         _advanceBlocked=false;_advanceHitTargets.Clear();
@@ -321,15 +341,21 @@ public partial class CharacterActor : CharacterBody3D
         _hitFeedback?.RestorePose();
         Play(skill.Animation,true);if(IsWolfUltimate)BeginWolfUltimate();_groundCleaveFx?.Start(this,skill);SkillStarted?.Invoke(skill);return true;
     }
+    // 发起普攻连击；闪避收招窗内可缓存普攻衔接，普攻中只缓存下一段输入。
     public bool TryUseBasicAttack()
     {
         if(IsMounted)return TryMountedBasicAttack();
         if(IsDefeated)return false;
         if(Definition.BasicCombo.Count==0)return false;
+        if(IsDodging)
+        {
+            if(_dodgeTime>=DodgeSettings.FollowUpBufferStart)_dodgeFollowUp=DodgeFollowUp.Basic;
+            return _dodgeFollowUp==DodgeFollowUp.Basic;
+        }
         if(IsActing)
         {
             // One buffered press only: repeated input cannot skip stages or build an endless queue.
-            if(!Definition.BasicCombo.Contains(ActiveSkill.Id) || _basicAttackQueued)return false;
+            if(!Definition.BasicCombo.Contains(ActiveSkill.Id) || _basicAttackQueued || HeavyAttackQueued)return false;
             _basicAttackQueued=true;return true;
         }
         return TryUseSkill(Definition.BasicCombo[_nextComboIndex]);
@@ -372,18 +398,20 @@ public partial class CharacterActor : CharacterBody3D
         var nudge=AdvanceNudge(delta*playbackRate);
         if(SimulateDodge(delta,playbackRate,movementDelta)){_hitFeedback?.ApplyPose();return;}
         if(SimulateGourd(delta,playbackRate)){_hitFeedback?.ApplyPose();return;}
+        if(SimulateGuard(delta,playbackRate,direction,movementDelta)){_hitFeedback?.ApplyPose();return;}
+        if(SimulateHeavyCharge(delta,playbackRate,direction)){_hitFeedback?.ApplyPose();return;}
         direction.Y=0;direction=direction.LimitLength();
         float speed=GetMovementSpeed(running)*playbackRate*delta/movementDelta;
         Vector3 movement=IsActing?Vector3.Zero:direction*speed;
         if(IsActing && ActiveSkill.AdvanceDistance>0 && !_advanceBlocked)
         {
             var skill=ActiveSkill;
-            float next=Mathf.Min(D.Unit,(_actionTime+delta*playbackRate*skill.PlaybackSpeed)/_actionLength);
+            float next=Mathf.Min(D.Unit,(_actionTime+delta*playbackRate*EffectivePlaybackSpeed(skill))/_actionLength);
             float Advance(float phase)=>Mathf.SmoothStep(0,D.Unit,Mathf.Clamp((phase-skill.AdvanceStartPhase)/(skill.AdvanceEndPhase-skill.AdvanceStartPhase),0,D.Unit));
             float advance=(Advance(next)-Advance(ActionPhase))*skill.AdvanceDistance;
             movement=Vector3.Back.Rotated(Vector3.Up,Heading)*advance/movementDelta;
         }
-        if(IsWolfUltimate)movement=WolfMovement(delta*playbackRate*ActiveSkill.PlaybackSpeed,movementDelta);
+        if(IsWolfUltimate)movement=WolfMovement(delta*playbackRate*EffectivePlaybackSpeed(ActiveSkill),movementDelta);
         movement+=nudge/movementDelta;
         Velocity=new(movement.X,IsOnFloor()?D.FloorVelocity:Velocity.Y-Definition.Gravity*delta,movement.Z);
         Vector3 before=Position, worldBefore=GlobalPosition;MoveAndSlide();Vector3 travel=Position-before;travel.Y=0;ActualSpeed=travel.Length()/delta;
@@ -395,7 +423,7 @@ public partial class CharacterActor : CharacterBody3D
         if(IsActing)
         {
             var skill=ActiveSkill;float previousPhase=ActionPhase;
-            float step=delta*playbackRate*skill.PlaybackSpeed;Animator.Advance(step);_actionTime+=step;
+            float step=delta*playbackRate*EffectivePlaybackSpeed(skill);Animator.Advance(step);_actionTime+=step;
             ActionPhase=Mathf.Min(1,_actionTime/_actionLength);
             if(IsWolfUltimate)AdvanceWolfUltimate(previousPhase*_actionLength,worldBefore);
             if(skill.HitDuringAdvance && ActionPhase>=skill.AdvanceStartPhase && previousPhase<skill.AdvanceEndPhase)
@@ -412,8 +440,13 @@ public partial class CharacterActor : CharacterBody3D
             {
                 if(IsWolfUltimate)ReleaseWolfTarget();
                 ActiveSkill=null;
+                if(TryConsumeQueuedHeavy())return;
                 if(_basicAttackQueued)TryUseBasicAttack();
-                else Play(Definition.IdleAnimation);
+                else
+                {
+                    if(_lastComboStep>0)_deriveWindow=HeavyAttackSettings.DeriveWindowSeconds;
+                    Play(Definition.IdleAnimation);
+                }
             }
         }
         else

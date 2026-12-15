@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "halberd_derive_slam"
+DisplayName = "派生 · 裂空突劈"
+Animation = &"AttackDeriveSlam"
+PlaybackSpeed = 1.0
+TrailStartPhase = 0.38
+TrailEndPhase = 0.66
+ImpactPhase = 0.58
+AdvanceDistance = 1.45
+AdvanceStartPhase = 0.28
+AdvanceEndPhase = 0.58
+StopAdvanceOnCollision = true
+ArmorStartPhase = 0.15
+ArmorEndPhase = 0.58
+Damage = 40.0
+PostureDamage = 30.0
+HitKind = 0
+ImpactWeight = 1
+HitRange = 3.1
+HitArcDegrees = 105.0
+HitHeight = 3.0
+ShowImpactRing = true

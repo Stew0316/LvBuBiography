@@ -27,7 +27,7 @@ public partial class LvBu3DPreview : Node3D
     private Label _status;
     private Button _demoButton, _pauseButton, _slowButton;
     private Button _skinButton;
-    private Button _sweepButton, _dashButton;
+    private Button _sweepButton, _dashButton, _heavyButton, _guardButton;
     private Button _turnSlashButton;
     private Button _groundCleaveButton, _dodgeButton;
     private float _hitShake;
@@ -86,7 +86,11 @@ public partial class LvBu3DPreview : Node3D
         SetupHorseCallValidation();
         SetupCavalryValidation();
         SetupPostureValidation();
+        SetupPhase2Validation();
+        SetupPhase3Validation();
     }
+    partial void SetupPhase3Validation();
+    partial void SetupPhase2Validation();
     partial void SetupPostureValidation();
     partial void SetupValidation();
     partial void SetupMountedImpactValidation();
@@ -129,11 +133,15 @@ public partial class LvBu3DPreview : Node3D
         _actor.SkillStarted+=skill=>{_attacks++;if(skill.Lightning)_thunders++;};
         _actor.HitLanded+=OnCombatHit;
         _actor.PostureBroken+=OnPostureBreak;
+        _actor.PerfectParried+=_=>TriggerCombatKick(GuardSettings.ParryShake);
+        _actor.WeaponClashed+=_=>TriggerCombatKick(GuardSettings.ClashShake);
     }
     // 复用演武场震屏时钟，破防时保留正在播放的更强冲击。
-    private void OnPostureBreak()
+    private void OnPostureBreak() => TriggerCombatKick(PosturePresentation.Shake);
+    // 触发短暂横向震屏用于破防、完美格挡与拼刀等关键交锋反馈。
+    private void TriggerCombatKick(float strength)
     {
-        _ultimateShakeStrength=_ultimateShake>0?Mathf.Max(_ultimateShakeStrength,PosturePresentation.Shake):PosturePresentation.Shake;
+        _ultimateShakeStrength=_ultimateShake>0?Mathf.Max(_ultimateShakeStrength,strength):strength;
         _ultimateShake=WarGodSettings.ShakeLife;
     }
     // 统计受控武将的士卒命中，保留原有重击震屏。
@@ -275,7 +283,7 @@ public partial class LvBu3DPreview : Node3D
         if(!_paused)_hitShake=Mathf.Max(0,_hitShake-dt*rate);
         if(_hitShake>0)_camera.Position+=_camera.GlobalBasis.Y*(Mathf.Sin(_hitShake*HitFeedbackSettings.CameraFrequency)*HitFeedbackSettings.CameraStrength*_hitShake/HitFeedbackSettings.CameraLife);
         string attackStatus=string.IsNullOrEmpty(_actor.ActiveSkill?.DisplayName)?SlashingStatus:_actor.ActiveSkill.DisplayName;
-        _status.Text=string.Join(C.StatusSeparator,_actor.EquippedSkin?.DisplayName??CharacterAppearance.BaseLabel,_paused?C.PausedStatus:_actor.IsPostureBroken?PosturePresentation.Status:_actor.IsDodging?DodgeSettings.Status:_actor.IsActing?(_actor.ActiveSkill.Lightning?LightningStatus:attackStatus):_actor.IsRunning?C.RunStatus:_actor.IsWalking?WalkingStatus:C.IdleStatus,_demo?C.DemoStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
+        _status.Text=string.Join(C.StatusSeparator,_actor.EquippedSkin?.DisplayName??CharacterAppearance.BaseLabel,_paused?C.PausedStatus:_actor.IsPostureBroken?PosturePresentation.Status:_actor.IsGuarding?GuardSettings.GuardingStatus:_actor.IsChargeReady?HeavyAttackSettings.ChargedReadyStatus:_actor.IsChargingHeavy?HeavyAttackSettings.ChargingStatus:_actor.IsDodging?DodgeSettings.Status:_actor.IsActing?(_actor.ActiveSkill.Lightning?LightningStatus:attackStatus):_actor.IsRunning?C.RunStatus:_actor.IsWalking?WalkingStatus:C.IdleStatus,_demo?C.DemoStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
         if(_actor.IsMounted)_status.Text=string.Join(C.StatusSeparator,RidingSettings.RidingStatus+_horse.StateLabel,_paused?C.PausedStatus:_actor.IsPostureBroken?PosturePresentation.Status:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
         if(_actor.IsRecoveringFromFall)_status.Text=string.Join(C.StatusSeparator,
             _actor.FallPhase switch {MountFallPhase.Airborne=>MountedFallSettings.Falling,
@@ -304,9 +312,15 @@ public partial class LvBu3DPreview : Node3D
            (viewKey.PhysicalKeycode==SoldierSettings.ViewKey || (_viewSoldiers && viewKey.PhysicalKeycode==Key.Escape)))
         {ToggleSoldiers();return;}
         if(_viewSoldiers)return;
+        if(input is InputEventKey heavyRelease && !heavyRelease.Pressed && heavyRelease.PhysicalKeycode==HeavyAttackSettings.HeavyKey)
+        {if(!_paused && !_actor.IsMounted)_actor.ReleaseHeavyAttack();return;}
+        if(input is InputEventKey guardRelease && !guardRelease.Pressed && guardRelease.PhysicalKeycode==GuardSettings.GuardKey)
+        {_actor.EndGuard();return;}
         if(input is InputEventKey key && key.Pressed && !key.Echo)
         {
-            if(_actor.IsMounted && key.PhysicalKeycode==MountedAttackSettings.StrongKey){UseMountedStrongAttack();return;}
+            if(_actor.IsMounted && (key.PhysicalKeycode==MountedAttackSettings.StrongKey || key.PhysicalKeycode==HeavyAttackSettings.HeavyKey)){UseMountedStrongAttack();return;}
+            if(key.PhysicalKeycode==HeavyAttackSettings.HeavyKey){if(!_paused){_demo=false;_actor.BeginHeavyAttack();}return;}
+            if(key.PhysicalKeycode==GuardSettings.GuardKey){if(!_paused && !_actor.IsMounted){_demo=false;_actor.BeginGuard();}return;}
             if(key.PhysicalKeycode==RidingSettings.InteractKey){ToggleMount();return;}
             if(key.PhysicalKeycode==BattleSettings.AiKey){ToggleAi();return;}
             if(_soldiers!=null && key.PhysicalKeycode==SoldierAiSettings.Toggle){ToggleSoldierAi();return;}
@@ -323,7 +337,6 @@ public partial class LvBu3DPreview : Node3D
             switch(key.PhysicalKeycode)
             {
                 case Key.J:_demo=false;Attack();break;
-                case Key.K:_demo=false;Attack(true);break;
                 case Key.P:_paused=!_paused;break;
                 case Key.R:ResetActor(false);break;
                 case Key.Tab:_demo=!_demo;if(_demo)ResetActor(true);break;
@@ -331,10 +344,18 @@ public partial class LvBu3DPreview : Node3D
                 case Key.Escape:GetTree().Quit();break;
             }
         }
-        if(input is InputEventMouseButton mouse && mouse.Pressed)
+        if(input is InputEventMouseButton mouse)
         {
-            if(mouse.ButtonIndex==MouseButton.Left){_demo=false;Attack();}
-            if(mouse.ButtonIndex==MouseButton.Right && _actor.IsMounted)UseMountedStrongAttack();
+            if(mouse.ButtonIndex==MouseButton.Left && mouse.Pressed){_demo=false;Attack();}
+            if(mouse.ButtonIndex==HeavyAttackSettings.HeavyMouse)
+            {
+                if(mouse.Pressed)
+                {
+                    if(_actor.IsMounted)UseMountedStrongAttack();
+                    else if(!_paused){_demo=false;_actor.BeginHeavyAttack();}
+                }
+                else if(!_paused && !_actor.IsMounted)_actor.ReleaseHeavyAttack();
+            }
         }
     }
     private static Theme ChineseTheme(int size)=>new() {DefaultFont=new SystemFont {FontNames=C.Fonts},DefaultFontSize=size};
@@ -345,8 +366,8 @@ public partial class LvBu3DPreview : Node3D
         var root=new Control {MouseFilter=Control.MouseFilterEnum.Ignore};canvas.AddChild(root);root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         if(_soldiers!=null)root.AddChild(new SoldierHealthBars {Name=SoldierSettings.BarsName,
             Soldiers=_soldiers,Camera=_camera,MouseFilter=Control.MouseFilterEnum.Ignore});
-        if(_lvBu!=null)root.AddChild(new CharacterHealthBar {Name=PosturePresentation.PlayerBar,Actor=_lvBu,Opponent=_weiYan,Camera=_camera});
-        if(_weiYan!=null)root.AddChild(new CharacterHealthBar {Name=BattleSettings.HealthBarNode,Actor=_weiYan,Opponent=_lvBu,Camera=_camera});
+        if(_lvBu!=null)root.AddChild(new CharacterHealthBar {Name=PosturePresentation.PlayerBar,Actor=_lvBu,Camera=_camera});
+        if(_weiYan!=null)root.AddChild(new CharacterHealthBar {Name=BattleSettings.HealthBarNode,Actor=_weiYan,Camera=_camera});
         var titlePanel=new PanelContainer {Position=C.TitlePosition,MouseFilter=Control.MouseFilterEnum.Ignore};root.AddChild(titlePanel);
         titlePanel.AddThemeStyleboxOverride(C.PanelStyle,new StyleBoxFlat {BgColor=C.TitlePanel,ContentMarginLeft=C.BodySize,ContentMarginRight=C.Margin,ContentMarginTop=C.ButtonGap,ContentMarginBottom=C.MarginY});
         var title=new VBoxContainer();titlePanel.AddChild(title);
@@ -383,6 +404,14 @@ public partial class LvBu3DPreview : Node3D
         var skills=new HBoxContainer();skills.AddThemeConstantOverride(C.Separation,C.ButtonGap);rows.AddChild(skills);
         _dodgeButton=AddButton(skills,DodgeSettings.Label,UseDodge);
         _attackButton=AddButton(skills,SlashLabel,()=>{_demo=false;Attack();});
+        _heavyButton=new Button {Text=HeavyAttackSettings.HeavyLabel,Theme=ChineseTheme(C.BodySize),CustomMinimumSize=C.ButtonMinimum,FocusMode=Control.FocusModeEnum.None};
+        _heavyButton.ButtonDown+=()=>{if(!_paused){_demo=false;_actor.BeginHeavyAttack();}};
+        _heavyButton.ButtonUp+=()=>{if(!_paused)_actor.ReleaseHeavyAttack();};
+        skills.AddChild(_heavyButton);
+        _guardButton=new Button {Text=GuardSettings.GuardLabel,Theme=ChineseTheme(C.BodySize),CustomMinimumSize=C.ButtonMinimum,FocusMode=Control.FocusModeEnum.None};
+        _guardButton.ButtonDown+=()=>{if(!_paused && !_actor.IsMounted){_demo=false;_actor.BeginGuard();}};
+        _guardButton.ButtonUp+=()=>_actor.EndGuard();
+        skills.AddChild(_guardButton);
         _turnSlashButton=AddButton(skills,WeiYanSkillSettings.TurnSlashLabel,()=>UseOrdinarySkill(WeiYanSkillSettings.TurnSlashId));
         _groundCleaveButton=AddButton(skills,WeiYanSkillSettings.GroundCleaveLabel,()=>UseOrdinarySkill(WeiYanSkillSettings.GroundCleaveId));
         _sweepButton=AddButton(skills,LvBuSkillSettings.SweepLabel,()=>UseOrdinarySkill(LvBuSkillSettings.SweepId));

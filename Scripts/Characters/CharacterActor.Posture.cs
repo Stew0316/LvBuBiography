@@ -80,7 +80,27 @@ public partial class CharacterActor
         }
         Posture = Mathf.Max(0, Posture - amount);
         if (Posture > 0) return;
+        TriggerPostureBreak(hit.Attacker as CharacterActor);
+    }
+
+    // 供普通格挡和完美格挡反破势调用，按破势与韧性折算架势扣除并在归零时触发破防。
+    internal void ApplyDirectPostureDamage(float baseAmount, CharacterActor breaker)
+    {
+        if (MaxPosture <= 0 || IsPostureBroken || baseAmount <= 0) return;
+        _disengage = P.Disengage;
+        if (PostureGrace > 0) return;
+        float amount = baseAmount;
+        if (breaker != null && GodotObject.IsInstanceValid(breaker))
+            amount *= (P.StatOffset + breaker.Definition.BreakPower) / (P.StatOffset + Definition.Tenacity);
+        Posture = Mathf.Max(0, Posture - amount);
+        if (Posture <= 0) TriggerPostureBreak(breaker);
+    }
+
+    // 统一结算架势归零后的破防倒计时、打断、跪地表现、碎片特效与破防怒气奖励。
+    private void TriggerPostureBreak(CharacterActor breaker)
+    {
         BreakRemaining = P.BreakSeconds;
+        CancelGuard(clearHeld: false);
         InterruptAction();
         _hitStunRemaining = _knockRemaining = 0;
         Velocity = Vector3.Zero;
@@ -88,15 +108,18 @@ public partial class CharacterActor
         _sprintWind?.Clear();
         Mount?.ReactToRiderHit(true);
         _hitFeedback?.ShowPostureBreak(CombatOrigin + Vector3.Up * ContactHeight);
+        if (breaker != null && GodotObject.IsInstanceValid(breaker))
+            breaker.GainPostureBreakRage();
         PostureBroken?.Invoke();
     }
 
-    // 根据剩余生命分档计算自然恢复速度，主动攻击的恢复量不受此倍率影响。
+    // 根据剩余生命分档计算自然恢复速度，防御架势中自然恢复减缓。
     private float NaturalRecovery()
     {
         float health = Health / Definition.MaxHealth;
         float scale = health >= P.High ? D.Unit : health >= P.Middle ? P.Wounded :
             health >= P.Low ? P.Hurt : P.Critical;
+        if (IsGuarding) scale *= GuardSettings.GuardRecoveryScale;
         return Definition.PostureRecovery * scale;
     }
 

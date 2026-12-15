@@ -43,6 +43,7 @@ ColliderRadius = 0.7
 ColliderHeight = 2.2
 
 BasicCombo = Array[String](["weiyan_diagonal", "weiyan_sweep", "weiyan_heavy"])
+HeavySkill = "weiyan_heavy"
 SpecialSkill = "weiyan_drag_wave"
 UltimateSkill = "weiyan_wolf_rush"
 CombatActions = ExtResource("9")

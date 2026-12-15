@@ -128,6 +128,10 @@ public static class AttackResolver
             target = mount.Rider;
         }
         if (node == source || !ArmyBattle.CanHit(source,node)) return false;
+        if (stopAttacker && kind != AttackKind.HorseImpact && reaction == HitReaction.Standard &&
+            source is CharacterActor meleeAttacker && node is CharacterActor meleeDefender &&
+            meleeAttacker.TryResolveWeaponClash(meleeDefender, TargetOrigin(meleeDefender) + Vector3.Up * meleeDefender.ContactHeight))
+            return false;
         var battle = ArmyBattle.Of(source);
         var actor = node as CharacterActor;
         float before = actor?.Health ?? (node as SoldierCombatant)?.Health ?? 0;

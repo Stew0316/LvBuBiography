@@ -55,6 +55,18 @@ public partial class CharacterActor
         float gain=Mathf.Min(kind==AttackKind.BasicAttack?U.BasicRage:U.SkillRage,U.MaxRagePerAttack-_rageFromAttack);
         _rageFromAttack+=gain;Rage=Mathf.Min(U.MaxRage,Rage+gain);
     }
+    // 击破敌将架势时额外奖励怒气，武神状态与倒地时不重复累计。
+    internal void GainPostureBreakRage()
+    {
+        if(!SupportsUltimate || IsDefeated || IsUltimateSequence)return;
+        Rage=Mathf.Min(U.MaxRage,Rage+U.PostureBreakRage);
+    }
+    // 完美格挡成功时为防御方奖励怒气。
+    internal void GainParryRage()
+    {
+        if(!SupportsUltimate || IsDefeated || IsUltimateSequence)return;
+        Rage=Mathf.Min(U.MaxRage,Rage+GuardSettings.ParryRageGain);
+    }
     public float SkillRange(CharacterSkillDefinition skill)=>skill.HitRange*(IsUltimateActive && skill.HitKind==AttackKind.BasicAttack?U.BasicRangeMultiplier:CharacterDefaults.Unit);
     public float SkillDamage(CharacterSkillDefinition skill)
     {

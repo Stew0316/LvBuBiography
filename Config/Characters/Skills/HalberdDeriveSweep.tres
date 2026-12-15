@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "halberd_derive_sweep"
+DisplayName = "派生 · 旋风横扫"
+Animation = &"AttackDeriveSweep"
+PlaybackSpeed = 1.0
+TrailStartPhase = 0.20
+TrailEndPhase = 0.72
+ImpactPhase = 0.48
+AdvanceDistance = 0.35
+AdvanceStartPhase = 0.18
+AdvanceEndPhase = 0.48
+StopAdvanceOnCollision = true
+Damage = 32.0
+PostureDamage = 24.0
+HitKind = 0
+ImpactWeight = 1
+HitRange = 3.3
+HitArcDegrees = 280.0
+HitHeight = 3.0
+ShowImpactRing = false

@@ -40,5 +40,7 @@
     <Compile Include="Build/Validation/LvBu3DPreview.DrinkCapture.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.DrinkCapture.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.CapeValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.CapeValidation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.PostureValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.PostureValidation.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.Phase2Validation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.Phase2Validation.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.Phase3Validation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.Phase3Validation.cs')" />
   </ItemGroup>
 </Project>

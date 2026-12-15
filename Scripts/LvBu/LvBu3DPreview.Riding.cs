@@ -15,6 +15,7 @@ public partial class LvBu3DPreview
         _demo=false;_actor.TryUseMountedStrongAttack();
     }
 
+    // 处理召马、上马与下马切换，上马时保持当前镜头缩放不变。
     private void ToggleMount()
     {
         if(_paused || _horse==null || _horse.IsTransitioning || _actor.IsActing)return;
@@ -30,7 +31,6 @@ public partial class LvBu3DPreview
         else if(_horse.TryMount(_actor))
         {
             _demo=false;_dismountBlocked=false;
-            _zoom=Mathf.Min(_zoom,LvBuCourtyard.NearSize);
         }
         UpdateRidingControls();UpdateCamera();
     }

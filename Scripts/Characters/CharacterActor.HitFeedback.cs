@@ -10,7 +10,7 @@ public partial class CharacterActor
 {
     public float HitStopRemaining { get; private set; }
     public float HitStunRemaining => _hitStunRemaining;
-    public bool IsCombatLocked => IsMounted || IsPostureBroken || IsRecoveringFromFall || IsDrinking || IsDodging || IsCapturedByCombo || HitStopRemaining > 0 || _hitStunRemaining > 0;
+    public bool IsCombatLocked => IsMounted || IsPostureBroken || IsRecoveringFromFall || IsDrinking || IsDodging || IsChargingHeavy || IsCapturedByCombo || HitStopRemaining > 0 || _hitStunRemaining > 0;
     public bool HasImpactArmor => (Definition.HasWarGodUltimate && IsUltimateSequence) || (ActiveSkill != null &&
         ActiveSkill.ArmorEndPhase > ActiveSkill.ArmorStartPhase &&
         ActionPhase >= ActiveSkill.ArmorStartPhase && ActionPhase <= ActiveSkill.ArmorEndPhase);
@@ -22,12 +22,15 @@ public partial class CharacterActor
     private Vector3 _nudgeRemaining;
     private float _knockDistance = C.KnockbackDistance, _knockDuration = C.KnockbackDuration;
 
+    // 同步暂停或恢复受击、技能、闪避与重击蓄力音效。
     public void PauseCombatAudio(bool paused)
     {
         _hitFeedback?.SetAudioPaused(paused);
         _groundCleaveFx?.SetAudioPaused(paused);
         _wolfFx?.SetAudioPaused(paused);
         _dodgeFx?.SetAudioPaused(paused);
+        _heavyChargeFx?.SetAudioPaused(paused);
+        _guardClashFx?.SetAudioPaused(paused);
     }
 
     // 命中后按有效目标恢复架势，并播放已有的命中停顿和反馈。
@@ -83,15 +86,33 @@ public partial class CharacterActor
         _hitFeedback?.Receive(hit);
     }
 
+    // 攻击被敌方完美格挡时触发短暂失衡与后退，霸体或已破防状态不覆盖当前动作。
+    internal void ApplyParryRecoil(Vector3 direction)
+    {
+        if (IsDefeated || IsPostureBroken || IsMounted || HasImpactArmor) return;
+        InterruptAction();
+        _hitStunRemaining = GuardSettings.ParryAttackerStun;
+        _knockDuration = GuardSettings.ParryAttackerKnockbackDuration;
+        _knockDistance = GuardSettings.ParryAttackerKnockback;
+        _knockRemaining = _knockDuration;
+        Vector3 push = new(direction.X, 0f, direction.Z);
+        _knockDirection = push.LengthSquared() > DodgeSettings.DirectionEpsilon
+            ? push.Normalized()
+            : -(GlobalBasis * Vector3.Back.Rotated(Vector3.Up, Heading));
+    }
+
+    // 打断当前动作、蓄力、防御、喝葫芦与连招排队，并清理未完成的招式特效。
     private void InterruptAction()
     {
         _nudgeRemaining = Vector3.Zero;
         ClearMountedAttack();
         CancelGourd();
+        CancelHeavyCharge(stopAudio: true);
+        CancelGuard(clearHeld: false);
         _hitFeedback?.RestorePose();
         CancelWolfUltimate();
         CancelDodge();
-        ActiveSkill = null; _basicAttackQueued = false; _nextComboIndex = 0;
+        ActiveSkill = null; _basicAttackQueued = false; _nextComboIndex = 0; _lastComboStep = 0; _deriveWindow = 0f;
         _advanceHitTargets.Clear(); _advanceBlocked = false;
         _turnSlashFx?.Clear(); _groundCleaveFx?.Cancel(); _martialFx?.Clear();
         if (Animator != null && !IsMounted && !IsRecoveringFromFall) Play(Definition.IdleAnimation, true);
@@ -103,6 +124,7 @@ public partial class CharacterActor
         _hitFeedback?.RestorePose();
         AdvancePosture(delta * rate);
         _hitFeedback?.Advance(delta * rate);
+        _guardClashFx?.Advance(delta * rate);
         float frozen = Mathf.Min(HitStopRemaining, delta * rate);
         HitStopRemaining = Mathf.Max(0, HitStopRemaining - delta * rate);
         return delta - frozen / rate;

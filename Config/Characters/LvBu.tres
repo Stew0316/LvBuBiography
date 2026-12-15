@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=21 format=3]
+[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=27 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Characters/CharacterDefinition.cs" id="1"]
 [ext_resource type="PackedScene" path="res://Resource/Characters/LvBu/Modular/LvBuBody.glb" id="2"]
@@ -18,10 +18,14 @@
 [ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdDash.tres" id="16"]
 [ext_resource type="Resource" path="res://Config/Characters/Skills/WarGodAwaken.tres" id="17"]
 [ext_resource type="Resource" path="res://Config/Characters/Skills/WarGodFinish.tres" id="18"]
-
 [ext_resource type="Resource" path="res://Config/Characters/LvBuGourdPose.tres" id="19"]
-
 [ext_resource type="Resource" path="res://Config/Mounts/Profiles/RedHare.tres" id="20_mount"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdUppercut.tres" id="21"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdSpinSweep.tres" id="22"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdHeavyStrike.tres" id="23"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdChargedHeavy.tres" id="24"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdDeriveSweep.tres" id="25"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdDeriveSlam.tres" id="26"]
 
 [resource]
 script = ExtResource("1")
@@ -45,7 +49,13 @@ HeadgearHiddenBodyParts = Array[StringName]([&"Body_Scalp"])
 Actions = ExtResource("3")
 RunActions = ExtResource("10")
 CombatActions = ExtResource("11")
-BasicCombo = Array[String](["halberd_slash", "halberd_horizontal", "halberd_thrust", "halberd_heavy"])
+BasicCombo = Array[String](["halberd_slash", "halberd_horizontal", "halberd_thrust", "halberd_heavy", "halberd_uppercut", "halberd_spin_sweep"])
+HeavySkill = "halberd_heavy_strike"
+ChargedHeavySkill = "halberd_charged_heavy"
+DeriveSweepSkill = "halberd_derive_sweep"
+DeriveSlamSkill = "halberd_derive_slam"
+ChargeAnimation = &"AttackChargeHold"
+GuardAnimation = &"GuardHold"
 ModelScale = 1.4
 SourceFoot = Vector3(-0.11, -0.998, 0.04)
 SourceForward = Vector3(0.85, 0, 0.527)
@@ -59,6 +69,7 @@ WalkAnimation = &"Walk"
 RunAnimation = &"Run"
 SourceRunSpeed = 1.2
 IdlePlaybackSpeed = 1.0
+AttackSpeed = 1.15
 AnimationBlend = 0.12
 SourceWalkSpeed = 0.25
 WalkSpeed = 2.3
@@ -75,4 +86,4 @@ Gravity = 12.0
 ColliderRadius = 0.7
 ColliderHeight = 2.2
 FloorSnap = 0.25
-Skills = Array[ExtResource("6")]([ExtResource("4"), ExtResource("12"), ExtResource("13"), ExtResource("14"), ExtResource("15"), ExtResource("16"), ExtResource("5"), ExtResource("17"), ExtResource("18")])
+Skills = Array[ExtResource("6")]([ExtResource("4"), ExtResource("12"), ExtResource("13"), ExtResource("14"), ExtResource("21"), ExtResource("22"), ExtResource("23"), ExtResource("24"), ExtResource("25"), ExtResource("26"), ExtResource("15"), ExtResource("16"), ExtResource("5"), ExtResource("17"), ExtResource("18")])

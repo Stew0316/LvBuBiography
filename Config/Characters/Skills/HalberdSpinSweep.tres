@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "halberd_spin_sweep"
+DisplayName = "六式 · 转身回扫"
+Animation = &"AttackSpinSweep"
+PlaybackSpeed = 1.0
+TrailStartPhase = 0.22
+TrailEndPhase = 0.72
+ImpactPhase = 0.48
+Damage = 18.0
+PostureDamage = 12.0
+HitKind = 0
+ImpactWeight = 0
+HitRange = 2.9
+HitArcDegrees = 260.0
+HitHeight = 3.0
+ShowImpactRing = false

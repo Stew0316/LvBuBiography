@@ -8,14 +8,25 @@ namespace LvBuBiography;
 
 public partial class CharacterActor
 {
+    private enum DodgeFollowUp { None, Basic, Heavy, Guard }
+
     public bool IsDodging { get; private set; }
     public bool IsDodgeInvulnerable => IsDodging && _dodgeTime < C.InvulnerableDuration;
     public float DodgeCooldownRemaining { get; private set; }
     public float DodgeTime => _dodgeTime;
     public Vector3 DodgeDirection { get; private set; }
-    public bool CanDodge => !IsDefeated && !IsActing && !IsCombatLocked && DodgeCooldownRemaining <= 0;
+    // 步战普攻、重击或派生进入后摇收招阶段时允许提前以闪避取消后摇。
+    public bool CanCancelRecoveryWithDodge => !IsMounted && !IsDefeated && !IsCombatLocked && DodgeCooldownRemaining <= 0 &&
+        IsActing && ActiveSkill != null && !IsWolfUltimate && !IsUltimateSequence &&
+        ActionPhase >= C.RecoveryCancelPhase &&
+        (Definition.BasicCombo.Contains(ActiveSkill.Id) ||
+         ActiveSkill.Id == Definition.HeavySkill || ActiveSkill.Id == Definition.ChargedHeavySkill ||
+         ActiveSkill.Id == Definition.DeriveSweepSkill || ActiveSkill.Id == Definition.DeriveSlamSkill);
+    public bool CanDodge => !IsDefeated && !IsCombatLocked && DodgeCooldownRemaining <= 0 && (!IsActing || CanCancelRecoveryWithDodge);
+    public bool HasDodgeFollowUpQueued => _dodgeFollowUp != DodgeFollowUp.None;
     private float _dodgeTime;
     private bool _dodgeBlocked;
+    private DodgeFollowUp _dodgeFollowUp;
     private DodgeFx _dodgeFx;
     private Transform3D[] _dodgeLocal, _dodgeRest;
     private int[] _dodgeParents;
@@ -23,15 +34,18 @@ public partial class CharacterActor
     private int _dodgePelvis, _dodgeChest, _dodgeLead;
     private Vector3 _dodgeLocalDirection;
 
+    // 发起短闪避，支持从防御架势或普攻/重击后摇衔接转出。
     public bool TryDodge(Vector3 direction)
     {
         if (!CanDodge) return false;
+        if (IsGuarding) CancelGuard(clearHeld: false);
+        if (IsActing) InterruptAction();
         direction.Y = 0;
         if (direction.LengthSquared() <= C.DirectionEpsilon)
             direction = -(GlobalBasis * Vector3.Back.Rotated(Vector3.Up, Heading));
         direction.Y = 0;
         DodgeDirection = direction.Normalized();
-        _dodgeTime = 0; _dodgeBlocked = false; IsDodging = true;
+        _dodgeTime = 0; _dodgeBlocked = false; _dodgeFollowUp = DodgeFollowUp.None; IsDodging = true;
         DodgeCooldownRemaining = C.Cooldown;
         _basicAttackQueued = false; _nextComboIndex = 0; IsSprinting = false;
         _hitFeedback?.RestorePose();
@@ -41,20 +55,23 @@ public partial class CharacterActor
         return true;
     }
 
+    // 取消当前闪避并清除收招衔接缓存。
     private void CancelDodge()
     {
         if (!IsDodging) return;
-        IsDodging = false; ActualSpeed = 0; Velocity = new(0, Velocity.Y, 0);
+        IsDodging = false; _dodgeFollowUp = DodgeFollowUp.None; ActualSpeed = 0; Velocity = new(0, Velocity.Y, 0);
         _dodgeFx?.Cancel();
         if (Animator != null) Play(Definition.IdleAnimation, true);
     }
 
+    // 复位闪避冷却与状态。
     private void ResetDodge()
     {
-        CancelDodge(); _dodgeTime = 0; DodgeCooldownRemaining = 0; _dodgeBlocked = false;
+        CancelDodge(); _dodgeTime = 0; DodgeCooldownRemaining = 0; _dodgeBlocked = false; _dodgeFollowUp = DodgeFollowUp.None;
         _dodgeFx?.Clear();
     }
 
+    // 推进闪避位移与姿态，在主滑步结束后立即衔接收招缓存的普攻、重击或防御。
     private bool SimulateDodge(float delta, float rate, float movementDelta)
     {
         if (!IsDodging) return false;
@@ -73,8 +90,31 @@ public partial class CharacterActor
         _dodgeFx?.Sample(this, from);
         _sprintWind?.Advance(delta * rate, false, GlobalPosition, Vector3.Zero);
         _warGodAura?.Advance(delta * rate, this);
-        if (_dodgeTime >= C.Duration) CancelDodge();
+        bool readyForFollowUp = _dodgeFollowUp != DodgeFollowUp.None && _dodgeTime >= C.TravelDuration;
+        if (readyForFollowUp || _dodgeTime >= C.Duration)
+        {
+            var followUp = _dodgeFollowUp;
+            CancelDodge();
+            ExecuteDodgeFollowUp(followUp);
+        }
         return true;
+    }
+
+    // 闪避位移完成后立即衔接缓存的普攻、重击或防御输入。
+    private void ExecuteDodgeFollowUp(DodgeFollowUp followUp)
+    {
+        switch (followUp)
+        {
+            case DodgeFollowUp.Basic:
+                TryUseBasicAttack();
+                break;
+            case DodgeFollowUp.Heavy:
+                if (SupportsHeavyAttack) TryUseSkill(Definition.HeavySkill);
+                break;
+            case DodgeFollowUp.Guard:
+                if (_guardHeld) EnterGuardState(armParry: true);
+                break;
+        }
     }
 
     // Pose the existing rig, preserving its weapon/hand binding. The feet use the

@@ -31,6 +31,12 @@ public partial class CharacterDefinition : Resource
     [Export] public AnimationLibrary RunActions { get; set; }
     [Export] public AnimationLibrary CombatActions { get; set; }
     [Export] public Godot.Collections.Array<string> BasicCombo { get; set; } = new();
+    [Export] public string HeavySkill { get; set; } = string.Empty;
+    [Export] public string ChargedHeavySkill { get; set; } = string.Empty;
+    [Export] public string DeriveSweepSkill { get; set; } = string.Empty;
+    [Export] public string DeriveSlamSkill { get; set; } = string.Empty;
+    [Export] public StringName ChargeAnimation { get; set; } = string.Empty;
+    [Export] public StringName GuardAnimation { get; set; } = string.Empty;
     [Export] public float ModelScale { get; set; } = D.Unit;
     [Export] public Vector3 SourceFoot { get; set; }
     [Export] public Vector3 SourceForward { get; set; } = D.SourceForward;
@@ -44,6 +50,7 @@ public partial class CharacterDefinition : Resource
     [Export] public StringName WalkAnimation { get; set; } = D.Walk;
     [Export] public StringName RunAnimation { get; set; } = D.Run;
     [Export] public float IdlePlaybackSpeed { get; set; } = D.Unit;
+    [Export] public float AttackSpeed { get; set; } = D.Unit;
     [Export] public float AnimationBlend { get; set; } = D.AnimationBlend;
     [Export] public float SourceWalkSpeed { get; set; } = D.SourceWalkSpeed;
     [Export] public float SourceRunSpeed { get; set; } = D.SourceRunSpeed;

@@ -37,6 +37,8 @@ public partial class CharacterActor
         float ratio=Length(right)/Length(left);
         Vector3 Pole(Vector3 v)=>side*v.X+Vector3.Up*v.Y+forward*v.Z;
         var legs=new[]{H.NearSuffix,H.FarSuffix}.Select(suffix=>H.LimbPairs.Select(prefix=>Skeleton.FindBone(prefix+suffix)).ToArray()).ToArray();
+        int pelvis=Skeleton.FindBone(CharacterDefaults.Pelvis);
+        float spinThreshold=Mathf.DegToRad(H.SpinPelvisThresholdDegrees);
         foreach(string clip in _clips.Values.Distinct())
         {
             var animation=Animator.GetAnimation(clip);
@@ -67,32 +69,40 @@ public partial class CharacterActor
                     pose[bone]=mirror*original[bone]*rest[bone].AffineInverse()*mirror*rest[bone];
                 }
                 // Keep authored footfalls and sole orientation on this asymmetric
-                // rig; only the hip-to-ankle chains adapt to the mirrored torso.
-                foreach(int[] leg in legs)
-                {
-                    pose[leg[0]]=pose[parents[leg[0]]]*sourceLocal[leg[0]];
-                    SolveHandChain(leg,original[leg[2]].Origin,forward,original[leg[2]].Basis,rest,pose);
-                }
+                // rig; during a full-body spin keep the mirrored pelvis/leg rotation.
+                bool spinning=pelvis>=0 && (original[pelvis].Basis*rest[pelvis].Basis.Inverse()).GetRotationQuaternion().GetAngle()>spinThreshold;
+                if(!spinning)
+                    foreach(int[] leg in legs)
+                    {
+                        pose[leg[0]]=pose[parents[leg[0]]]*sourceLocal[leg[0]];
+                        SolveHandChain(leg,original[leg[2]].Origin,forward,original[leg[2]].Basis,rest,pose);
+                    }
                 foreach(int[] chain in new[]{left,right})
                     pose[chain[0]]=pose[parents[chain[0]]]*Skeleton.GetBoneRest(chain[0]);
+                Vector3 spunForward=spinning?pose[pelvis].Basis*rest[pelvis].Basis.Inverse()*forward:forward;
+                spunForward.Y=0;spunForward=spunForward.LengthSquared()>H.Epsilon?spunForward.Normalized():forward;
+                Vector3 spunSide=Vector3.Up.Cross(spunForward).Normalized();
+                Vector3 ActivePole(Vector3 v)=>spinning?spunSide*v.X+Vector3.Up*v.Y+spunForward*v.Z:Pole(v);
                 Basis weaponRotation=(mirrorBasis*(original[_weaponBone].Basis*rest[_weaponBone].Basis.Inverse())*mirrorBasis*shaftMirror).Orthonormalized();
                 Vector3 shaft=weaponRotation*H.SourceShaft;
                 Vector3 originalGrip=original[_weaponBone]*sourceGripLocal;
                 Vector3 grip=pose[right[0]].Origin+Reflect(originalGrip-original[left[0]].Origin)*ratio;
                 Basis handBasis=weaponRotation*rightHold;
-                SolveHandChain(right,grip-handBasis*rightPalmLocal,Pole(H.RightElbow),handBasis,rest,pose);
+                SolveHandChain(right,grip-handBasis*rightPalmLocal,ActivePole(H.RightElbow),handBasis,rest,pose);
                 grip=pose[right[2]]*rightPalmLocal;
                 Vector3 freePalm=pose[left[0]].Origin+Reflect(original[right[2]]*(rest[right[2]].AffineInverse()*H.RightPalm)-original[right[0]].Origin)/ratio;
                 Basis freeBasis=(mirrorBasis*(original[right[2]].Basis*rest[right[2]].Basis.Inverse())*mirrorBasis*leftFree).Orthonormalized();
                 // Turn the empty palm toward the body while preserving its grip
                 // center. The supporting pose below still follows the shaft.
                 freeBasis*=new Basis(new Quaternion(leftPalmLocal.Normalized(),Mathf.DegToRad(H.FreeHandRollDegrees)));
-                float support=animation.ResourceName==H.Heavy || clip.EndsWith(H.Heavy,StringComparison.Ordinal)
+                bool isHoldTwoHanded=H.HoldTwoHandedClips.Any(name=>animation.ResourceName==name || clip.EndsWith(name,StringComparison.Ordinal));
+                bool isTwoHanded=H.TwoHandedClips.Any(name=>animation.ResourceName==name || clip.EndsWith(name,StringComparison.Ordinal));
+                float support=isHoldTwoHanded?1f:isTwoHanded
                     ?Mathf.SmoothStep(0,H.SupportReady,phase)*(1-Mathf.SmoothStep(H.SupportRelease,H.SupportFree,phase)):0;
                 var supportBasis=weaponRotation*rest[left[2]].Basis;
                 var leftBasis=new Basis(freeBasis.GetRotationQuaternion().Slerp(supportBasis.GetRotationQuaternion(),support));
                 Vector3 palm=freePalm.Lerp(grip-shaft*H.GripSpacing,support);
-                SolveHandChain(left,palm-leftBasis*leftPalmLocal,Pole(H.LeftElbow),leftBasis,rest,pose);
+                SolveHandChain(left,palm-leftBasis*leftPalmLocal,ActivePole(H.LeftElbow),leftBasis,rest,pose);
                 // Share the palm's twist with the forearm so the sleeve does not
                 // absorb the entire rotation in the narrow wrist transition.
                 Vector3 wristAxis=(pose[left[2]].Origin-pose[left[1]].Origin).Normalized();

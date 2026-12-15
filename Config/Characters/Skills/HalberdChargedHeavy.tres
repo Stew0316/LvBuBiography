@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "halberd_charged_heavy"
+DisplayName = "蓄力重击 · 破军斩"
+Animation = &"AttackChargedHeavy"
+PlaybackSpeed = 1.0
+TrailStartPhase = 0.30
+TrailEndPhase = 0.62
+ImpactPhase = 0.52
+AdvanceDistance = 0.9
+AdvanceStartPhase = 0.26
+AdvanceEndPhase = 0.52
+StopAdvanceOnCollision = true
+ArmorStartPhase = 0.08
+ArmorEndPhase = 0.56
+Damage = 48.0
+PostureDamage = 35.0
+HitKind = 0
+ImpactWeight = 1
+HitRange = 3.4
+HitArcDegrees = 125.0
+HitHeight = 3.0
+ShowImpactRing = true

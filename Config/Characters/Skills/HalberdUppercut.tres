@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "halberd_uppercut"
+DisplayName = "五式 · 低位上挑"
+Animation = &"AttackUppercut"
+PlaybackSpeed = 1.0
+TrailStartPhase = 0.30
+TrailEndPhase = 0.62
+ImpactPhase = 0.48
+Damage = 14.0
+PostureDamage = 6.0
+HitKind = 0
+ImpactWeight = 0
+HitRange = 2.6
+HitArcDegrees = 110.0
+HitHeight = 3.0
+ShowImpactRing = false

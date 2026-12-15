@@ -272,5 +272,21 @@ Scenes/Courtyard/CourtyardFlag.gdshader    演武院旗帜的风动与阵营配�
 吕布（Characters/LvBu.tres）：生命 1000、武力 100、防御 80、架势 300、韧性 80、破势 90、恢复 15，第一阶段保留现有四段普攻。
 魏延（Characters/WeiYan.tres）：生命 850、武力 85、防御 70、架势 220、韧性 60、破势 75、恢复 12。初始属性对照定义位于 Characters/GeneralAttributeSettings.cs。
 攻防与架势规则（Combat/PostureSettings.cs）：生命伤害按 (100 + 武力) / (100 + 防御) 换算；受击架势消耗区分轻普攻 5、重普攻 20、普通技能 18、重技能 28、蓄力裂地斩与焚天重劈 35，并按 (100 + 破势) / (100 + 韧性) 换算；小兵仅造成受韧性减免的少量架势伤害（基础 1.5，间隔 0.35 秒）。主动命中敌将恢复架势（轻击 +3、重击 +8）。脱离交战 3 秒后按剩余生命分四档（100% / 80% / 55% / 30%）自然恢复架势。
-武将头顶双条与破防表现（Effects/PosturePresentation.cs、Characters/PosturePoseSettings.cs、Audio/CombatAudio.json）：武将头顶显示姓名、红色「生命」条与数值、金黄色「架势」条与数值（低于 25% 闪烁提示），小兵保持单生命条。架势归零触发破防音效、震屏、碎裂金环与立体金片迸发（参照 effect/src/fx/impacts/crit-hit.js 与 ice-shatter.js）、单膝跪地动作与头顶「破」字，持续 2 秒禁止主动攻击，起身后恢复 45% 架势并获得 1.6 秒破防保护期。
+武将头顶双条与破防表现（Effects/PosturePresentation.cs、Characters/PosturePoseSettings.cs、Audio/CombatAudio.json）：武将头顶显示姓名、无缝紧贴的红色生命条与金黄色架势条（不显示“生命/架势”标签文字，右侧附紧凑数值，架势低于 25% 闪烁提示），小兵保持单生命条。架势归零触发破防音效、震屏、碎裂金环与立体金片迸发（参照 effect/src/fx/impacts/crit-hit.js 与 ice-shatter.js）、单膝跪地动作与头顶「破」字，持续 2 秒禁止主动攻击，起身后恢复 45% 架势并获得 1.6 秒破防保护期。
 演武场实战验证：--validate-posture；实机渲染截图：--capture-posture。脚本位于 Build/Validation/LvBu3DPreview.PostureValidation.cs 与 Config/Validation/PostureValidationSettings.cs，报告与截图位于 Build/Combat/Posture。
+
+第二阶段：六段循环普攻、独立重击/蓄力、两套派生与破防怒气
+
+破防怒气奖励（Characters/WarGodSettings.cs）：敌对武将被己方打崩架势时，额外为攻击方增加 25 点怒气（PostureBreakRage），受最大怒气上限与武神状态约束。
+六段循环普攻（Characters/LvBu.tres、ArtPipeline/LvBu/Body/LvBuCombo.json）：在原有四段基础上新增第五段低位上挑（HalberdUppercut.tres）与第六段转身回扫（HalberdSpinSweep.tres），连续按 J / 左键顺接六段循环；骑马仍保持三连斩。
+独立重击与蓄力攻击（Characters/HeavyAttackSettings.cs、Effects/HeavyChargeFx.cs）：步战按 K 或鼠标右键释放独立重击（HalberdHeavyStrike.tres，20 点基础破势、命中敌将回 8 点架势）；长按进入蓄力聚能姿态，满蓄松开或超时自动释放蓄力重击（HalberdChargedHeavy.tres，35 点基础破势、出手带霸体）。Q 保留为雷击 / 拖刀破阵。
+两套派生连招：第 2 段普攻后接 K / 右键触发派生一「旋风横扫」（HalberdDeriveSweep.tres，280° 范围横扫、24 点基础破势）；第 3～5 段普攻后接 K / 右键触发派生二「裂空突劈」（HalberdDeriveSlam.tres，前冲重劈、30 点基础破势、带霸体），均支持动作中预存输入。
+第二阶段验证：--validate-phase2；实机渲染截图：--capture-phase2。脚本位于 Build/Validation/LvBu3DPreview.Phase2Validation.cs 与 Config/Validation/Phase2ValidationSettings.cs，报告与截图位于 Build/Combat/Phase2。
+武将攻速倍率（Characters/LvBu.tres）：CharacterDefinition 新增全局 AttackSpeed（默认 1.0），吕布当前配置为 1.15（步战普攻、重击、派生与技能出手提速 15%）。
+
+第三阶段：防御、完美格挡、拼刀与闪避衔接
+
+防御与完美格挡（Characters/GuardSettings.cs、Audio/CombatAudio.json、ArtPipeline/LvBu/Body/LvBuCombo.json）：步战按住 L 进入双手斜架方天画戟防御姿态（GuardHold），可正面挡住 150° 扇区来招。提前按住为普通格挡：挡普攻不扣血、只扣架势；挡重击/技能扣 30% 生命并只扣 8 点基础架势；架势归零触发破防。来招前 0.18s 内按 L 触发完美格挡：零血损、回 12 点架势与 10 点怒气、反扣攻击方 28 点基础架势并造成短暂失衡，随后 0.45s 反击窗内可直接按 J / K 破防反击。
+拼刀系统（Scripts/Combat/AttackResolver.cs、Scripts/Characters/CharacterActor.Guard.cs、Scripts/Effects/GuardClashFx.cs）：双方近战招式判定窗口交汇时触发拼刀，仅抵消彼此本次命中（双方均不扣生命与架势），不锁镜头、不进入 QTE，同招式范围内的其他目标照常受击。
+闪避衔接（Characters/DodgeSettings.cs、Scripts/Characters/CharacterActor.Dodge.cs）：防御架势中按空格可直接转入闪避；普攻/重击/派生进入 78% 后摇阶段可提前闪避取消；闪避 0.24s 后的尾段支持缓存普攻、重击或防御，主滑步（0.30s）结束后立即衔接起招。
+第三阶段验证：--validate-phase3；实机渲染截图：--capture-phase3。脚本位于 Build/Validation/LvBu3DPreview.Phase3Validation.cs 与 Config/Validation/Phase3ValidationSettings.cs，报告与截图位于 Build/Combat/Phase3。
