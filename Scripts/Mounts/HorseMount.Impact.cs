@@ -2,6 +2,7 @@ using Godot;
 using System.Collections.Generic;
 using C=LvBuBiography.MountedImpactSettings;
 using R=LvBuBiography.RidingSettings;
+using L=LvBuBiography.LocalizationKeys;
 
 namespace LvBuBiography;
 
@@ -9,13 +10,13 @@ public partial class HorseMount
 {
     private readonly List<(Node3D Target,Vector3 Origin)> _contacts=new();
     private float _impactLabelTime;
-    private string _impactLabel;
+    private string _impactLabelKey;
 
     // 共享武将和士卒的马匹碰撞提示与尘土。
     private void ShowImpact(Vector3 point,Vector3 forward,bool heavy)
     {
         _impactLabelTime=C.LabelDuration;
-        _impactLabel=heavy?C.ImpactLabel:C.PushLabel;
+        _impactLabelKey=heavy?L.MountedImpactImpact:L.MountedImpactPush;
         _impactDust.Emit(point,forward,heavy);
     }
 

@@ -1,5 +1,6 @@
 using Godot;
 using C=LvBuBiography.MountedCombatSettings;
+using L=LvBuBiography.LocalizationKeys;
 
 namespace LvBuBiography;
 
@@ -11,9 +12,9 @@ public partial class HorseMount : IAttackTarget
     internal Aabb LocalBody=>new(_bodyCenter-_bodyHalfSize,_bodyHalfSize*2);
     private int _neck;
     private string RiderStateLabel=>Rider==null?GaitLabel:
-        Rider.IsDefeated?C.DefeatedLabel:Rider.IsCapturedByCombo?C.CapturedLabel:
-        Rider.HitStunRemaining>0 || Rider.MountedRecoil>0?C.HitLabel:
-        _impactLabelTime>0?_impactLabel:GaitLabel;
+        Rider.IsDefeated?Localization.Tr(L.MountedCombatDefeated):Rider.IsCapturedByCombo?Localization.Tr(L.MountedCombatCaptured):
+        Rider.HitStunRemaining>0 || Rider.MountedRecoil>0?Localization.Tr(L.MountedCombatHit):
+        _impactLabelTime>0?Localization.Tr(_impactLabelKey):GaitLabel;
     public float HitRadius=>_bodyHalfSize.Z;
     public void ReceiveHit(AttackKind kind)=>Rider?.ReceiveHit(kind);
     public void ReceiveHit(AttackKind kind,float damage)=>Rider?.ReceiveHit(kind,damage);
@@ -62,11 +63,12 @@ public partial class HorseMount : IAttackTarget
             float.PositiveInfinity:(halfSize+Mathf.Sign(component)*center)/Mathf.Abs(component);
         return Mathf.Min(Face(local.X,_bodyCenter.X,_bodyHalfSize.X),Face(local.Z,_bodyCenter.Z,_bodyHalfSize.Z));
     }
+    // 响应骑手受击，按轻重击减速或制动并刷新坐骑状态标签。
     internal void ReactToRiderHit(bool stop)
     {
         if(stop){_speed=ActualSpeed=0;Velocity=Vector3.Zero;}
         else _speed*=C.LightSpeedRetention;
         if(stop && State==MountState.Stopping)State=MountState.Seated;
-        if(State==MountState.Seated)_label.Text=RidingSettings.RidingStatus+(stop?RiderStateLabel:C.HitLabel);
+        if(State==MountState.Seated)_label.Text=Localization.Tr(L.RidingStatusPrefix)+(stop?RiderStateLabel:Localization.Tr(L.MountedCombatHit));
     }
 }

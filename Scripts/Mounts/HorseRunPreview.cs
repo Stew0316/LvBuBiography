@@ -1,5 +1,6 @@
 using Godot;
 using System.Linq;
+using L = LvBuBiography.LocalizationKeys;
 
 namespace LvBuBiography;
 
@@ -27,18 +28,30 @@ public partial class HorseRunPreview : Node3D
         _label = new Label3D
         {
             Position = HorseRunSettings.LabelPosition,
+            Font = Localization.UiFont,
             FontSize = HorseRunSettings.LabelFontSize,
             OutlineSize = HorseRunSettings.LabelOutlineSize,
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled
         };
         AddChild(_label);
+        Localization.LanguageChanged += RefreshLocalizedLabel;
         PlayGait(false);
         _player.Advance(0);
     }
 
+    // 节点离树时取消语言切换事件监听。
+    public override void _ExitTree() => Localization.LanguageChanged -= RefreshLocalizedLabel;
+
+    // 切换语言后刷新当前步态的 3D 标签文字。
+    private void RefreshLocalizedLabel()
+    {
+        if (_label != null) _label.Text = Localization.Tr(L.HorseRunGaits[_gait]);
+    }
+
+    // 切换并播放当前步态动画，同时更新头顶标签。
     private void PlayGait(bool blend)
     {
-        _label.Text = HorseRunSettings.Labels[_gait];
+        _label.Text = Localization.Tr(L.HorseRunGaits[_gait]);
         _player.Play(HorseRunSettings.Gaits[_gait], blend ? HorseRunSettings.BlendSeconds : 0);
     }
 

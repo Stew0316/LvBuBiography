@@ -1,6 +1,7 @@
 using Godot;
 using C = LvBuBiography.LvBuCourtyard;
 using W = LvBuBiography.WeiYanSettings;
+using L = LvBuBiography.LocalizationKeys;
 
 namespace LvBuBiography;
 
@@ -70,11 +71,13 @@ public partial class LvBu3DPreview
         UpdateCamera();
     }
 
-    private void UpdateOrdinarySkillButton(Button button,string id,string label)
+    // 更新普通技能按钮的可见性、冷却文字与可用状态。
+    private void UpdateOrdinarySkillButton(Button button,string id,string labelKey)
     {
         button.Visible=_actor.GetSkill(id)!=null;
         float cooldown=_actor.GetCooldownRemaining(id);
-        button.Text=cooldown>0?string.Format(BattleSettings.CooldownFormat,label,cooldown):label;
+        string label=Localization.Tr(labelKey);
+        button.Text=cooldown>0?Localization.Format(L.BattleCooldownFormat,label,cooldown):label;
         button.Disabled=_paused || _actor.IsDefeated || _actor.IsCombatLocked || _actor.IsActing || cooldown>0;
     }
     // 刷新当前模式的 AI 开关、技能与武将状态。
@@ -82,43 +85,43 @@ public partial class LvBu3DPreview
     {
         UpdateGourdHud();
         _dodgeButton.Disabled=_paused || !_actor.CanDodge;
-        _dodgeButton.Text=_actor.DodgeCooldownRemaining>0?string.Format(DodgeSettings.CooldownFormat,_actor.DodgeCooldownRemaining):DodgeSettings.Label;
+        _dodgeButton.Text=_actor.DodgeCooldownRemaining>0?Localization.Format(L.DodgeCooldown,_actor.DodgeCooldownRemaining):Localization.Tr(L.DodgeLabel);
         bool isWeiYan=_actor==_weiYan;
         bool hasNewSkills=_actor.GetSkill(LvBuSkillSettings.SweepId)!=null;
-        _attackButton.Text=isWeiYan?W.AttackLabel:SlashLabel;_thunderButton.Text=isWeiYan?W.SkillLabel:hasNewSkills?LvBuSkillSettings.ThunderLabel:C.Thunder;
-        UpdateOrdinarySkillButton(_sweepButton,LvBuSkillSettings.SweepId,LvBuSkillSettings.SweepLabel);
-        UpdateOrdinarySkillButton(_dashButton,LvBuSkillSettings.DashId,LvBuSkillSettings.DashLabel);
-        UpdateOrdinarySkillButton(_turnSlashButton,WeiYanSkillSettings.TurnSlashId,WeiYanSkillSettings.TurnSlashLabel);
-        UpdateOrdinarySkillButton(_groundCleaveButton,WeiYanSkillSettings.GroundCleaveId,WeiYanSkillSettings.GroundCleaveLabel);
-        _helpLabel.Text=_armyMode?ArmySettings.Actions:isWeiYan?W.Help:hasNewSkills?LvBuSkillSettings.Help:HelpText;
+        _attackButton.Text=isWeiYan?Localization.Tr(L.WeiYanAttackButton):Localization.TrText(SlashLabel);
+        _thunderButton.Text=isWeiYan?Localization.Tr(L.WeiYanSkillButton):Localization.Tr(hasNewSkills?L.LvBuThunderButton:L.CourtyardThunder);
+        UpdateOrdinarySkillButton(_sweepButton,LvBuSkillSettings.SweepId,L.LvBuSweepButton);
+        UpdateOrdinarySkillButton(_dashButton,LvBuSkillSettings.DashId,L.LvBuDashButton);
+        UpdateOrdinarySkillButton(_turnSlashButton,WeiYanSkillSettings.TurnSlashId,L.WeiYanTurnSlashButton);
+        UpdateOrdinarySkillButton(_groundCleaveButton,WeiYanSkillSettings.GroundCleaveId,L.WeiYanGroundCleaveButton);
+        _helpLabel.Text=_armyMode?Localization.Tr(L.ArmyActions):isWeiYan?Localization.Tr(L.WeiYanHelp):hasNewSkills?Localization.Tr(L.LvBuHelp):Localization.TrText(HelpText);
         _ultimateButton.Visible=_rageBar.Visible=_actor.SupportsUltimate;
         _ultimateButton.Disabled=_paused || !_actor.CanUseUltimate;
-        _ultimateButton.Text=isWeiYan ? (_actor.Rage>=WarGodSettings.MaxRage?WeiYanUltimateSettings.ReadyLabel:string.Format(WeiYanUltimateSettings.RageFormat,_actor.Rage,WarGodSettings.MaxRage)) :
-            _actor.IsUltimateActive?string.Format(WarGodSettings.DurationFormat,_actor.UltimateRemaining):
-            _actor.Rage>=WarGodSettings.MaxRage?WarGodSettings.ReadyLabel:string.Format(WarGodSettings.RageFormat,_actor.Rage,WarGodSettings.MaxRage);
+        _ultimateButton.Text=isWeiYan ? (_actor.Rage>=WarGodSettings.MaxRage?Localization.Tr(L.WeiYanUltReady):Localization.Format(L.WeiYanUltRageFormat,_actor.Rage,WarGodSettings.MaxRage)) :
+            _actor.IsUltimateActive?Localization.Format(L.WarGodDurationFormat,_actor.UltimateRemaining):
+            _actor.Rage>=WarGodSettings.MaxRage?Localization.Tr(L.WarGodReady):Localization.Format(L.WarGodRageFormat,_actor.Rage,WarGodSettings.MaxRage);
         if(_rageBar.GetThemeStylebox(WarGodSettings.FillStyle) is StyleBoxFlat rageFill)
             rageFill.BgColor=isWeiYan?WeiYanUltimateSettings.RageColor:WarGodAuraSettings.Accent;
         _rageBar.Value=_actor.IsUltimateActive?_actor.UltimateRemaining/WarGodSettings.Duration*WarGodSettings.MaxRage:_actor.Rage;
         float cooldown=_actor.GetCooldownRemaining(_actor.Definition.SpecialSkill);
-        if(cooldown>0)_thunderButton.Text=string.Format(BattleSettings.CooldownFormat,_thunderButton.Text,cooldown);
+        if(cooldown>0)_thunderButton.Text=Localization.Format(L.BattleCooldownFormat,_thunderButton.Text,cooldown);
         _attackButton.Disabled=_paused || _actor.IsDefeated || _actor.IsCombatLocked || _actor.Definition.Skills.Count==0;
         _heavyButton.Visible=!_actor.IsMounted && _actor.SupportsHeavyAttack;
-        _heavyButton.Text=_actor.IsChargeReady?HeavyAttackSettings.ChargedLabel:_actor.IsChargingHeavy?string.Format(HeavyAttackSettings.ChargingLabel,_actor.HeavyChargeRatio*HeavyAttackSettings.PercentScale):HeavyAttackSettings.HeavyLabel;
+        _heavyButton.Text=_actor.IsChargeReady?Localization.Tr(L.HeavyChargedLabel):_actor.IsChargingHeavy?Localization.Format(L.HeavyChargingLabel,_actor.HeavyChargeRatio*HeavyAttackSettings.PercentScale):Localization.Tr(L.HeavyLabel);
         _heavyButton.Disabled=_paused || _actor.IsDefeated || (!_actor.IsChargingHeavy && !_actor.IsActing && _actor.IsCombatLocked);
         _guardButton.Visible=!_actor.IsMounted;
-        _guardButton.Text=_actor.IsGuarding?GuardSettings.GuardingLabel:GuardSettings.GuardLabel;
+        _guardButton.Text=Localization.Tr(_actor.IsGuarding?L.GuardGuardingLabel:L.GuardLabel);
         _guardButton.Disabled=_paused || _actor.IsDefeated || (!_actor.IsGuarding && _actor.IsCombatLocked);
         _thunderButton.Disabled=_paused || _actor.IsDefeated || _actor.IsCombatLocked || _actor.IsActing || cooldown>0 || _actor.GetSkill(_actor.Definition.SpecialSkill)==null;
         if(_aiButton!=null)
         {
-            _aiButton.Text=OpponentEnabled?BattleSettings.AiOn:BattleSettings.AiOff;
-            _aiHelp.Text=_armyMode?ArmySettings.Help:_actor.IsMounted?MountedCombatSettings.CombatHelp:BattleSettings.Help;
+            _aiButton.Text=Localization.Tr(OpponentEnabled?L.BattleAiOn:L.BattleAiOff);
+            _aiHelp.Text=Localization.Tr(_armyMode?L.ArmyHelp:_actor.IsMounted?L.MountedCombatHelp:L.BattleHelp);
         }
         _skinButton.Disabled=_actor.Definition.DefaultSkin==null;
-        _characterSubtitle.Text=isWeiYan?W.Subtitle:PreviewSubtitle;
-        _status.Text+=C.StatusSeparator+string.Format(BattleSettings.HealthFormat,_actor.Definition.DisplayName,Mathf.Ceil(_actor.Health),_actor.Definition.MaxHealth);
-        if(_actor.IsDefeated)_status.Text+=C.StatusSeparator+BattleSettings.Defeated;
-        if(isWeiYan)_status.Text=_status.Text.Replace(CharacterAppearance.BaseLabel,W.Appearance).Replace(WalkingStatus,W.WalkStatus);
+        _characterSubtitle.Text=isWeiYan?Localization.Tr(L.WeiYanSubtitle):Localization.TrText(PreviewSubtitle);
+        _status.Text+=Localization.Tr(L.CourtyardStatusSeparator)+Localization.Format(L.BattleHealthFormat,Localization.TrText(_actor.Definition.DisplayName),Mathf.Ceil(_actor.Health),_actor.Definition.MaxHealth);
+        if(_actor.IsDefeated)_status.Text+=Localization.Tr(L.CourtyardStatusSeparator)+Localization.Tr(L.BattleDefeated);
         UpdateRidingControls();UpdateHorseStats();
     }
 }

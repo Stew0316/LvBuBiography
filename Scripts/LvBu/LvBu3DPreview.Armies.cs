@@ -3,14 +3,16 @@ using C = LvBuBiography.LvBuCourtyard;
 using A = LvBuBiography.ArmySettings;
 using S = LvBuBiography.SoldierAiSettings;
 using Y = LvBuBiography.CourtyardBuildSettings;
+using L = LvBuBiography.LocalizationKeys;
 
 namespace LvBuBiography;
 
 public partial class LvBu3DPreview
 {
     private bool _armyMode, _armyOpponent, _previousAi;
-    private Button _armyButton, _optionsButton;
-    private Label _arenaTitle;
+    private Button _armyButton, _optionsButton, _resultRestartButton, _resultLeaveButton;
+    private Label _arenaTitle, _redNameLabel, _blueNameLabel;
+    private Label3D _redBannerLabel, _blueBannerLabel;
     private VBoxContainer _optionsPanel;
     private PanelContainer _armyHud, _result;
     private ColorRect _screen;
@@ -68,9 +70,12 @@ public partial class LvBu3DPreview
             Mesh = new QuadMesh { Size = new Vector2(A.ClothSize.X,A.ClothSize.Y),
                 SubdivideWidth = Y.FlagSubdivideWidth, SubdivideDepth = Y.FlagSubdivideDepth },
             MaterialOverride = fabric, Position = middle });
-        root.AddChild(new Label3D { Text = red ? A.RedBanner : A.BlueBanner, Position = middle + Vector3.Back * A.BannerDepth,
-            Font = new SystemFont { FontNames = C.Fonts }, FontSize = A.BannerFont, PixelSize = A.FlagTextSize,
-            Modulate = A.Text, OutlineSize = A.Border });
+        var banner = new Label3D { Text = Localization.Tr(red ? L.ArmyRedBanner : L.ArmyBlueBanner), Position = middle + Vector3.Back * A.BannerDepth,
+            Font = Localization.UiFont, FontSize = Localization.CurrentSpec.BannerFontSize, PixelSize = A.FlagTextSize,
+            Modulate = A.Text, OutlineSize = A.Border };
+        root.AddChild(banner);
+        if (red) _redBannerLabel = banner;
+        else _blueBannerLabel = banner;
     }
 
     // 使用与演武院一致的深色底板和细金边。
@@ -83,14 +88,15 @@ public partial class LvBu3DPreview
     };
 
     // 每侧显示主将血量和存活兵力，双方死亡只影响本方计数。
-    private static void AddArmySide(HBoxContainer panel, bool red, out Label count, out ProgressBar meter)
+    private static void AddArmySide(HBoxContainer panel, bool red, out Label nameLabel, out Label count, out ProgressBar meter)
     {
         var column = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
         panel.AddChild(column);
         var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         column.AddChild(row);
-        row.AddChild(new Label { Text = red ? A.RedName : A.BlueName, Theme = ChineseTheme(A.TitleFont),
-            Modulate = red ? A.RedTrim : A.BlueTrim });
+        nameLabel = new Label { Text = Localization.Tr(red ? L.ArmyRedName : L.ArmyBlueName), Theme = ChineseTheme(A.TitleFont),
+            Modulate = red ? A.RedTrim : A.BlueTrim };
+        row.AddChild(nameLabel);
         count = new Label { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, HorizontalAlignment = HorizontalAlignment.Right,
             Theme = ChineseTheme(C.BodySize), Modulate = A.Text };
         row.AddChild(count);
@@ -104,7 +110,7 @@ public partial class LvBu3DPreview
     // 创建混战开关、兵力和主将生命面板，并准备两面阵营旗。
     private void BuildArmyHud(Control root, HBoxContainer buttons)
     {
-        _armyButton = AddButton(buttons, A.Enter, ToggleArmies);
+        _armyButton = AddButton(buttons, Localization.Tr(L.ArmyEnter), ToggleArmies);
         _standards = new Node3D { Visible = false };
         AddChild(_standards);
         AddStandard(true);
@@ -120,8 +126,8 @@ public partial class LvBu3DPreview
         var bands = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         bands.AddThemeConstantOverride(C.Separation, A.Pad);
         _armyHud.AddChild(bands);
-        AddArmySide(bands,true,out _redCount,out _redLife);
-        AddArmySide(bands,false,out _blueCount,out _blueLife);
+        AddArmySide(bands,true,out _redNameLabel,out _redCount,out _redLife);
+        AddArmySide(bands,false,out _blueNameLabel,out _blueCount,out _blueLife);
         BuildResult(root);
     }
 
@@ -148,15 +154,15 @@ public partial class LvBu3DPreview
         var actions = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         actions.AddThemeConstantOverride(C.Separation,A.Pad);
         rows.AddChild(actions);
-        AddButton(actions,A.Restart,()=>ResetActor(false));
-        AddButton(actions,A.Leave,ToggleArmies);
+        _resultRestartButton = AddButton(actions,Localization.Tr(L.ArmyRestart),()=>ResetActor(false));
+        _resultLeaveButton = AddButton(actions,Localization.Tr(L.ArmyLeave),ToggleArmies);
     }
 
     // 在混战中收起演武参数，给左后排弓手和军旗留出视野。
     private void ToggleArmyOptions()
     {
         _optionsPanel.Visible = !_optionsPanel.Visible;
-        _optionsButton.Text = _optionsPanel.Visible ? A.Collapse : A.Expand;
+        _optionsButton.Text = Localization.Tr(_optionsPanel.Visible ? L.ArmyCollapse : L.ArmyExpand);
     }
 
     // 同步重开和模式切换后的血量、旗帜、战绩与输入提示。
@@ -166,12 +172,12 @@ public partial class LvBu3DPreview
         _resultAge = 0;
         _screen.Hide();
         _armyHud.Visible = _standards.Visible = _armyMode;
-        _armyButton.Text = _armyMode ? A.Leave : A.Enter;
-        _arenaTitle.Text = _armyMode ? A.Title : C.Title;
+        _armyButton.Text = Localization.Tr(_armyMode ? L.ArmyLeave : L.ArmyEnter);
+        _arenaTitle.Text = Localization.Tr(_armyMode ? L.ArmyTitle : L.CourtyardTitle);
         _optionsButton.Visible = _armyMode;
-        _optionsButton.Text = A.Expand;
+        _optionsButton.Text = Localization.Tr(L.ArmyExpand);
         _characterSubtitle.Visible = _optionsPanel.Visible = !_armyMode;
-        _soldierAiButton.Text = _soldiers.AiEnabled ? S.On : S.Off;
+        _soldierAiButton.Text = Localization.Tr(_soldiers.AiEnabled ? L.SoldierAiOn : L.SoldierAiOff);
         _redShown = _blueShown = -1;
         if (_armyMode) RefreshArmies();
     }
@@ -184,10 +190,46 @@ public partial class LvBu3DPreview
         _redLife.Value = _lvBu.Health;
         _blueLife.Value = _weiYan.Health;
         int red = RedRemaining, blue = BlueRemaining;
-        if (_redShown != red) _redCount.Text = string.Format(A.Units, red, _soldiers.Battle.Size);
-        if (_blueShown != blue) _blueCount.Text = string.Format(A.Units, blue, _soldiers.Battle.Size);
+        if (_redShown != red) _redCount.Text = Localization.Format(L.ArmyUnits, red, _soldiers.Battle.Size);
+        if (_blueShown != blue) _blueCount.Text = Localization.Format(L.ArmyUnits, blue, _soldiers.Battle.Size);
         _redShown = red;
         _blueShown = blue;
+    }
+
+    // 切换语言后刷新两军混战的军旗、阵营名称、兵力计数与结算文案。
+    private void RefreshLocalizedArmies()
+    {
+        if (_armyHud == null) return;
+        if (_redBannerLabel != null)
+        {
+            _redBannerLabel.Text = Localization.Tr(L.ArmyRedBanner);
+            _redBannerLabel.FontSize = Localization.CurrentSpec.BannerFontSize;
+        }
+        if (_blueBannerLabel != null)
+        {
+            _blueBannerLabel.Text = Localization.Tr(L.ArmyBlueBanner);
+            _blueBannerLabel.FontSize = Localization.CurrentSpec.BannerFontSize;
+        }
+        if (_redNameLabel != null) _redNameLabel.Text = Localization.Tr(L.ArmyRedName);
+        if (_blueNameLabel != null) _blueNameLabel.Text = Localization.Tr(L.ArmyBlueName);
+        if (_armyButton != null) _armyButton.Text = Localization.Tr(_armyMode ? L.ArmyLeave : L.ArmyEnter);
+        if (_optionsButton != null) _optionsButton.Text = Localization.Tr(_optionsPanel.Visible ? L.ArmyCollapse : L.ArmyExpand);
+        if (_resultRestartButton != null) _resultRestartButton.Text = Localization.Tr(L.ArmyRestart);
+        if (_resultLeaveButton != null) _resultLeaveButton.Text = Localization.Tr(L.ArmyLeave);
+        _redShown = _blueShown = -1;
+        if (_armyMode) RefreshArmies();
+        if (BattleEnded) RefreshArmyResultText();
+    }
+
+    // 按当前语言填充两军混战结算弹层的胜负、原因和战绩汇总。
+    private void RefreshArmyResultText()
+    {
+        bool won = !_lvBu.IsDefeated;
+        _outcome.Text = Localization.Tr(won ? L.ArmyWin : L.ArmyLoss);
+        _outcome.Modulate = won ? A.Gold : A.RedTrim;
+        _reason.Text = Localization.Tr(won ? L.ArmyWinCause : L.ArmyLossCause);
+        int size = _soldiers.Battle.Size;
+        _totals.Text = Localization.Format(L.ArmySummary, SoldierKills, ArmyDamage, SoldierRecord, size - RedRemaining, size - BlueRemaining);
     }
 
     // 主将战败后立即停止攻击，保留倒地和消融，再淡入本轮统计。
@@ -200,12 +242,7 @@ public partial class LvBu3DPreview
             _screen.MoveToFront();
             _screen.Show();
             RefreshArmies();
-            bool won = !_lvBu.IsDefeated;
-            _outcome.Text = won ? A.Win : A.Loss;
-            _outcome.Modulate = won ? A.Gold : A.RedTrim;
-            _reason.Text = won ? A.WinCause : A.LossCause;
-            int size = _soldiers.Battle.Size;
-            _totals.Text = string.Format(A.Summary, SoldierKills, ArmyDamage, SoldierRecord, size - RedRemaining, size - BlueRemaining);
+            RefreshArmyResultText();
         }
         _resultAge += dt;
         _soldiers.Advance(dt,false);

@@ -3,6 +3,7 @@ using System;
 using System.Linq;
 using C=LvBuBiography.CavalrySettings;
 using P=LvBuBiography.HorseProfileSettings;
+using L=LvBuBiography.LocalizationKeys;
 
 namespace LvBuBiography;
 
@@ -47,12 +48,26 @@ public partial class LvBu3DPreview
         if(demo)_duel=false;
         _cavalryAi.Reset();
         _dummy.SetActive(!_duel && !_armyMode);
-        _trainingHelp.Text=_armyMode?ArmySettings.Goal:TrainingDummySettings.Help;
+        RefreshTrainingHelp();
         if(!_duel)return;
-        var enemy=_enemyHorse.Profile;
-        _trainingHelp.Text=string.Format(C.DuelOpponent,_weiYan.Definition.DisplayName,enemy.DisplayName,enemy.ImpactPower,enemy.Stability);
         _horse.BeginDuel(_lvBu,C.PlayerStart,C.PlayerHeading,false);
         _enemyHorse.BeginDuel(_weiYan,C.EnemyStart,C.EnemyHeading,true);
+    }
+
+    // 依据当前模式刷新训练木桩、两军混战目标或双骑对手信息提示。
+    private void RefreshTrainingHelp()
+    {
+        if(_trainingHelp==null)return;
+        if(_duel && _enemyHorse?.Profile!=null)
+        {
+            var enemy=_enemyHorse.Profile;
+            _trainingHelp.Text=Localization.Format(L.CavalryDuelOpponent,
+                Localization.TrText(_weiYan.Definition.DisplayName),
+                Localization.TrText(enemy.DisplayName),
+                enemy.ImpactPower,enemy.Stability);
+            return;
+        }
+        _trainingHelp.Text=Localization.Tr(_armyMode?L.ArmyGoal:L.DummyHelp);
     }
 
     // 只切换当前模式的魏延 AI，并清除上一轮的出招计时。
@@ -65,15 +80,33 @@ public partial class LvBu3DPreview
     }
 
     // 为指定武将生成带姓名的坐骑列表，初始选中该武将当前的坐骑。
-    private static OptionButton AddMountPicker(BoxContainer row,CharacterActor rider,HorseProfile[] choices,HorseProfile current,string hint)
+    private static OptionButton AddMountPicker(BoxContainer row,CharacterActor rider,HorseProfile[] choices,HorseProfile current,string hintKey)
     {
         var picker=new OptionButton{Theme=ChineseTheme(LvBuCourtyard.BodySize),
-            SizeFlagsHorizontal=Control.SizeFlags.ExpandFill,FocusMode=Control.FocusModeEnum.None,TooltipText=hint};
+            SizeFlagsHorizontal=Control.SizeFlags.ExpandFill,FocusMode=Control.FocusModeEnum.None,TooltipText=Localization.Tr(hintKey)};
         row.AddChild(picker);
         foreach(var profile in choices)
-            picker.AddItem(string.Format(P.SelectorFormat,rider.Definition.DisplayName,profile.DisplayName));
+            picker.AddItem(Localization.Format(L.HorseSelectorFormat,Localization.TrText(rider.Definition.DisplayName),Localization.TrText(profile.DisplayName)));
         picker.Select(Array.IndexOf(choices,current));
         return picker;
+    }
+
+    // 切换语言后刷新坐骑下拉框的各项文案与悬浮提示。
+    private static void RefreshMountPicker(OptionButton picker,CharacterActor rider,HorseProfile[] choices,string hintKey)
+    {
+        if(picker==null || rider==null || choices==null)return;
+        picker.TooltipText=Localization.Tr(hintKey);
+        for(int i=0;i<choices.Length && i<picker.ItemCount;i++)
+            picker.SetItemText(i,Localization.Format(L.HorseSelectorFormat,Localization.TrText(rider.Definition.DisplayName),Localization.TrText(choices[i].DisplayName)));
+    }
+
+    // 切换语言后同步骑兵对练、坐骑选择列表与对手属性提示。
+    private void RefreshLocalizedCavalry()
+    {
+        RefreshTrainingHelp();
+        RefreshMountPicker(_profilePicker,_lvBu,_profiles,L.HorseChooseHint);
+        RefreshMountPicker(_opponentPicker,_weiYan,_opponentProfiles,L.HorseOpponentHint);
+        UpdateHorseStats();
     }
 
     // 创建双方坐骑下拉框和玩家耐力条。
@@ -82,12 +115,12 @@ public partial class LvBu3DPreview
         if(_weiYan==null || _horse==null)return;
         var row=new HBoxContainer();
         parent.AddChild(row);
-        _duelButton=AddButton(row,C.StartDuel,ToggleDuel);
+        _duelButton=AddButton(row,Localization.Tr(L.CavalryStartDuel),ToggleDuel);
         _profiles=P.Choices.Select(path=>GD.Load<HorseProfile>(path)).ToArray();
-        _profilePicker=AddMountPicker(row,_lvBu,_profiles,_horse.Profile,P.ChooseHint);
+        _profilePicker=AddMountPicker(row,_lvBu,_profiles,_horse.Profile,L.HorseChooseHint);
         var standard=_weiYan.Definition.DefaultMount;
         _opponentProfiles=_profiles.Where(p=>p.RidingModel!=null).Prepend(standard).Distinct().ToArray();
-        _opponentPicker=AddMountPicker(row,_weiYan,_opponentProfiles,standard,P.OpponentHint);
+        _opponentPicker=AddMountPicker(row,_weiYan,_opponentProfiles,standard,L.HorseOpponentHint);
         _profilePicker.ItemSelected+=index=>{
             if(_horse.Visible || !_horse.EquipProfile(_profiles[index]))
                 _profilePicker.Select(Array.IndexOf(_profiles,_horse.Profile));
@@ -106,18 +139,19 @@ public partial class LvBu3DPreview
     private void UpdateHorseStats()
     {
         if(_duelButton==null)return;
-        _duelButton.Text=_duel?C.LeaveDuel:C.StartDuel;
+        _duelButton.Text=Localization.Tr(_duel?L.CavalryLeaveDuel:L.CavalryStartDuel);
         _switchButton.Disabled=_duel || _armyMode;
-        if(_duel)_aiHelp.Text=C.DuelHelp;
+        if(_duel)_aiHelp.Text=Localization.Tr(L.CavalryDuelHelp);
         var profile=_horse.Profile;
         _profilePicker.Visible=_actor==_lvBu;
         _profilePicker.Disabled=_horse.Visible || _paused;
         _opponentPicker.Disabled=_duel || _paused;
         _horseStats.Visible=_actor==_lvBu;
         _staminaBar.Visible=_horseStats.Visible && _horse.Visible;
-        _horseStats.Text=(_horse.Visible?string.Format(P.StaminaFormat,profile.DisplayName,_horse.Stamina,profile.MaxStamina):
-            string.Format(P.StatsFormat,profile.DisplayName,profile.GallopSpeed,profile.MaxStamina,profile.ImpactPower,profile.Stability))+
-            (_horse.Exhausted?P.Exhausted:string.Empty);
+        string horseName=Localization.TrText(profile.DisplayName);
+        _horseStats.Text=(_horse.Visible?Localization.Format(L.HorseStaminaFormat,horseName,_horse.Stamina,profile.MaxStamina):
+            Localization.Format(L.HorseStatsFormat,horseName,profile.GallopSpeed,profile.MaxStamina,profile.ImpactPower,profile.Stability))+
+            (_horse.Exhausted?Localization.Tr(L.HorseExhausted):string.Empty);
         _staminaBar.MaxValue=profile.MaxStamina;
         _staminaBar.Value=_horse.Stamina;
         _staminaFill.BgColor=_horse.Exhausted?P.TiredColor:P.StaminaColor;

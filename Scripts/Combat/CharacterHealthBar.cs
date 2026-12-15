@@ -2,6 +2,7 @@ using Godot;
 using C = LvBuBiography.BattleSettings;
 using F = LvBuBiography.PosturePresentation;
 using D = LvBuBiography.CharacterDefaults;
+using L = LvBuBiography.LocalizationKeys;
 
 namespace LvBuBiography;
 
@@ -22,15 +23,15 @@ public partial class CharacterHealthBar : Control
     {
         MouseFilter = MouseFilterEnum.Ignore;
         Size = new Vector2(F.PanelWidth, F.PanelHeight);
-        var font = new SystemFont { FontNames = LvBuCourtyard.Fonts };
+        var font = Localization.UiFont;
 
         // 保持前两个子节点分别为生命数值与「破」字标签，兼容既有自动化检查脚本。
         _healthValue = MakeLabel(font, F.ValueFont, F.ValueOutline,
             new Vector2(F.ValueLeft, F.HealthValueY), new Vector2(F.ValueWidth, F.ValueRowHeight), HorizontalAlignment.Left);
-        _seal = MakeLabel(font, F.SealFont, F.TextOutline,
+        _seal = MakeLabel(font, Localization.CurrentSpec.BreakSealFontSize, F.TextOutline,
             new Vector2(F.BarCenterOffset - F.SealSize * D.Half, -C.LabelHeight - F.SealSize - F.SealGap),
             new Vector2(F.SealSize, F.SealSize), HorizontalAlignment.Center);
-        _seal.Text = F.Break;
+        _seal.Text = Localization.Tr(L.PostureBreakSeal);
         _seal.Modulate = F.Shine;
         _seal.Hide();
         _sealCenter = _seal.Position + _seal.Size * D.Half;
@@ -40,6 +41,18 @@ public partial class CharacterHealthBar : Control
         _postureValue = MakeLabel(font, F.ValueFont, F.ValueOutline,
             new Vector2(F.ValueLeft, F.PostureValueY), new Vector2(F.ValueWidth, F.ValueRowHeight), HorizontalAlignment.Left);
         _postureValue.Modulate = F.Gold;
+        Localization.LanguageChanged += RefreshLocalizedLabels;
+    }
+
+    // 节点离树时取消语言切换事件监听。
+    public override void _ExitTree() => Localization.LanguageChanged -= RefreshLocalizedLabels;
+
+    // 切换语言后即时更新破防印记文案与字号。
+    private void RefreshLocalizedLabels()
+    {
+        if (_seal == null) return;
+        _seal.Text = Localization.Tr(L.PostureBreakSeal);
+        if (_seal.LabelSettings != null) _seal.LabelSettings.FontSize = Localization.CurrentSpec.BreakSealFontSize;
     }
 
     // 生成带深色描边的文字标签，确保在明亮石砖与沙地背景下清晰可读。
@@ -143,19 +156,19 @@ public partial class CharacterHealthBar : Control
         int baseOrder = Mathf.Clamp(F.MaxBarZIndex - Mathf.RoundToInt(depth * F.DepthZScale), 0, F.MaxBarZIndex);
         ZIndex = baseOrder + (Actor.IsPostureBroken ? F.BreakZBoost : 0);
 
-        _nameLabel.Text = Actor.Definition.DisplayName;
+        _nameLabel.Text = Localization.TrText(Actor.Definition.DisplayName);
         _nameLabel.Modulate = Actor.Battle?.SideOf(Actor) switch
         {
             ArmySide.Blue => ArmySettings.Blue,
             ArmySide.Red => ArmySettings.Red,
             _ => Colors.White
         };
-        _healthValue.Text = string.Format(F.ValueFormat, Mathf.Ceil(Actor.Health), Actor.Definition.MaxHealth);
+        _healthValue.Text = Localization.Format(L.PostureValueFormat, Mathf.Ceil(Actor.Health), Actor.Definition.MaxHealth);
 
         _postureValue.Visible = hasPosture;
         if (hasPosture)
         {
-            _postureValue.Text = string.Format(F.ValueFormat, Mathf.Ceil(Actor.Posture), Actor.MaxPosture);
+            _postureValue.Text = Localization.Format(L.PostureValueFormat, Mathf.Ceil(Actor.Posture), Actor.MaxPosture);
             bool lowWarning = Actor.Posture > 0 && Actor.PostureRatio <= PostureSettings.WarningRatio;
             _postureValue.Modulate = Actor.IsPostureBroken ? F.Warning :
                 lowWarning ? F.Warning.Lerp(F.Shine, Actor.PosturePulse) : F.Gold;

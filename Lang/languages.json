@@ -1,0 +1,118 @@
+{
+  "default_language": "zh-CN",
+  "aliases": {
+    "zh-Hant": "zh-TW",
+    "zh-TW": "zh-TW",
+    "zh-HK": "zh-TW",
+    "zh-MO": "zh-TW",
+    "zh-Hans": "zh-CN",
+    "zh-CN": "zh-CN",
+    "zh-SG": "zh-CN",
+    "zh": "zh-CN",
+    "ja": "ja",
+    "ko": "ko",
+    "en": "en"
+  },
+  "languages": [
+    {
+      "code": "zh-CN",
+      "godot_locale": "zh_CN",
+      "native_name": "简体中文",
+      "file": "res://Lang/zh-CN.json",
+      "fonts": [
+        "Microsoft YaHei",
+        "Microsoft JhengHei",
+        "Yu Gothic UI",
+        "Meiryo",
+        "Malgun Gothic",
+        "Segoe UI",
+        "Noto Sans CJK SC",
+        "Noto Sans CJK TC",
+        "Noto Sans CJK JP",
+        "Noto Sans CJK KR"
+      ],
+      "break_seal_font_size": 30,
+      "banner_font_size": 58
+    },
+    {
+      "code": "zh-TW",
+      "godot_locale": "zh_TW",
+      "native_name": "繁體中文",
+      "file": "res://Lang/zh-TW.json",
+      "fonts": [
+        "Microsoft JhengHei",
+        "Microsoft YaHei",
+        "Yu Gothic UI",
+        "Meiryo",
+        "Malgun Gothic",
+        "Segoe UI",
+        "Noto Sans CJK TC",
+        "Noto Sans CJK SC",
+        "Noto Sans CJK JP",
+        "Noto Sans CJK KR"
+      ],
+      "break_seal_font_size": 30,
+      "banner_font_size": 58
+    },
+    {
+      "code": "ja",
+      "godot_locale": "ja",
+      "native_name": "日本語",
+      "file": "res://Lang/ja.json",
+      "fonts": [
+        "Yu Gothic UI",
+        "Meiryo",
+        "MS Gothic",
+        "Microsoft YaHei",
+        "Microsoft JhengHei",
+        "Malgun Gothic",
+        "Segoe UI",
+        "Noto Sans CJK JP",
+        "Noto Sans CJK SC",
+        "Noto Sans CJK TC",
+        "Noto Sans CJK KR"
+      ],
+      "break_seal_font_size": 30,
+      "banner_font_size": 58
+    },
+    {
+      "code": "ko",
+      "godot_locale": "ko",
+      "native_name": "한국어",
+      "file": "res://Lang/ko.json",
+      "fonts": [
+        "Malgun Gothic",
+        "Segoe UI",
+        "Microsoft YaHei",
+        "Microsoft JhengHei",
+        "Yu Gothic UI",
+        "Meiryo",
+        "Noto Sans CJK KR",
+        "Noto Sans CJK SC",
+        "Noto Sans CJK TC",
+        "Noto Sans CJK JP"
+      ],
+      "break_seal_font_size": 30,
+      "banner_font_size": 58
+    },
+    {
+      "code": "en",
+      "godot_locale": "en",
+      "native_name": "English",
+      "file": "res://Lang/en.json",
+      "fonts": [
+        "Segoe UI",
+        "Microsoft YaHei",
+        "Microsoft JhengHei",
+        "Yu Gothic UI",
+        "Malgun Gothic",
+        "Noto Sans",
+        "Noto Sans CJK SC",
+        "Noto Sans CJK JP",
+        "Noto Sans CJK KR"
+      ],
+      "break_seal_font_size": 12,
+      "banner_font_size": 44
+    }
+  ]
+}

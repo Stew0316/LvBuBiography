@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using C = LvBuBiography.LvBuDemo;
 using E = LvBuBiography.LightningSlashSettings;
+using L = LvBuBiography.LocalizationKeys;
 
 namespace LvBuBiography;
 
@@ -12,8 +13,9 @@ public partial class LvBuArena : Node3D
     private Node3D _visual;
     private Skeleton3D _skeleton;
     private Camera3D _camera;
-    private Label _status;
-    private Button _demoButton;
+    private Label _status, _eyebrowLabel, _titleLabel, _subtitleLabel, _descriptionLabel, _helpLabel, _footerLabel;
+    private Button _demoButton, _attackButton, _thunderButton, _viewButton;
+    private OptionButton _languagePicker;
     private readonly Dictionary<string,int> _bones = new();
     private readonly Dictionary<string,Basis> _rest = new();
     private readonly Dictionary<string,Transform3D> _localRest = new();
@@ -24,15 +26,22 @@ public partial class LvBuArena : Node3D
     private float _distance;
     private LightningSlash _fx;
 
+    // 初始化旧圆形演武台的场景、角色、镜头、界面与多语言监听。
     public override void _Ready()
     {
+        Localization.EnsureInitialized();
+        GetWindow().Title = Localization.Tr(L.WindowTitle);
         GetNodeOrNull<Node3D>(C.PreviewNode)?.Free();
         BuildEnvironment(); BuildArena(); BuildPlayer(); BuildCamera(); BuildUi();
+        Localization.LanguageChanged += RefreshLocalizedUi;
         _fx = new LightningSlash(); AddChild(_fx);
         _demo = false;
         SetupValidation();
         if(Array.IndexOf(OS.GetCmdlineUserArgs(),C.HeadPreviewArg)>=0)ToggleHeadView();
     }
+
+    // 节点离树时取消语言切换事件监听。
+    public override void _ExitTree() => Localization.LanguageChanged -= RefreshLocalizedUi;
     partial void SetupValidation();
     partial void ProcessValidation();
 
@@ -139,24 +148,48 @@ public partial class LvBuArena : Node3D
         button.AddThemeFontSizeOverride(C.FontSizeKey,C.ButtonSize);button.Pressed+=action;parent.AddChild(button);return button;
     }
 
+    // 构建旧圆形演武台左侧信息栏、操作按钮与语言选择下拉框。
     private void BuildUi()
     {
         var layer=new CanvasLayer();AddChild(layer);var root=new Control{MouseFilter=Control.MouseFilterEnum.Ignore};root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);layer.AddChild(root);
-        var theme=new Theme {DefaultFont=new SystemFont {FontNames=C.Fonts},DefaultFontSize=C.BodySize};root.Theme=theme;
+        root.Theme=Localization.CreateTheme(C.BodySize);
         var panel=new ColorRect {Color=new Color(C.Background,C.PanelOpacity),Position=new(0,0),Size=new(C.PanelWidth,C.Window.Y),MouseFilter=Control.MouseFilterEnum.Ignore};root.AddChild(panel);
-        Label(root,C.Eyebrow,new(C.UiMargin,C.UiTop),C.SmallSize,C.Gold);
-        Label(root,C.Title,new(C.UiMargin,C.UiTop+C.RowGap),C.TitleSize,C.Text);
-        Label(root,C.Subtitle,new(C.UiMargin,C.HeaderLineY),C.SubtitleSize,C.Gold);
-        Label(root,C.Description,new(C.UiMargin,C.DescriptionY+C.RowGap),C.BodySize,C.Muted);
-        _status=Label(root,C.Ready,C.StatusPosition,C.SmallSize,E.Electric);
-        Label(root,C.Help,C.HelpPosition,C.BodySize,C.Text);
-        Button(root,C.AttackButton,C.AttackButtonPosition,()=>{_demo=false;StartAttack(false);RefreshDemo();});
-        Button(root,C.ThunderButton,C.ThunderButtonPosition,()=>{_demo=false;StartAttack(true);RefreshDemo();});
-        _demoButton=Button(root,C.DemoOff,C.DemoButtonPosition,()=>{_demo=!_demo;_demoTimer=0;RefreshDemo();});
-        Button(root,C.ViewButton,C.ResetButtonPosition,Reset);
-        var footer=Label(root,C.Footer,new(C.UiMargin,C.Window.Y-C.UiMargin),C.SmallSize,C.Muted);
+        _languagePicker=Localization.CreateLanguagePicker(C.SmallSize);
+        _languagePicker.Position=LocalizationSettings.ArenaPickerPosition;
+        _languagePicker.Size=LocalizationSettings.ArenaPickerSize;
+        root.AddChild(_languagePicker);
+        _eyebrowLabel=Label(root,Localization.Tr(L.ArenaEyebrow),new(C.UiMargin,C.UiTop),C.SmallSize,C.Gold);
+        _titleLabel=Label(root,Localization.Tr(L.ArenaTitle),new(C.UiMargin,C.UiTop+C.RowGap),C.TitleSize,C.Text);
+        _subtitleLabel=Label(root,Localization.Tr(L.ArenaSubtitle),new(C.UiMargin,C.HeaderLineY),C.SubtitleSize,C.Gold);
+        _descriptionLabel=Label(root,Localization.Tr(L.ArenaDescription),new(C.UiMargin,C.DescriptionY+C.RowGap),C.BodySize,C.Muted);
+        _status=Label(root,Localization.Tr(L.ArenaReady),C.StatusPosition,C.SmallSize,E.Electric);
+        _helpLabel=Label(root,Localization.Tr(L.ArenaHelp),C.HelpPosition,C.BodySize,C.Text);
+        _attackButton=Button(root,Localization.Tr(L.ArenaAttackButton),C.AttackButtonPosition,()=>{_demo=false;StartAttack(false);RefreshDemo();});
+        _thunderButton=Button(root,Localization.Tr(L.ArenaThunderButton),C.ThunderButtonPosition,()=>{_demo=false;StartAttack(true);RefreshDemo();});
+        _demoButton=Button(root,Localization.Tr(L.ArenaDemoOff),C.DemoButtonPosition,()=>{_demo=!_demo;_demoTimer=0;RefreshDemo();});
+        _viewButton=Button(root,Localization.Tr(L.ArenaViewButton),C.ResetButtonPosition,Reset);
+        _footerLabel=Label(root,Localization.Tr(L.ArenaFooter),new(C.UiMargin,C.Window.Y-C.UiMargin),C.SmallSize,C.Muted);
     }
-    private void RefreshDemo()=>_demoButton.Text=_demo?C.DemoOn:C.DemoOff;
+
+    // 切换语言后即时刷新旧演武台全部文本与下拉框状态。
+    private void RefreshLocalizedUi()
+    {
+        GetWindow().Title = Localization.Tr(L.WindowTitle);
+        Localization.SyncLanguagePicker(_languagePicker);
+        _eyebrowLabel.Text=Localization.Tr(L.ArenaEyebrow);
+        _titleLabel.Text=Localization.Tr(L.ArenaTitle);
+        _subtitleLabel.Text=Localization.Tr(L.ArenaSubtitle);
+        _descriptionLabel.Text=Localization.Tr(L.ArenaDescription);
+        _helpLabel.Text=Localization.Tr(L.ArenaHelp);
+        _attackButton.Text=Localization.Tr(L.ArenaAttackButton);
+        _thunderButton.Text=Localization.Tr(L.ArenaThunderButton);
+        _viewButton.Text=Localization.Tr(L.ArenaViewButton);
+        _footerLabel.Text=Localization.Tr(L.ArenaFooter);
+        RefreshDemo();
+    }
+
+    // 刷新自动演武按钮开关文字。
+    private void RefreshDemo()=>_demoButton.Text=Localization.Tr(_demo?L.ArenaDemoOn:L.ArenaDemoOff);
 
     // 保留拖拽旋转和按键切换视角，忽略滚轮缩放。
     public override void _UnhandledInput(InputEvent @event)
@@ -213,7 +246,7 @@ public partial class LvBuArena : Node3D
         if(_demo){_demoTimer-=dt;if(_demoTimer<=0){StartAttack(true);_demoTimer=C.DemoInterval;}}
         Animate(dt,moving);
         UpdateCamera(dt);
-        _status.Text=_attack>=0?(_thunder?C.Thunder:C.Slashing):moving?C.Moving:C.Ready;
+        _status.Text=Localization.Tr(_attack>=0?(_thunder?L.ArenaThunder:L.ArenaSlashing):moving?L.ArenaMoving:L.ArenaReady);
     }
     private static bool Down(Key first,Key second)=>Input.IsPhysicalKeyPressed(first)||Input.IsPhysicalKeyPressed(second);
 

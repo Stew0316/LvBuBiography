@@ -1,6 +1,7 @@
 using Godot;
 using C = LvBuBiography.TrainingDummySettings;
 using D = LvBuBiography.CharacterDefaults;
+using L = LvBuBiography.LocalizationKeys;
 
 namespace LvBuBiography;
 
@@ -11,6 +12,7 @@ public partial class TrainingDummy : StaticBody3D, IAttackTarget
     public int HitCount { get; private set; }
     public float PlaybackRate { get; set; } = D.Unit;
     private ShaderMaterial _wood;
+    private Label3D _label;
     private float _remaining;
 
     public void SetActive(bool active)
@@ -34,13 +36,24 @@ public partial class TrainingDummy : StaticBody3D, IAttackTarget
             Position = Vector3.Up * C.Height * D.Half,
             Shape = new CylinderShape3D { Radius = C.Radius, Height = C.Height }
         });
-        AddChild(new Label3D
+        _label = new Label3D
         {
-            Text = C.Label, Position = Vector3.Up * C.LabelHeight,
-            Font = new SystemFont { FontNames = LvBuCourtyard.Fonts },
+            Text = Localization.Tr(L.DummyLabel), Position = Vector3.Up * C.LabelHeight,
+            Font = Localization.UiFont,
             FontSize = C.LabelFontSize, OutlineSize = C.LabelOutlineSize, PixelSize = C.LabelPixelSize,
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled
-        });
+        };
+        AddChild(_label);
+        Localization.LanguageChanged += RefreshLocalizedLabel;
+    }
+
+    // 节点离树时取消语言切换事件监听。
+    public override void _ExitTree() => Localization.LanguageChanged -= RefreshLocalizedLabel;
+
+    // 语言切换时更新木桩头顶提示文字。
+    private void RefreshLocalizedLabel()
+    {
+        if (_label != null) _label.Text = Localization.Tr(L.DummyLabel);
     }
 
     private MeshInstance3D AddCylinder(float bottom, float top, float height, Vector3 position)

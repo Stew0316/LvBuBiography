@@ -4,6 +4,7 @@ using C = LvBuBiography.LvBuCourtyard;
 using System.Collections.Generic;
 using S = LvBuBiography.SoldierSettings;
 using A = LvBuBiography.SoldierAiSettings;
+using L = LvBuBiography.LocalizationKeys;
 
 namespace LvBuBiography;
 
@@ -12,7 +13,7 @@ public partial class LvBu3DPreview
     private SoldierDisplay _soldiers;
     private CanvasLayer _arenaHud, _soldierHud;
     private bool _viewSoldiers;
-    private Button _soldierAiButton;
+    private Button _soldierAiButton, _soldierViewButton, _soldierCloseButton;
     private readonly List<Node3D> _hiddenForSoldiers = new();
 
     private PanelContainer _score;
@@ -78,9 +79,9 @@ public partial class LvBu3DPreview
     // 更新战绩栏，混战仅将敌方士卒计入可击破总数。
     private void RefreshScore()
     {
-        _kills.Text = string.Format(G.Kills, SoldierKills, _soldiers.Battle?.Size ?? _soldiers.Combatants.Length);
-        _streak.Text = string.Format(G.Streak, SoldierCombo);
-        _best.Text = string.Format(G.Best, SoldierRecord);
+        _kills.Text = Localization.Format(L.SoldierKills, SoldierKills, _soldiers.Battle?.Size ?? _soldiers.Combatants.Length);
+        _streak.Text = Localization.Format(L.SoldierStreak, SoldierCombo);
+        _best.Text = Localization.Format(L.SoldierBest, SoldierRecord);
     }
 
     // 连击数字命中时短暂放大，计时与暂停、慢放同步。
@@ -107,13 +108,23 @@ public partial class LvBu3DPreview
         if (_horse != null) _horse.Formation = _soldiers;
         foreach (var unit in _soldiers.Combatants) unit.ControlledActor = () => _actor;
         _arenaHud = arena;
-        AddButton(buttons, S.Open, ToggleSoldiers);
-        _soldierAiButton = AddButton(buttons, A.On, ToggleSoldierAi);
+        _soldierViewButton = AddButton(buttons, Localization.Tr(L.SoldierOpen), ToggleSoldiers);
+        _soldierAiButton = AddButton(buttons, Localization.Tr(L.SoldierAiOn), ToggleSoldierAi);
         _soldierHud = new CanvasLayer { Visible = false };
         AddChild(_soldierHud);
         var row = new HBoxContainer { Position = LvBuCourtyard.TitlePosition };
         _soldierHud.AddChild(row);
-        AddButton(row, S.Close, ToggleSoldiers);
+        _soldierCloseButton = AddButton(row, Localization.Tr(L.SoldierClose), ToggleSoldiers);
+    }
+
+    // 切换语言后刷新小兵展示按钮、士兵 AI 按钮及战绩统计。
+    private void RefreshLocalizedSoldiers()
+    {
+        if (_soldiers == null) return;
+        if (_soldierViewButton != null) _soldierViewButton.Text = Localization.Tr(L.SoldierOpen);
+        if (_soldierCloseButton != null) _soldierCloseButton.Text = Localization.Tr(L.SoldierClose);
+        if (_soldierAiButton != null) _soldierAiButton.Text = Localization.Tr(_soldiers.AiEnabled ? L.SoldierAiOn : L.SoldierAiOff);
+        if (_score != null) RefreshScore();
     }
 
     // 士卒开关与魏延 AI 分离，双骑对练时保持原设置。
@@ -121,7 +132,7 @@ public partial class LvBu3DPreview
     {
         if (_duel || _viewSoldiers) return;
         _soldiers.ToggleAi();
-        _soldierAiButton.Text = _soldiers.AiEnabled ? A.On : A.Off;
+        _soldierAiButton.Text = Localization.Tr(_soldiers.AiEnabled ? L.SoldierAiOn : L.SoldierAiOff);
     }
 
     // 纯展示时隐藏武将和军旗，返回时恢复交战状态与镜头。

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using C = LvBuBiography.LvBuCourtyard;
 using D = LvBuBiography.CharacterDefaults;
+using L = LvBuBiography.LocalizationKeys;
 
 namespace LvBuBiography;
 
@@ -26,6 +27,8 @@ public partial class LvBu3DPreview : Node3D
     private HorseMount _horse;
     private Label _status;
     private Button _demoButton, _pauseButton, _slowButton;
+    private Button _zoomButton, _orbitButton, _resetButton;
+    private OptionButton _languagePicker;
     private Button _skinButton;
     private Button _sweepButton, _dashButton, _heavyButton, _guardButton;
     private Button _turnSlashButton;
@@ -44,8 +47,9 @@ public partial class LvBu3DPreview : Node3D
     // 装入演武院、武将、士卒展示和调试验证入口。
     public override void _Ready()
     {
+        Localization.EnsureInitialized();
         GetNodeOrNull<Node>(C.PreviewNode)?.Free();
-        GetWindow().Title=C.WindowTitle;
+        GetWindow().Title=Localization.Tr(L.WindowTitle);
         GetWindow().ContentScaleSize=C.Window;GetWindow().Size=C.Window;
         var stage=GD.Load<PackedScene>(C.StagePath).Instantiate<Node3D>();AddChild(stage);
         foreach(var mesh in Descendants(stage).OfType<MeshInstance3D>())
@@ -56,6 +60,7 @@ public partial class LvBu3DPreview : Node3D
         _soldiers=GetNodeOrNull<SoldierDisplay>(SoldierSettings.Display);
         _horse?.ResetMount(waitForCall:true);
         BuildActor();BuildWeiYan();BuildCamera();BuildInterface();
+        Localization.LanguageChanged+=RefreshLocalizedUi;
         _dummy=GD.Load<PackedScene>(TrainingDummySettings.ScenePath).Instantiate<TrainingDummy>();
         _dummy.Name=TrainingDummySettings.NodeName;_dummy.Position=DummyStart;AddChild(_dummy);
         _fx=new LightningSlash();AddChild(_fx);
@@ -88,7 +93,77 @@ public partial class LvBu3DPreview : Node3D
         SetupPostureValidation();
         SetupPhase2Validation();
         SetupPhase3Validation();
+        SetupLocalizationValidation();
     }
+
+    // 节点离树时取消语言切换事件监听。
+    public override void _ExitTree() => Localization.LanguageChanged -= RefreshLocalizedUi;
+
+    // 切换语言后即时刷新窗口标题、面板按钮、下拉框与所有 HUD 文案。
+    private void RefreshLocalizedUi()
+    {
+        GetWindow().Title=Localization.Tr(L.WindowTitle);
+        Localization.SyncLanguagePicker(_languagePicker);
+        if(_arenaTitle!=null)_arenaTitle.Text=Localization.Tr(_armyMode?L.ArmyTitle:L.CourtyardTitle);
+        if(_zoomButton!=null)_zoomButton.Text=Localization.Tr(L.CourtyardZoom);
+        if(_orbitButton!=null)_orbitButton.Text=Localization.Tr(L.CourtyardOrbit);
+        if(_resetButton!=null)_resetButton.Text=Localization.Tr(L.CourtyardReset);
+        if(_switchButton!=null)_switchButton.Text=Localization.Tr(L.WeiYanSwitchButton);
+        RefreshLocalizedArmies();
+        RefreshLocalizedSoldiers();
+        RefreshLocalizedCavalry();
+        RefreshLocalizedGourd();
+        UpdateStatusAndButtons();
+    }
+
+    // 按当前角色状态、演武模式和语言刷新状态栏与底部控制按钮文字。
+    private void UpdateStatusAndButtons()
+    {
+        if(_status==null || _actor==null)return;
+        bool isWeiYan=_actor==_weiYan;
+        string separator=Localization.Tr(L.CourtyardStatusSeparator);
+        string skinLabel=_actor.EquippedSkin!=null
+            ? Localization.TrText(_actor.EquippedSkin.DisplayName)
+            : Localization.Tr(isWeiYan?L.WeiYanAppearance:L.AppearanceBase);
+        string walkLabel=isWeiYan?Localization.Tr(L.WeiYanWalkStatus):Localization.TrText(WalkingStatus);
+        string attackStatus=string.IsNullOrEmpty(_actor.ActiveSkill?.DisplayName)
+            ? Localization.TrText(SlashingStatus)
+            : Localization.TrText(_actor.ActiveSkill.DisplayName);
+        _status.Text=string.Join(separator,
+            skinLabel,
+            _paused?Localization.Tr(L.CourtyardStatusPaused)
+                :_actor.IsPostureBroken?Localization.Tr(L.PostureBrokenStatus)
+                :_actor.IsGuarding?Localization.Tr(L.GuardGuardingStatus)
+                :_actor.IsChargeReady?Localization.Tr(L.HeavyChargedStatus)
+                :_actor.IsChargingHeavy?Localization.Tr(L.HeavyChargingStatus)
+                :_actor.IsDodging?Localization.Tr(L.DodgeStatus)
+                :_actor.IsActing?(_actor.ActiveSkill.Lightning?Localization.TrText(LightningStatus):attackStatus)
+                :_actor.IsRunning?Localization.Tr(L.CourtyardStatusRun)
+                :_actor.IsWalking?walkLabel
+                :Localization.Tr(L.CourtyardStatusIdle),
+            Localization.Tr(_demo?L.CourtyardStatusDemo:L.CourtyardStatusManual),
+            Localization.Tr(_slow?L.CourtyardStatusSlow:L.CourtyardNormal));
+        if(_actor.IsMounted)_status.Text=string.Join(separator,
+            Localization.Tr(L.RidingStatusPrefix)+_horse.StateLabel,
+            _paused?Localization.Tr(L.CourtyardStatusPaused)
+                :_actor.IsPostureBroken?Localization.Tr(L.PostureBrokenStatus)
+                :Localization.Tr(L.CourtyardStatusManual),
+            Localization.Tr(_slow?L.CourtyardStatusSlow:L.CourtyardNormal));
+        if(_actor.IsRecoveringFromFall)_status.Text=string.Join(separator,
+            Localization.Tr(_actor.FallPhase switch
+            {
+                MountFallPhase.Airborne=>L.MountedFallFalling,
+                MountFallPhase.Rising=>L.MountedFallRising,
+                _=>L.MountedFallGrounded
+            }),
+            Localization.Tr(_paused?L.CourtyardStatusPaused:_slow?L.CourtyardStatusSlow:L.CourtyardNormal));
+        _skinButton.Text=Localization.Tr(_actor.EquippedSkin==null?L.AppearanceEquipArmor:L.AppearanceRemoveArmor);
+        UpdateCharacterControls();
+        _demoButton.Text=Localization.Tr(_demo?L.CourtyardDemoOn:L.CourtyardDemoOff);
+        _pauseButton.Text=Localization.Tr(_paused?L.CourtyardResume:L.CourtyardPause);
+        _slowButton.Text=Localization.Tr(_slow?L.CourtyardNormal:L.CourtyardSlow);
+    }
+    partial void SetupLocalizationValidation();
     partial void SetupPhase3Validation();
     partial void SetupPhase2Validation();
     partial void SetupPostureValidation();
@@ -282,17 +357,8 @@ public partial class LvBu3DPreview : Node3D
             _camera.Position+=_camera.GlobalBasis.X*(Mathf.Sin(_ultimateShake*WarGodSettings.ShakeFrequency)*_ultimateShakeStrength*_ultimateShake/WarGodSettings.ShakeLife);
         if(!_paused)_hitShake=Mathf.Max(0,_hitShake-dt*rate);
         if(_hitShake>0)_camera.Position+=_camera.GlobalBasis.Y*(Mathf.Sin(_hitShake*HitFeedbackSettings.CameraFrequency)*HitFeedbackSettings.CameraStrength*_hitShake/HitFeedbackSettings.CameraLife);
-        string attackStatus=string.IsNullOrEmpty(_actor.ActiveSkill?.DisplayName)?SlashingStatus:_actor.ActiveSkill.DisplayName;
-        _status.Text=string.Join(C.StatusSeparator,_actor.EquippedSkin?.DisplayName??CharacterAppearance.BaseLabel,_paused?C.PausedStatus:_actor.IsPostureBroken?PosturePresentation.Status:_actor.IsGuarding?GuardSettings.GuardingStatus:_actor.IsChargeReady?HeavyAttackSettings.ChargedReadyStatus:_actor.IsChargingHeavy?HeavyAttackSettings.ChargingStatus:_actor.IsDodging?DodgeSettings.Status:_actor.IsActing?(_actor.ActiveSkill.Lightning?LightningStatus:attackStatus):_actor.IsRunning?C.RunStatus:_actor.IsWalking?WalkingStatus:C.IdleStatus,_demo?C.DemoStatus:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
-        if(_actor.IsMounted)_status.Text=string.Join(C.StatusSeparator,RidingSettings.RidingStatus+_horse.StateLabel,_paused?C.PausedStatus:_actor.IsPostureBroken?PosturePresentation.Status:C.ManualStatus,_slow?C.SlowStatus:C.Normal);
-        if(_actor.IsRecoveringFromFall)_status.Text=string.Join(C.StatusSeparator,
-            _actor.FallPhase switch {MountFallPhase.Airborne=>MountedFallSettings.Falling,
-                MountFallPhase.Rising=>MountedFallSettings.Rising,_=>MountedFallSettings.Grounded},
-            _paused?C.PausedStatus:_slow?C.SlowStatus:C.Normal);
         if (_armyMode) RefreshArmies();
-        _skinButton.Text=_actor.EquippedSkin==null?CharacterAppearance.EquipArmor:CharacterAppearance.RemoveArmor;
-        UpdateCharacterControls();
-        _demoButton.Text=_demo?C.DemoOn:C.DemoOff;_pauseButton.Text=_paused?C.Resume:C.Pause;_slowButton.Text=_slow?C.Normal:C.Slow;
+        UpdateStatusAndButtons();
     }
     // M 切换阵营混战，结算时仅允许重开、返回和退出。
     public override void _UnhandledInput(InputEvent input)
@@ -358,8 +424,9 @@ public partial class LvBu3DPreview : Node3D
             }
         }
     }
-    private static Theme ChineseTheme(int size)=>new() {DefaultFont=new SystemFont {FontNames=C.Fonts},DefaultFontSize=size};
-    // 创建双方武将生命与架势条、战绩和控制面板，混战时可收起坐骑与对练设置。
+    // 创建绑定共享跨语言字体的控件主题。
+    private static Theme ChineseTheme(int size)=>Localization.CreateTheme(size);
+    // 创建双方武将生命与架势条、战绩、语言切换和控制面板，混战时可收起坐骑与对练设置。
     private void BuildInterface()
     {
         var canvas=new CanvasLayer();AddChild(canvas);
@@ -372,25 +439,28 @@ public partial class LvBu3DPreview : Node3D
         titlePanel.AddThemeStyleboxOverride(C.PanelStyle,new StyleBoxFlat {BgColor=C.TitlePanel,ContentMarginLeft=C.BodySize,ContentMarginRight=C.Margin,ContentMarginTop=C.ButtonGap,ContentMarginBottom=C.MarginY});
         var title=new VBoxContainer();titlePanel.AddChild(title);
         var heading=new HBoxContainer();
+        heading.AddThemeConstantOverride(C.Separation,C.ButtonGap);
         title.AddChild(heading);
-        _arenaTitle=new Label {Text=C.Title,Theme=ChineseTheme(C.TitleSize),Modulate=C.TitleColor,
+        _arenaTitle=new Label {Text=Localization.Tr(L.CourtyardTitle),Theme=ChineseTheme(C.TitleSize),Modulate=C.TitleColor,
             SizeFlagsHorizontal=Control.SizeFlags.ExpandFill};
         heading.AddChild(_arenaTitle);
+        _languagePicker=Localization.CreateLanguagePicker(C.HelpSize);
+        heading.AddChild(_languagePicker);
         if(_soldiers!=null)
         {
-            _optionsButton=AddButton(heading,ArmySettings.Expand,ToggleArmyOptions);
+            _optionsButton=AddButton(heading,Localization.Tr(L.ArmyExpand),ToggleArmyOptions);
             _optionsButton.Hide();
         }
-        _characterSubtitle=new Label {Text=PreviewSubtitle,Theme=ChineseTheme(C.BodySize),Modulate=C.SubtitleColor};title.AddChild(_characterSubtitle);
-        _trainingHelp=new Label {Text=TrainingDummySettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};
+        _characterSubtitle=new Label {Text=Localization.TrText(PreviewSubtitle),Theme=ChineseTheme(C.BodySize),Modulate=C.SubtitleColor};title.AddChild(_characterSubtitle);
+        _trainingHelp=new Label {Text=Localization.Tr(L.DummyHelp),Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};
         title.AddChild(_trainingHelp);
         _optionsPanel=new VBoxContainer();
         title.AddChild(_optionsPanel);
         titlePanel.MinimumSizeChanged+=titlePanel.ResetSize;
         if(_weiYan!=null)
         {
-            _aiButton=AddButton(_optionsPanel,BattleSettings.AiOn,ToggleAi);
-            _aiHelp=new Label {Text=BattleSettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};
+            _aiButton=AddButton(_optionsPanel,Localization.Tr(L.BattleAiOn),ToggleAi);
+            _aiHelp=new Label {Text=Localization.Tr(L.BattleHelp),Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};
             _optionsPanel.AddChild(_aiHelp);
         }
         BuildHorseStats(_optionsPanel);
@@ -400,37 +470,39 @@ public partial class LvBu3DPreview : Node3D
         panel.AddThemeStyleboxOverride(C.PanelStyle,new StyleBoxFlat {BgColor=C.Panel,BorderColor=C.BorderColor,BorderWidthTop=C.Border,ContentMarginLeft=C.Margin,ContentMarginRight=C.Margin,ContentMarginTop=C.MarginY,ContentMarginBottom=C.MarginY,CornerRadiusTopLeft=C.Corner,CornerRadiusTopRight=C.Corner});
         var rows=new VBoxContainer();rows.AddThemeConstantOverride(C.Separation,C.RowGap);panel.AddChild(rows);
         var buttons=new HBoxContainer();buttons.AddThemeConstantOverride(C.Separation,C.ButtonGap);rows.AddChild(buttons);
-        _demoButton=AddButton(buttons,C.DemoOn,()=>{_demo=!_demo;if(_demo)ResetActor(true);});
+        _demoButton=AddButton(buttons,Localization.Tr(L.CourtyardDemoOn),()=>{_demo=!_demo;if(_demo)ResetActor(true);});
         var skills=new HBoxContainer();skills.AddThemeConstantOverride(C.Separation,C.ButtonGap);rows.AddChild(skills);
-        _dodgeButton=AddButton(skills,DodgeSettings.Label,UseDodge);
-        _attackButton=AddButton(skills,SlashLabel,()=>{_demo=false;Attack();});
-        _heavyButton=new Button {Text=HeavyAttackSettings.HeavyLabel,Theme=ChineseTheme(C.BodySize),CustomMinimumSize=C.ButtonMinimum,FocusMode=Control.FocusModeEnum.None};
+        _dodgeButton=AddButton(skills,Localization.Tr(L.DodgeLabel),UseDodge);
+        _attackButton=AddButton(skills,Localization.TrText(SlashLabel),()=>{_demo=false;Attack();});
+        _heavyButton=new Button {Text=Localization.Tr(L.HeavyLabel),Theme=ChineseTheme(C.BodySize),CustomMinimumSize=C.ButtonMinimum,FocusMode=Control.FocusModeEnum.None};
         _heavyButton.ButtonDown+=()=>{if(!_paused){_demo=false;_actor.BeginHeavyAttack();}};
         _heavyButton.ButtonUp+=()=>{if(!_paused)_actor.ReleaseHeavyAttack();};
         skills.AddChild(_heavyButton);
-        _guardButton=new Button {Text=GuardSettings.GuardLabel,Theme=ChineseTheme(C.BodySize),CustomMinimumSize=C.ButtonMinimum,FocusMode=Control.FocusModeEnum.None};
+        _guardButton=new Button {Text=Localization.Tr(L.GuardLabel),Theme=ChineseTheme(C.BodySize),CustomMinimumSize=C.ButtonMinimum,FocusMode=Control.FocusModeEnum.None};
         _guardButton.ButtonDown+=()=>{if(!_paused && !_actor.IsMounted){_demo=false;_actor.BeginGuard();}};
         _guardButton.ButtonUp+=()=>_actor.EndGuard();
         skills.AddChild(_guardButton);
-        _turnSlashButton=AddButton(skills,WeiYanSkillSettings.TurnSlashLabel,()=>UseOrdinarySkill(WeiYanSkillSettings.TurnSlashId));
-        _groundCleaveButton=AddButton(skills,WeiYanSkillSettings.GroundCleaveLabel,()=>UseOrdinarySkill(WeiYanSkillSettings.GroundCleaveId));
-        _sweepButton=AddButton(skills,LvBuSkillSettings.SweepLabel,()=>UseOrdinarySkill(LvBuSkillSettings.SweepId));
-        _dashButton=AddButton(skills,LvBuSkillSettings.DashLabel,()=>UseOrdinarySkill(LvBuSkillSettings.DashId));
-        _thunderButton=AddButton(skills,LvBuSkillSettings.ThunderLabel,()=>{_demo=false;Attack(true);});
-        _ultimateButton=AddButton(skills,WarGodSettings.ReadyLabel,UseUltimate);
+        _turnSlashButton=AddButton(skills,Localization.Tr(L.WeiYanTurnSlashButton),()=>UseOrdinarySkill(WeiYanSkillSettings.TurnSlashId));
+        _groundCleaveButton=AddButton(skills,Localization.Tr(L.WeiYanGroundCleaveButton),()=>UseOrdinarySkill(WeiYanSkillSettings.GroundCleaveId));
+        _sweepButton=AddButton(skills,Localization.Tr(L.LvBuSweepButton),()=>UseOrdinarySkill(LvBuSkillSettings.SweepId));
+        _dashButton=AddButton(skills,Localization.Tr(L.LvBuDashButton),()=>UseOrdinarySkill(LvBuSkillSettings.DashId));
+        _thunderButton=AddButton(skills,Localization.Tr(L.LvBuThunderButton),()=>{_demo=false;Attack(true);});
+        _ultimateButton=AddButton(skills,Localization.Tr(L.WarGodReady),UseUltimate);
         _rageBar=new ProgressBar {MaxValue=WarGodSettings.MaxRage,ShowPercentage=false,CustomMinimumSize=WarGodSettings.RageBarSize,MouseFilter=Control.MouseFilterEnum.Ignore,SizeFlagsVertical=Control.SizeFlags.ShrinkCenter};
         _rageBar.AddThemeStyleboxOverride(WarGodSettings.FillStyle,new StyleBoxFlat {BgColor=WarGodAuraSettings.Accent});
         _rageBar.AddThemeStyleboxOverride(WarGodSettings.BackgroundStyle,new StyleBoxFlat {BgColor=C.Panel});skills.AddChild(_rageBar);
-        _pauseButton=AddButton(buttons,C.Pause,()=>_paused=!_paused);_slowButton=AddButton(buttons,C.Slow,()=>_slow=!_slow);
-        AddButton(buttons,C.Zoom,()=>{_zoom=_zoom>C.FollowThreshold?C.NearSize:C.CameraSize;UpdateCamera();});
-        AddButton(buttons,C.Orbit,()=>{_cameraYaw+=C.CameraQuarterTurn;UpdateCamera();});
-        _skinButton=AddButton(buttons,CharacterAppearance.RemoveArmor,ToggleSkin);AddButton(buttons,C.Reset,()=>ResetActor(false));
-        if(_weiYan!=null)_switchButton=AddButton(buttons,WeiYanSettings.SwitchLabel,SwitchCharacter);
+        _pauseButton=AddButton(buttons,Localization.Tr(L.CourtyardPause),()=>_paused=!_paused);
+        _slowButton=AddButton(buttons,Localization.Tr(L.CourtyardSlow),()=>_slow=!_slow);
+        _zoomButton=AddButton(buttons,Localization.Tr(L.CourtyardZoom),()=>{_zoom=_zoom>C.FollowThreshold?C.NearSize:C.CameraSize;UpdateCamera();});
+        _orbitButton=AddButton(buttons,Localization.Tr(L.CourtyardOrbit),()=>{_cameraYaw+=C.CameraQuarterTurn;UpdateCamera();});
+        _skinButton=AddButton(buttons,Localization.Tr(L.AppearanceRemoveArmor),ToggleSkin);
+        _resetButton=AddButton(buttons,Localization.Tr(L.CourtyardReset),()=>ResetActor(false));
+        if(_weiYan!=null)_switchButton=AddButton(buttons,Localization.Tr(L.WeiYanSwitchButton),SwitchCharacter);
         if(_soldiers!=null){BuildSoldierControls(canvas,buttons);BuildScore(root);BuildArmyHud(root,buttons);}
         _status=new Label {Theme=ChineseTheme(C.BodySize),Modulate=C.StatusColor};rows.AddChild(_status);
-        _helpLabel=new Label {Text=LvBuSkillSettings.Help,Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};rows.AddChild(_helpLabel);
+        _helpLabel=new Label {Text=Localization.Tr(L.LvBuHelp),Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};rows.AddChild(_helpLabel);
         BuildGourdHud(root);
-        UpdateCharacterControls();
+        UpdateStatusAndButtons();
     }
     private void ToggleSkin(){if(_actor.Definition.DefaultSkin!=null)_actor.EquipSkin(_actor.EquippedSkin==null?_actor.Definition.DefaultSkin:null);}
     private static Button AddButton(BoxContainer row,string text,Action action)

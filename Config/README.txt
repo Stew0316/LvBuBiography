@@ -290,3 +290,10 @@ Scenes/Courtyard/CourtyardFlag.gdshader    演武院旗帜的风动与阵营配�
 拼刀系统（Scripts/Combat/AttackResolver.cs、Scripts/Characters/CharacterActor.Guard.cs、Scripts/Effects/GuardClashFx.cs）：双方近战招式判定窗口交汇时触发拼刀，仅抵消彼此本次命中（双方均不扣生命与架势），不锁镜头、不进入 QTE，同招式范围内的其他目标照常受击。
 闪避衔接（Characters/DodgeSettings.cs、Scripts/Characters/CharacterActor.Dodge.cs）：防御架势中按空格可直接转入闪避；普攻/重击/派生进入 78% 后摇阶段可提前闪避取消；闪避 0.24s 后的尾段支持缓存普攻、重击或防御，主滑步（0.30s）结束后立即衔接起招。
 第三阶段验证：--validate-phase3；实机渲染截图：--capture-phase3。脚本位于 Build/Validation/LvBu3DPreview.Phase3Validation.cs 与 Config/Validation/Phase3ValidationSettings.cs，报告与截图位于 Build/Combat/Phase3。
+
+多语言支持（Lang/）
+
+根目录 Lang/ 存放全部语言配置与译文：languages.json 定义受支持语言清单、默认语言、区域别名及各语言字体回退链；zh-CN.json（简体中文）、zh-TW.json（繁体中文）、ja.json（日语）、ko.json（韩语）、en.json（英语）按统一键名存放所有玩家可见文本。
+运行时由 Scripts/Localization/Localization.cs 加载并支持游戏内左上角下拉框即时切换（同步刷新窗口标题、面板按钮、下拉项、悬浮提示、血条姓名、破防印记、军旗与木桩/坐骑 3D 标签）；首次启动按本机系统语言自动匹配对应语言包，系统语言不在语言包内（如法语等）时默认回退简体中文，手动切换后持久化至 user://language.cfg；启动参数支持 --lang=<code>（如 --lang=en / --lang=ja / --lang=ko / --lang=zh-TW / --lang=zh-CN）。
+静态键名与入口路径定义在 Config/Localization/LocalizationKeys.cs 与 Config/Localization/LocalizationSettings.cs。
+验证：--validate-localization；实机渲染截图：--capture-localization。脚本位于 Build/Validation/LvBu3DPreview.LocalizationValidation.cs，报告与五语截图位于 Build/Localization。

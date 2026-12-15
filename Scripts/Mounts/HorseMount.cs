@@ -3,6 +3,7 @@ using System;
 using System.Linq;
 using C = LvBuBiography.RidingSettings;
 using D = LvBuBiography.CharacterDefaults;
+using L = LvBuBiography.LocalizationKeys;
 
 namespace LvBuBiography;
 
@@ -14,7 +15,7 @@ public partial class HorseMount : CharacterBody3D
     public float ActualSpeed { get; private set; }
     public float Heading => Rotation.Y + Mathf.Atan2(C.SourceForward.X,C.SourceForward.Z);
     public string Gait { get; private set; } = C.IdleClip;
-    public string GaitLabel => Gait==C.IdleClip?C.IdleLabel:Gait==HorseRunSettings.Gaits[0]?C.WalkLabel:Gait==HorseRunSettings.Gaits[1]?C.TrotLabel:C.GallopLabel;
+    public string GaitLabel => Localization.Tr(Gait==C.IdleClip?L.RidingIdle:Gait==HorseRunSettings.Gaits[0]?L.RidingWalk:Gait==HorseRunSettings.Gaits[1]?L.RidingTrot:L.RidingGallop);
     public float GaitPhase => Animator.CurrentAnimationLength>0?(float)(Animator.CurrentAnimationPosition/Animator.CurrentAnimationLength):0;
     public Transform3D SaddleTransform => Skeleton.GlobalTransform * Skeleton.GetBoneGlobalPose(_body) * _seatOffset;
     private Transform3D _seatOffset, _spawn;
@@ -31,11 +32,22 @@ public partial class HorseMount : CharacterBody3D
         _spawn=Transform;
         CollisionLayer=D.ActorLayer;CollisionMask=D.GroundLayer|D.ActorLayer;FloorSnapLength=C.FloorSnap;
         _impactDust=new HorseImpactDust();AddChild(_impactDust);
-        _label=new Label3D {Position=C.LabelPosition,FontSize=HorseRunSettings.LabelFontSize,OutlineSize=HorseRunSettings.LabelOutlineSize,Billboard=BaseMaterial3D.BillboardModeEnum.Enabled};
-        AddChild(_label);_label.Text=C.Approach;
+        _label=new Label3D {Position=C.LabelPosition,Font=Localization.UiFont,FontSize=HorseRunSettings.LabelFontSize,OutlineSize=HorseRunSettings.LabelOutlineSize,Billboard=BaseMaterial3D.BillboardModeEnum.Enabled};
+        AddChild(_label);_label.Text=Localization.Tr(L.RidingApproach);
+        Localization.LanguageChanged+=RefreshLocalizedLabel;
         _model=GetNode<Node3D>(HorseRunSettings.ModelNode);
         _defaultModel=GD.Load<PackedScene>(_model.SceneFilePath);
         BindModel();
+    }
+
+    // 节点离树时取消语言切换事件监听。
+    public override void _ExitTree()=>Localization.LanguageChanged-=RefreshLocalizedLabel;
+
+    // 切换语言后即时刷新坐骑头顶的 3D 状态提示。
+    private void RefreshLocalizedLabel()
+    {
+        if(_label==null)return;
+        _label.Text=IsTransitioning?StateLabel:Rider==null?Localization.Tr(L.RidingApproach):Localization.Tr(L.RidingStatusPrefix)+StateLabel;
     }
 
     private Node3D _model;
@@ -126,7 +138,7 @@ public partial class HorseMount : CharacterBody3D
         _contacts.Clear();_impactLabelTime=0;
         var actor=Rider;Rider=null;State=MountState.Empty;_transitionTime=0;_speed=0;ActualSpeed=0;Velocity=Vector3.Zero;
         CollisionLayer=D.ActorLayer;
-        PlayGait(C.IdleClip,true);actor.EndRiding(position,fallHeading);_label.Text=C.Approach;
+        PlayGait(C.IdleClip,true);actor.EndRiding(position,fallHeading);_label.Text=Localization.Tr(L.RidingApproach);
     }
     // 寻找地面可站立且路径畅通的下马位置。
     public bool FindDismountPosition(out Vector3 position)
@@ -211,7 +223,7 @@ public partial class HorseMount : CharacterBody3D
         Rider?.UpdateRidingPose(elapsed);
         ApplyRiderRecoil();
         if(State==MountState.Stopping && _speed<=MountTransitionSettings.StopSpeed)StartDismount();
-        _label.Text=Rider==null?C.Approach:C.RidingStatus+StateLabel;
+        _label.Text=Rider==null?Localization.Tr(L.RidingApproach):Localization.Tr(L.RidingStatusPrefix)+StateLabel;
     }
     // 根据实际速度匹配步态与步频。
     private void AdvanceGait(float elapsed)
