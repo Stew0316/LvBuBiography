@@ -128,6 +128,9 @@
   "gourd.tooltip": "H / Click to drink · Restores 40% Max HP\nTakes 0.8s, interrupted on hit, consumed on completion\nRefills when resetting with R",
 
   "posture.break_seal": "BREAK",
+  "skill.halberd_grievous": "Grievous · Heaven Halberd Sunder",
+  "skill.weiyan_grievous": "Grievous · Wolf Fang Bonebreaker",
+  "grievous.ready_label": "Grievous Strike  K",
   "posture.broken_status": "Posture Broken",
   "posture.value_format": "{0:0}/{1:0}",
   "posture.meter": "Posture {0:0} / {1:0}",

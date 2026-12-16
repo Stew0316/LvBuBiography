@@ -57,7 +57,10 @@ public sealed class WeiYanCombatAi
                     actor.GetSkill(actor.Definition.SpecialSkill) != null && actor.GetCooldownRemaining(actor.Definition.SpecialSkill) <= 0;
                 bool canCleave = distance >= A.CleaveMinDistance && distance <= A.CleaveMaxDistance && actor.NextComboStep == 0;
                 // Hold position at close range. Contact must not make the AI yield to the player.
-                if (opponent != null && _wait <= 0 && _ultimateWait <= 0 && facing && clear && distance <= WeiYanUltimateSettings.AiRange && actor.NextComboStep == 0 && actor.TryUseUltimate())
+                // 吕布破防时优先抢占专属重创窗口，不等待普通出招间隔。
+                if (opponent is { IsPostureBroken: true } && clear && actor.TryBeginGrievous())
+                    _wait = actor.GetSkillDuration(actor.Definition.GrievousSkill) + C.AttackInterval;
+                else if (opponent != null && _wait <= 0 && _ultimateWait <= 0 && facing && clear && distance <= WeiYanUltimateSettings.AiRange && actor.NextComboStep == 0 && actor.TryUseUltimate())
                 {
                     _wait = actor.GetSkillDuration(WeiYanUltimateSettings.SkillId);
                     _ultimateWait = WeiYanUltimateSettings.AiInterval;

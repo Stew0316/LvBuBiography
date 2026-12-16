@@ -33,6 +33,7 @@ public partial class LvBu3DPreview
         _weiYan.SkillImpacted+=(skill,point)=>{if(skill.BladeWave)_bladeFx.Launch(_weiYan);};
         _weiYan.HitLanded+=OnCombatHit;
         _weiYan.PostureBroken+=OnPostureBreak;
+        _weiYan.GrievousLanded+=OnGrievousLanded;
     }
 
     private CharacterActor Companion=>_weiYan==null?null:(_actor==_weiYan?_lvBu:_weiYan);
@@ -107,7 +108,7 @@ public partial class LvBu3DPreview
         if(cooldown>0)_thunderButton.Text=Localization.Format(L.BattleCooldownFormat,_thunderButton.Text,cooldown);
         _attackButton.Disabled=_paused || _actor.IsDefeated || _actor.IsCombatLocked || _actor.Definition.Skills.Count==0;
         _heavyButton.Visible=!_actor.IsMounted && _actor.SupportsHeavyAttack;
-        _heavyButton.Text=_actor.IsChargeReady?Localization.Tr(L.HeavyChargedLabel):_actor.IsChargingHeavy?Localization.Format(L.HeavyChargingLabel,_actor.HeavyChargeRatio*HeavyAttackSettings.PercentScale):Localization.Tr(L.HeavyLabel);
+        _heavyButton.Text=_actor.FindGrievousTarget()!=null?Localization.Tr(L.GrievousReadyLabel):_actor.IsChargeReady?Localization.Tr(L.HeavyChargedLabel):_actor.IsChargingHeavy?Localization.Format(L.HeavyChargingLabel,_actor.HeavyChargeRatio*HeavyAttackSettings.PercentScale):Localization.Tr(L.HeavyLabel);
         _heavyButton.Disabled=_paused || _actor.IsDefeated || (!_actor.IsChargingHeavy && !_actor.IsActing && _actor.IsCombatLocked);
         _guardButton.Visible=!_actor.IsMounted;
         _guardButton.Text=Localization.Tr(_actor.IsGuarding?L.GuardGuardingLabel:L.GuardLabel);

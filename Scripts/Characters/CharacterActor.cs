@@ -325,6 +325,8 @@ public partial class CharacterActor : CharacterBody3D
             CancelGuard(clearHeld:false);
         }
         if(IsDefeated || IsCombatLocked || IsActing || GetCooldownRemaining(id)>0 || !_skills.TryGetValue(id,out var skill))return false;
+        // 专属重创只能由 TryBeginGrievous 锁定破防敌将后发动。
+        if(id==Definition.GrievousSkill && _grievousTarget==null)return false;
         if(skill.CooldownSeconds>0)_cooldowns[id]=skill.CooldownSeconds;
         _basicAttackQueued=false;
         _queuedHeavySkill=null;
@@ -403,12 +405,12 @@ public partial class CharacterActor : CharacterBody3D
         direction.Y=0;direction=direction.LimitLength();
         float speed=GetMovementSpeed(running)*playbackRate*delta/movementDelta;
         Vector3 movement=IsActing?Vector3.Zero:direction*speed;
-        if(IsActing && ActiveSkill.AdvanceDistance>0 && !_advanceBlocked)
+        if(IsActing && CurrentAdvanceDistance>0 && !_advanceBlocked)
         {
             var skill=ActiveSkill;
             float next=Mathf.Min(D.Unit,(_actionTime+delta*playbackRate*EffectivePlaybackSpeed(skill))/_actionLength);
             float Advance(float phase)=>Mathf.SmoothStep(0,D.Unit,Mathf.Clamp((phase-skill.AdvanceStartPhase)/(skill.AdvanceEndPhase-skill.AdvanceStartPhase),0,D.Unit));
-            float advance=(Advance(next)-Advance(ActionPhase))*skill.AdvanceDistance;
+            float advance=(Advance(next)-Advance(ActionPhase))*CurrentAdvanceDistance;
             movement=Vector3.Back.Rotated(Vector3.Up,Heading)*advance/movementDelta;
         }
         if(IsWolfUltimate)movement=WolfMovement(delta*playbackRate*EffectivePlaybackSpeed(ActiveSkill),movementDelta);
@@ -433,13 +435,13 @@ public partial class CharacterActor : CharacterBody3D
             if(ActionPhase>=skill.TrailStartPhase && previousPhase<skill.TrailEndPhase)
                 TrailSampled?.Invoke(weapon*_bladeInnerLocal,tip);
             if(!_impacted && ActionPhase>=skill.ImpactPhase)
-            {_impacted=true;UltimateImpact(skill);if(skill.Id==WeiYanSkillSettings.GroundCleaveId)_groundCleaveFx?.Strike();if(!IsWolfUltimate && !skill.BladeWave && !skill.HitDuringAdvance)AttackResolver.Resolve(this,skill);SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
+            {_impacted=true;UltimateImpact(skill);if(skill.Id==WeiYanSkillSettings.GroundCleaveId)_groundCleaveFx?.Strike();if(IsGrievousStriking)ResolveGrievous(skill);else if(!IsWolfUltimate && !skill.BladeWave && !skill.HitDuringAdvance)AttackResolver.Resolve(this,skill);SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
             _martialFx.Advance(delta*playbackRate,this);
             _turnSlashFx?.Advance(this);
             if(_actionTime>=_actionLength)
             {
                 if(IsWolfUltimate)ReleaseWolfTarget();
-                ActiveSkill=null;
+                ActiveSkill=null;ClearGrievous();
                 if(TryConsumeQueuedHeavy())return;
                 if(_basicAttackQueued)TryUseBasicAttack();
                 else

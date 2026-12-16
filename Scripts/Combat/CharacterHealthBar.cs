@@ -129,7 +129,7 @@ public partial class CharacterHealthBar : Control
         var y = Vector2.Up * F.SealRadius;
         Vector2[] corners = { _sealCenter + y, _sealCenter + x, _sealCenter - y, _sealCenter - x };
         DrawColoredPolygon(corners, F.Seal);
-        DrawPolyline(new[] { corners[0], corners[1], corners[2], corners[3], corners[0] }, F.Gold, F.Outline, true);
+        DrawPolyline(new[] { corners[0], corners[1], corners[2], corners[3], corners[0] }, F.Gold.Lerp(F.Shine, Actor.PosturePulse), F.Outline, true);
     }
 
     // 计算头顶锚点的三维世界位置，破防单膝跪地时随身体高度平滑下移。

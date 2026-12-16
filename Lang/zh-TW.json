@@ -128,6 +128,9 @@
   "gourd.tooltip": "H / 點擊飲用 · 回復40%最大生命\n使用0.8秒，受擊打斷，成功才消耗\nR重新開始時補滿",
 
   "posture.break_seal": "破",
+  "skill.halberd_grievous": "專屬重創 · 天戟斷岳",
+  "skill.weiyan_grievous": "專屬重創 · 狼牙斷骨",
+  "grievous.ready_label": "重創  K",
   "posture.broken_status": "架勢崩潰",
   "posture.value_format": "{0:0}/{1:0}",
   "posture.meter": "架勢 {0:0} / {1:0}",

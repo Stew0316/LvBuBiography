@@ -33,11 +33,12 @@ public partial class CharacterActor
         return Definition.HeavySkill;
     }
 
-    // 按下重攻击键（K 或鼠标右键）时，普攻中缓存派生，派生窗口内直接派生，待机时开始重击或蓄力计时。
+    // 按下重攻击键（K 或鼠标右键）时，附近敌将破防则优先发动专属重创；否则普攻中缓存派生，派生窗口内直接派生，待机时开始重击或蓄力计时。
     public bool BeginHeavyAttack()
     {
         if (IsMounted) return TryUseMountedStrongAttack();
         if (IsDefeated || !SupportsHeavyAttack) return false;
+        if (!IsDodging && TryBeginGrievous()) return true;
         if (IsDodging)
         {
             if (_dodgeTime >= DodgeSettings.FollowUpBufferStart) _dodgeFollowUp = DodgeFollowUp.Heavy;

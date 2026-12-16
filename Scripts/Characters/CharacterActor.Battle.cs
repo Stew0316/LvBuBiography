@@ -40,6 +40,7 @@ public partial class CharacterActor : IAttackTarget
         if (Battle?.Over == true || (hit.Attacker != null && !ArmyBattle.CanHit(hit.Attacker, this))) return false;
         if (IsDefeated || IsRecoveringFromFall || IsDodgeInvulnerable || hit.Damage<=0) return false;
         if (TryHandleGuard(hit)) return false;
+        hit = ReduceGrievousDamage(hit);
         Health = Mathf.Max(0, Health - hit.Damage);
         if (IsDefeated && Definition.HasDefeatEffect && !IsMounted) CaptureDefeatPose();
         ReactToHit(hit);
@@ -70,6 +71,7 @@ public partial class CharacterActor : IAttackTarget
         ResetGourd();
         ResetDodge();
         ResetHeavyAttack();
+        ResetGrievous();
         ResetGuard();
         Health = Definition.MaxHealth;
         ResetPosture();

@@ -111,6 +111,7 @@ public static class LocalizationKeys
 
     public const string PostureBreakSeal = "posture.break_seal";
     public const string PostureBrokenStatus = "posture.broken_status";
+    public const string GrievousReadyLabel = "grievous.ready_label";
     public const string PostureValueFormat = "posture.value_format";
     public const string PostureMeter = "posture.meter";
 

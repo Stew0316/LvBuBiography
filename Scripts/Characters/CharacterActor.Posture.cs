@@ -78,6 +78,8 @@ public partial class CharacterActor
             if (hit.Attacker is CharacterActor attacker)
                 amount *= (P.StatOffset + attacker.Definition.BreakPower) / (P.StatOffset + Definition.Tenacity);
         }
+        // 专属重创期间架势损失同样减免，且不会被打至破防。
+        if (IsGrievousStriking) { Posture = Mathf.Max(GrievousSettings.PostureFloor, Posture - amount * GrievousSettings.DamageTakenRatio); return; }
         Posture = Mathf.Max(0, Posture - amount);
         if (Posture > 0) return;
         TriggerPostureBreak(hit.Attacker as CharacterActor);
@@ -92,6 +94,7 @@ public partial class CharacterActor
         float amount = baseAmount;
         if (breaker != null && GodotObject.IsInstanceValid(breaker))
             amount *= (P.StatOffset + breaker.Definition.BreakPower) / (P.StatOffset + Definition.Tenacity);
+        if (IsGrievousStriking) { Posture = Mathf.Max(GrievousSettings.PostureFloor, Posture - amount * GrievousSettings.DamageTakenRatio); return; }
         Posture = Mathf.Max(0, Posture - amount);
         if (Posture <= 0) TriggerPostureBreak(breaker);
     }

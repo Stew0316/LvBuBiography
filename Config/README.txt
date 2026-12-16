@@ -291,6 +291,13 @@ Scenes/Courtyard/CourtyardFlag.gdshader    演武院旗帜的风动与阵营配�
 闪避衔接（Characters/DodgeSettings.cs、Scripts/Characters/CharacterActor.Dodge.cs）：防御架势中按空格可直接转入闪避；普攻/重击/派生进入 78% 后摇阶段可提前闪避取消；闪避 0.24s 后的尾段支持缓存普攻、重击或防御，主滑步（0.30s）结束后立即衔接起招。
 第三阶段验证：--validate-phase3；实机渲染截图：--capture-phase3。脚本位于 Build/Validation/LvBu3DPreview.Phase3Validation.cs 与 Config/Validation/Phase3ValidationSettings.cs，报告与截图位于 Build/Combat/Phase3。
 
+第四阶段：专属重创动画、受击反馈与破防特效
+
+专属重创招式与动作（Combat/GrievousSettings.cs、Characters/Skills/HalberdGrievous.tres、Characters/Skills/WeiYanGrievous.tres）：敌将破防跪地且位于 3.2 米触发范围内时，步战按 K / 鼠标右键发动专属重创（重击按钮同步提示“重创 K”），支持从防御、普攻、重击/派生命中后摇及闪避尾段缓存无缝切入，自动转身贴身并锁定敌将破防窗口直至命中。吕布专属动作 AttackGrievous（ArtPipeline/LvBu/Body/LvBuCombo.json，Blender 烘焙至 Resource/Animations/ClassicCombo.tres）为高举聚势斜劈“天戟断岳”（基础伤害 150）；魏延专属动作 WeiYanGrievous（ArtPipeline/WeiYan/WeiYanGrievous.json，Build/Tools/build_weiyan_grievous.gd 导出至 Resource/Animations/WeiYanSkills.tres）为“狼牙断骨”（基础伤害 120），魏延 AI 在吕布破防时也会主动抢占重创窗口。
+霸体减伤与重创结算（Scripts/Characters/CharacterActor.Grievous.cs）：重创期间攻击方拥有全程霸体，受到的生命与架势伤害按 25% 大幅减免且架势不会归零破防；命中仅结算锁定敌将单目标，不波及旁侧单位。不按残血阈值自动处决：敌将存活时结束跪地、恢复 35% 架势并获得破防保护，同时承受强顿帧、0.72 秒硬直与 2.1 米击退；伤害足以致死时直接衔接火焰燃尽或冰雪消融战败演出。
+破防与重创视觉/音效反馈（Scripts/Effects/CharacterHitFeedback.Grievous.cs、Audio/CombatAudio.json）：破防敌将脚下新增随剩余时间收缩并由金转橙红的提示环与上升金芒，头顶「破」字外框随脉冲闪烁；重创起手触发刃尖金芒闪光、收束聚势环与 GrievousWindup.wav，命中爆发白炽星芒、交叉血色斩痕、地面裂纹、双层冲击环（致命时 1.5 倍）、方向性飞散火星、26° 深后仰闪白、强震屏与专属合成音效 GrievousHit.wav（参照 effect/src/fx/impacts/crit-hit.js 与 melee/heavy-cleave.js）。
+第四阶段验证：--validate-phase4；实机渲染截图：--capture-phase4。脚本位于 Build/Validation/LvBu3DPreview.Phase4Validation.cs 与 Config/Validation/Phase4ValidationSettings.cs，报告与截图位于 Build/Combat/Phase4。
+
 多语言支持（Lang/）
 
 根目录 Lang/ 存放全部语言配置与译文：languages.json 定义受支持语言清单、默认语言、区域别名及各语言字体回退链；zh-CN.json（简体中文）、zh-TW.json（繁体中文）、ja.json（日语）、ko.json（韩语）、en.json（英语）按统一键名存放所有玩家可见文本。

@@ -128,6 +128,9 @@
   "gourd.tooltip": "H / クリックで飲用 · 最大体力の40%回復\n所要0.8秒、被弾で中断、成功時のみ消費\nRでリセット時に補充",
 
   "posture.break_seal": "破",
+  "skill.halberd_grievous": "専用重撃 · 天戟断岳",
+  "skill.weiyan_grievous": "専用重撃 · 狼牙断骨",
+  "grievous.ready_label": "重撃  K",
   "posture.broken_status": "体勢崩壊",
   "posture.value_format": "{0:0}/{1:0}",
   "posture.meter": "体勢 {0:0} / {1:0}",

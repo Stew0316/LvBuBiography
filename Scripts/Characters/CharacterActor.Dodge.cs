@@ -109,7 +109,7 @@ public partial class CharacterActor
                 TryUseBasicAttack();
                 break;
             case DodgeFollowUp.Heavy:
-                if (SupportsHeavyAttack) TryUseSkill(Definition.HeavySkill);
+                if (!TryBeginGrievous() && SupportsHeavyAttack) TryUseSkill(Definition.HeavySkill);
                 break;
             case DodgeFollowUp.Guard:
                 if (_guardHeld) EnterGuardState(armParry: true);

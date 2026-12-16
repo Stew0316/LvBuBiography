@@ -93,6 +93,7 @@ public partial class LvBu3DPreview : Node3D
         SetupPostureValidation();
         SetupPhase2Validation();
         SetupPhase3Validation();
+        SetupPhase4Validation();
         SetupLocalizationValidation();
     }
 
@@ -164,6 +165,7 @@ public partial class LvBu3DPreview : Node3D
         _slowButton.Text=Localization.Tr(_slow?L.CourtyardNormal:L.CourtyardSlow);
     }
     partial void SetupLocalizationValidation();
+    partial void SetupPhase4Validation();
     partial void SetupPhase3Validation();
     partial void SetupPhase2Validation();
     partial void SetupPostureValidation();
@@ -208,11 +210,14 @@ public partial class LvBu3DPreview : Node3D
         _actor.SkillStarted+=skill=>{_attacks++;if(skill.Lightning)_thunders++;};
         _actor.HitLanded+=OnCombatHit;
         _actor.PostureBroken+=OnPostureBreak;
+        _actor.GrievousLanded+=OnGrievousLanded;
         _actor.PerfectParried+=_=>TriggerCombatKick(GuardSettings.ParryShake);
         _actor.WeaponClashed+=_=>TriggerCombatKick(GuardSettings.ClashShake);
     }
     // 复用演武场震屏时钟，破防时保留正在播放的更强冲击。
     private void OnPostureBreak() => TriggerCombatKick(PosturePresentation.Shake);
+    // 专属重创命中时触发比破防更强的震屏。
+    private void OnGrievousLanded(CharacterActor victim) => TriggerCombatKick(GrievousSettings.Shake);
     // 触发短暂横向震屏用于破防、完美格挡与拼刀等关键交锋反馈。
     private void TriggerCombatKick(float strength)
     {

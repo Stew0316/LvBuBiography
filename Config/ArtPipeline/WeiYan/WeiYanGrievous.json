@@ -1,0 +1,16 @@
+{
+  "model": "res://Resource/Characters/WeiYan/WeiYan.glb",
+  "output": "res://Resource/Animations/WeiYanSkills.tres",
+  "clip": "WeiYanGrievous",
+  "duration": 1.24,
+  "sample_fps": 60,
+  "keys": [
+    [0.00, "WeiYanSweep", 0.00],
+    [0.20, "WeiYanSweep", 0.24],
+    [0.36, "WeiYanHeavy", 0.36],
+    [0.52, "WeiYanHeavy", 0.47],
+    [0.72, "WeiYanHeavy", 0.62],
+    [0.92, "WeiYanHeavy", 0.72],
+    [1.24, "WeiYanHeavy", 1.00]
+  ]
+}

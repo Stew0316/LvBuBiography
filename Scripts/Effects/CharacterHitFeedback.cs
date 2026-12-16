@@ -47,11 +47,12 @@ public partial class CharacterHitFeedback : Node3D
         RebuildShells();
     }
 
-    // 普通命中和破防音效一起随战斗暂停。
+    // 普通命中、破防与重创音效一起随战斗暂停。
     public void SetAudioPaused(bool paused)
     {
         if (_sound != null) _sound.StreamPaused = paused;
         if (_breakSound != null) _breakSound.StreamPaused = paused;
+        PauseGrievousAudio(paused);
     }
 
     public void RebuildShells()
@@ -98,7 +99,7 @@ public partial class CharacterHitFeedback : Node3D
         _sound.Play();
     }
 
-    // 同步推进普通命中和破防反馈。
+    // 同步推进普通命中、破防、破防窗口与重创反馈。
     public void Advance(float elapsed)
     {
         if (_breakAge < PosturePresentation.Lifetime)
@@ -106,6 +107,7 @@ public partial class CharacterHitFeedback : Node3D
             _breakAge += elapsed;
             DrawPostureBreakMesh();
         }
+        AdvanceGrievous(elapsed);
         _flash = Mathf.Max(0, _flash - elapsed); _recoil = Mathf.Max(0, _recoil - elapsed);
         foreach (var burst in _bursts) burst.Age += elapsed;
         _bursts.RemoveAll(b => b.Age >= C.BurstLife);
@@ -151,6 +153,7 @@ public partial class CharacterHitFeedback : Node3D
     public void Clear()
     {
         ClearPostureBreak();
+        ClearGrievous();
         RestorePose(); _flash = _recoil = 0; _bursts.Clear(); _mesh.ClearSurfaces();
         _sound?.Stop(); if (_flashMaterial != null) UpdateFlash();
     }

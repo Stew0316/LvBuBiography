@@ -35,6 +35,8 @@ public partial class CharacterDefinition : Resource
     [Export] public string ChargedHeavySkill { get; set; } = string.Empty;
     [Export] public string DeriveSweepSkill { get; set; } = string.Empty;
     [Export] public string DeriveSlamSkill { get; set; } = string.Empty;
+    // 敌将破防后靠近按重攻击键发动的专属重创招式。
+    [Export] public string GrievousSkill { get; set; } = string.Empty;
     [Export] public StringName ChargeAnimation { get; set; } = string.Empty;
     [Export] public StringName GuardAnimation { get; set; } = string.Empty;
     [Export] public float ModelScale { get; set; } = D.Unit;

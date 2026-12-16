@@ -11,7 +11,7 @@ public partial class CharacterActor
     public float HitStopRemaining { get; private set; }
     public float HitStunRemaining => _hitStunRemaining;
     public bool IsCombatLocked => IsMounted || IsPostureBroken || IsRecoveringFromFall || IsDrinking || IsDodging || IsChargingHeavy || IsCapturedByCombo || HitStopRemaining > 0 || _hitStunRemaining > 0;
-    public bool HasImpactArmor => (Definition.HasWarGodUltimate && IsUltimateSequence) || (ActiveSkill != null &&
+    public bool HasImpactArmor => IsGrievousStriking || (Definition.HasWarGodUltimate && IsUltimateSequence) || (ActiveSkill != null &&
         ActiveSkill.ArmorEndPhase > ActiveSkill.ArmorStartPhase &&
         ActionPhase >= ActiveSkill.ArmorStartPhase && ActionPhase <= ActiveSkill.ArmorEndPhase);
     public event Action<DamageInfo> HitLanded;
@@ -60,12 +60,12 @@ public partial class CharacterActor
         }
         bool unseat = IsDefeated;
         HitStopRemaining = Mathf.Max(HitStopRemaining, hit.Weight == ImpactWeight.Heavy ? C.HeavyStop : C.LightStop);
-        if (!IsDefeated && hit.Reaction == HitReaction.ComboHold && hit.Attacker is CharacterActor captor && GodotObject.IsInstanceValid(captor))
+        if (!IsDefeated && !IsGrievousStriking && hit.Reaction == HitReaction.ComboHold && hit.Attacker is CharacterActor captor && GodotObject.IsInstanceValid(captor))
         {
             InterruptAction(); _comboCaptor = captor;
             _hitStunRemaining = _knockRemaining = 0;
         }
-        else if (!IsDefeated && (hit.Reaction == HitReaction.ComboFinish ||
+        else if (!IsDefeated && ((hit.Reaction == HitReaction.ComboFinish && !IsGrievousStriking) ||
             (hit.Weight == ImpactWeight.Heavy && !IsCapturedByCombo && !HasImpactArmor && _staggerGrace <= 0 && _hitStunRemaining <= 0)))
         {
             unseat = IsMounted && hit.Weight == ImpactWeight.Heavy && hit.Damage >= Mount.Profile.Stability && !HasImpactArmor;
@@ -112,6 +112,7 @@ public partial class CharacterActor
         _hitFeedback?.RestorePose();
         CancelWolfUltimate();
         CancelDodge();
+        ClearGrievous();
         ActiveSkill = null; _basicAttackQueued = false; _nextComboIndex = 0; _lastComboStep = 0; _deriveWindow = 0f;
         _advanceHitTargets.Clear(); _advanceBlocked = false;
         _turnSlashFx?.Clear(); _groundCleaveFx?.Cancel(); _martialFx?.Clear();

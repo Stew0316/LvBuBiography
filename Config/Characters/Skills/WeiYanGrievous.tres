@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "weiyan_grievous"
+DisplayName = "专属重创 · 狼牙断骨"
+Animation = &"WeiYanGrievous"
+PlaybackSpeed = 0.96
+TrailStartPhase = 0.42
+TrailEndPhase = 0.64
+ImpactPhase = 0.58
+AdvanceDistance = 0.0
+AdvanceStartPhase = 0.1
+AdvanceEndPhase = 0.46
+StopAdvanceOnCollision = true
+ArmorStartPhase = 0.0
+ArmorEndPhase = 1.0
+Damage = 120.0
+PostureDamage = 0.0
+HitKind = 1
+ImpactWeight = 1
+HitRange = 2.55
+HitArcDegrees = 120.0
+HitHeight = 3.0
+ShowImpactRing = false
+BladeWave = false

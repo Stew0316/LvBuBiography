@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "halberd_grievous"
+DisplayName = "专属重创 · 天戟断岳"
+Animation = &"AttackGrievous"
+PlaybackSpeed = 0.92
+TrailStartPhase = 0.42
+TrailEndPhase = 0.65
+ImpactPhase = 0.58
+AdvanceDistance = 0.0
+AdvanceStartPhase = 0.08
+AdvanceEndPhase = 0.44
+StopAdvanceOnCollision = true
+ArmorStartPhase = 0.0
+ArmorEndPhase = 1.0
+Damage = 150.0
+PostureDamage = 0.0
+HitKind = 1
+ImpactWeight = 1
+HitRange = 2.6
+HitArcDegrees = 120.0
+HitHeight = 3.0
+ShowImpactRing = true

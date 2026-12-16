@@ -128,6 +128,9 @@
   "gourd.tooltip": "H / 클릭으로 음용 · 최대 생명의 40% 회복\n사용 0.8초, 피격 시 중단, 성공 시에만 소모\nR로 재시작 시 충전",
 
   "posture.break_seal": "파",
+  "skill.halberd_grievous": "전용 강타 · 천극단악",
+  "skill.weiyan_grievous": "전용 강타 · 낭아단골",
+  "grievous.ready_label": "강타  K",
   "posture.broken_status": "자세 붕괴",
   "posture.value_format": "{0:0}/{1:0}",
   "posture.meter": "자세 {0:0} / {1:0}",
