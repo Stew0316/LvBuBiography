@@ -99,7 +99,7 @@ public partial class LvBu3DPreview
         bool isZhaoYun=_actor==_zhaoYun;
         bool hasNewSkills=_actor.GetSkill(LvBuSkillSettings.SweepId)!=null;
         _attackButton.Text=isZhaoYun?Localization.Tr(L.ZhaoYunAttackButton):isWeiYan?Localization.Tr(L.WeiYanAttackButton):Localization.TrText(SlashLabel);
-        bool isEarthshaker=_actor.Definition.SpecialSkill==LvBuSkillSettings.EarthshakerId;
+        bool isEarthshaker=_actor.ActiveSpecialSkillId==LvBuSkillSettings.EarthshakerId;
         _thunderButton.Text=isZhaoYun?Localization.Tr(L.ZhaoYunTornadoButton):isWeiYan?Localization.Tr(L.WeiYanSkillButton):Localization.Tr(isEarthshaker?L.LvBuEarthshakerButton:hasNewSkills?L.LvBuThunderButton:L.CourtyardThunder);
         UpdateOrdinarySkillButton(_sweepButton,LvBuSkillSettings.SweepId,L.LvBuSweepButton);
         UpdateOrdinarySkillButton(_dashButton,LvBuSkillSettings.DashId,L.LvBuDashButton);
@@ -117,7 +117,7 @@ public partial class LvBu3DPreview
         if(_rageBar.GetThemeStylebox(WarGodSettings.FillStyle) is StyleBoxFlat rageFill)
             rageFill.BgColor=isZhaoYun?ZhaoYunUltimateSettings.RageColor:isWeiYan?WeiYanUltimateSettings.RageColor:WarGodAuraSettings.Accent;
         _rageBar.Value=_actor.IsUltimateActive?_actor.UltimateRemaining/WarGodSettings.Duration*WarGodSettings.MaxRage:_actor.Rage;
-        float cooldown=_actor.GetCooldownRemaining(_actor.Definition.SpecialSkill);
+        float cooldown=_actor.GetCooldownRemaining(_actor.ActiveSpecialSkillId);
         if(cooldown>0)_thunderButton.Text=Localization.Format(L.BattleCooldownFormat,_thunderButton.Text,cooldown);
         _attackButton.Disabled=_paused || _actor.IsDefeated || _actor.IsCombatLocked || _actor.Definition.Skills.Count==0;
         _heavyButton.Visible=!_actor.IsMounted && _actor.SupportsHeavyAttack;
@@ -126,7 +126,7 @@ public partial class LvBu3DPreview
         _guardButton.Visible=!_actor.IsMounted;
         _guardButton.Text=Localization.Tr(_actor.IsGuarding?L.GuardGuardingLabel:L.GuardLabel);
         _guardButton.Disabled=_paused || _actor.IsDefeated || (!_actor.IsGuarding && _actor.IsCombatLocked);
-        _thunderButton.Disabled=_paused || _actor.IsDefeated || _actor.IsCombatLocked || _actor.IsActing || cooldown>0 || _actor.GetSkill(_actor.Definition.SpecialSkill)==null;
+        _thunderButton.Disabled=_paused || _actor.IsDefeated || _actor.IsCombatLocked || _actor.IsActing || cooldown>0 || _actor.GetSkill(_actor.ActiveSpecialSkillId)==null;
         if(_aiButton!=null)
         {
             _aiButton.Text=Localization.Tr(OpponentEnabled?L.BattleAiOn:L.BattleAiOff);
@@ -134,7 +134,7 @@ public partial class LvBu3DPreview
         }
         _skinButton.Disabled=_actor.Definition.DefaultSkin==null;
         _characterSubtitle.Text=isZhaoYun?Localization.Tr(L.ZhaoYunSubtitle):isWeiYan?Localization.Tr(L.WeiYanSubtitle):Localization.TrText(PreviewSubtitle);
-        _status.Text+=Localization.Tr(L.CourtyardStatusSeparator)+Localization.Format(L.BattleHealthFormat,Localization.TrText(_actor.Definition.DisplayName),Mathf.Ceil(_actor.Health),_actor.Definition.MaxHealth);
+        _status.Text+=Localization.Tr(L.CourtyardStatusSeparator)+Localization.Format(L.BattleHealthFormat,Localization.TrText(_actor.Definition.DisplayName),Mathf.Ceil(_actor.Health),_actor.EffectiveMaxHealth);
         if(_actor.IsDefeated)_status.Text+=Localization.Tr(L.CourtyardStatusSeparator)+Localization.Tr(L.BattleDefeated);
         UpdateRidingControls();UpdateHorseStats();
     }

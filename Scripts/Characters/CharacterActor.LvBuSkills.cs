@@ -111,12 +111,12 @@ public partial class CharacterActor
             HitStopRemaining = Mathf.Max(HitStopRemaining, E.ImpactHitStop);
     }
 
-    // 吕布有效命中敌将或士兵时叠加一层「无双战意」并刷新衰减倒计时。
+    // 吕布有效命中敌将或士兵时叠加一层「无双战意」并刷新衰减倒计时，上限受技能树加成扩展。
     internal void NotifyPeerlessHit(DamageInfo hit)
     {
         if (!SupportsPeerlessMomentum || IsDefeated) return;
         if (hit.Defender is not (CharacterActor or SoldierCombatant)) return;
-        PeerlessStacks = Mathf.Min(P.MaxStacks, PeerlessStacks + 1);
+        PeerlessStacks = Mathf.Min(EffectivePeerlessMaxStacks, PeerlessStacks + 1);
         _peerlessDecayTimer = P.StackDecayDelay;
     }
 

@@ -178,12 +178,12 @@ public partial class CharacterActor
             _parryWindow = 0f;
             _parryCounterWindow = G.ParryCounterWindowSeconds;
             HitStopRemaining = Mathf.Max(HitStopRemaining, G.ParryHitStop);
-            if (MaxPosture > 0f) Posture = Mathf.Min(MaxPosture, Posture + G.ParryPostureGain);
+            if (MaxPosture > 0f) Posture = Mathf.Min(MaxPosture, Posture + G.ParryPostureGain + EffectiveParryPostureBonus);
             GainParryRage();
             if (validAttacker)
             {
                 attacker.HitStopRemaining = Mathf.Max(attacker.HitStopRemaining, G.ParryHitStop);
-                attacker.ApplyDirectPostureDamage(G.ParryAttackerPostureDamage, this);
+                attacker.ApplyDirectPostureDamage(G.ParryAttackerPostureDamage + EffectiveParryAttackerBreakBonus, this);
                 attacker.ApplyParryRecoil(-hit.Direction);
             }
             _guardClashFx?.ShowParry(contact, hit.Direction);
@@ -224,6 +224,7 @@ public partial class CharacterActor
             Velocity = Vector3.Zero;
             ActualSpeed = 0f;
             if (Definition.HasDefeatEffect && !IsMounted && !IsRecoveringFromFall) BeginGroundDefeat();
+            Defeated?.Invoke(hit.Attacker as CharacterActor);
             return true;
         }
 

@@ -64,6 +64,7 @@ public partial class CharacterActor : IAttackTarget
         ActualSpeed = 0;
         if (Definition.HasDefeatEffect && !IsMounted && !IsRecoveringFromFall) BeginGroundDefeat();
         RefreshMountedCombatPose();
+        Defeated?.Invoke(hit.Attacker as CharacterActor);
         return true;
     }
 
@@ -80,7 +81,9 @@ public partial class CharacterActor : IAttackTarget
         ResetArmor();
         ResetSoldierInterference();
         ResetLvBuSkills();
-        Health = Definition.MaxHealth;
+        Health = EffectiveMaxHealth;
+        _lastEffectiveMaxHealth = EffectiveMaxHealth;
+        _lastEffectiveMaxPosture = EffectiveMaxPosture;
         ResetPosture();
         _cooldowns.Clear();
         ResetUltimate();

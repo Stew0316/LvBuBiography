@@ -201,7 +201,7 @@ public sealed class MultiGeneralCoordinator
         foreach (var ally in _generals)
         {
             if (ally == null || ally == protector || ally.IsDefeated) continue;
-            float ratio = ally.Definition.MaxHealth > 0f ? ally.Health / ally.Definition.MaxHealth : D.Unit;
+            float ratio = ally.EffectiveMaxHealth > 0f ? ally.Health / ally.EffectiveMaxHealth : D.Unit;
             float dist = protector.CombatOrigin.DistanceTo(ally.CombatOrigin);
             if (ratio <= lowestRatio && dist <= M.CoverAllyMaxDistance)
             {

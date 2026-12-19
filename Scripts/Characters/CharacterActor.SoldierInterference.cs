@@ -9,7 +9,7 @@ namespace LvBuBiography;
 public partial class CharacterActor
 {
     public float? TenacityOverride { get; set; }
-    public float EffectiveTenacity => Mathf.Max(0f, TenacityOverride ?? Definition.Tenacity);
+    public float EffectiveTenacity => Mathf.Max(0f, TenacityOverride ?? (Definition.Tenacity + ProgressionTenacityBonus));
     public TenacityGrowthStage TenacityStage => EffectiveTenacity >= S.LateTenacityThreshold
         ? TenacityGrowthStage.Late
         : EffectiveTenacity >= S.MidTenacityThreshold

@@ -8,7 +8,7 @@ namespace LvBuBiography;
 public partial class CharacterActor
 {
     public float Posture { get; private set; }
-    public float MaxPosture => Definition.MaxPosture;
+    public float MaxPosture => EffectiveMaxPosture;
     public float BreakRemaining { get; private set; }
     public bool IsPostureBroken => BreakRemaining > 0;
     public float PostureGrace { get; private set; }
@@ -34,13 +34,13 @@ public partial class CharacterActor
         if (kind == AttackKind.HorseImpact) return damage;
         float power = source switch
         {
-            CharacterActor { MaxPosture: > 0 } general => general.Definition.Might,
+            CharacterActor { MaxPosture: > 0 } general => general.EffectiveMight,
             SoldierCombatant => P.SoldierMight,
             _ => -1
         };
         float defense = target switch
         {
-            CharacterActor { MaxPosture: > 0 } general => general.Definition.Defense,
+            CharacterActor { MaxPosture: > 0 } general => general.EffectiveDefense,
             SoldierCombatant => P.SoldierDefense,
             _ => -1
         };
@@ -76,13 +76,13 @@ public partial class CharacterActor
             amount = hit.PostureDamage > 0 ? hit.PostureDamage :
                 hit.Kind == AttackKind.Skill ? (heavy ? P.HeavySkill : P.Skill) : (heavy ? P.Heavy : P.Light);
             if (hit.Attacker is CharacterActor attacker)
-                amount *= (P.StatOffset + attacker.Definition.BreakPower) / (P.StatOffset + EffectiveTenacity)
+                amount *= (P.StatOffset + attacker.EffectiveBreakPower) / (P.StatOffset + EffectiveTenacity)
                     * attacker.WarGodPostureBreakMultiplier * attacker.PeerlessPostureBreakMultiplier;
             amount *= WarGodPostureResistanceScale();
         }
-        // 轻霸体及以上状态硬抗轻击时小幅减免架势损失，体现典韦/狂暴换招优势。
+        // 轻霸体及以上状态硬抗轻击时小幅减免架势损失，叠加典韦领悟减免强化。
         if (hit.Weight == ImpactWeight.Light && CurrentArmorTier >= ArmorTier.LightArmor)
-            amount *= ArmorTierSettings.LightArmorPostureScale;
+            amount *= EffectiveLightArmorPostureScale;
         // 专属重创期间架势损失同样减免，且不会被打至破防。
         if (IsGrievousStriking) { Posture = Mathf.Max(GrievousSettings.PostureFloor, Posture - amount * GrievousSettings.DamageTakenRatio); return; }
         Posture = Mathf.Max(0, Posture - amount);
@@ -98,7 +98,7 @@ public partial class CharacterActor
         if (PostureGrace > 0) return;
         float amount = baseAmount;
         if (breaker != null && GodotObject.IsInstanceValid(breaker))
-            amount *= (P.StatOffset + breaker.Definition.BreakPower) / (P.StatOffset + EffectiveTenacity)
+            amount *= (P.StatOffset + breaker.EffectiveBreakPower) / (P.StatOffset + EffectiveTenacity)
                 * breaker.WarGodPostureBreakMultiplier * breaker.PeerlessPostureBreakMultiplier;
         amount *= WarGodPostureResistanceScale();
         if (IsGrievousStriking) { Posture = Mathf.Max(GrievousSettings.PostureFloor, Posture - amount * GrievousSettings.DamageTakenRatio); return; }
@@ -133,14 +133,14 @@ public partial class CharacterActor
         PostureBroken?.Invoke();
     }
 
-    // 根据剩余生命分档计算自然恢复速度，防御架势中自然恢复减缓。
+    // 根据剩余生命分档、成长恢复与防御状态计算自然架势恢复速度。
     private float NaturalRecovery()
     {
-        float health = Health / Definition.MaxHealth;
+        float health = Health / EffectiveMaxHealth;
         float scale = health >= P.High ? D.Unit : health >= P.Middle ? P.Wounded :
             health >= P.Low ? P.Hurt : P.Critical;
         if (IsGuarding) scale *= GuardSettings.GuardRecoveryScale;
-        return Definition.PostureRecovery * scale;
+        return EffectivePostureRecovery * EffectivePostureRecoveryMultiplier * scale;
     }
 
     // 步战和骑乘共用战斗时钟；破防期间不因再次受击延长窗口，起身后短暂免于再次破防。

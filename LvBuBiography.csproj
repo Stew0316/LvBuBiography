@@ -45,6 +45,7 @@
     <Compile Include="Build/Validation/LvBu3DPreview.Phase4Validation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.Phase4Validation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.Phase5Validation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.Phase5Validation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.Phase6Validation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.Phase6Validation.cs')" />
+    <Compile Include="Build/Validation/LvBu3DPreview.Phase7Validation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.Phase7Validation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.LvBuKitValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.LvBuKitValidation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.LocalizationValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.LocalizationValidation.cs')" />
   </ItemGroup>

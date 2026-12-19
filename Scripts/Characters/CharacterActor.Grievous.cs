@@ -73,7 +73,7 @@ public partial class CharacterActor
         direction.Y = 0;
         if (direction.Length() > skill.HitRange + target.HitRadius) return;
         direction = direction.LengthSquared() > G.DirectionEpsilon ? direction.Normalized() : Vector3.Back.Rotated(Vector3.Up, Heading);
-        if (!AttackResolver.ApplyHit(this, target, target, skill.HitKind, SkillDamage(skill), direction, ImpactWeight.Heavy, postureDamage: skill.PostureDamage))
+        if (!AttackResolver.ApplyHit(this, target, target, skill.HitKind, SkillDamage(skill) * EffectiveGrievousDamageMultiplier, direction, ImpactWeight.Heavy, postureDamage: skill.PostureDamage))
             return;
         GrievousLandedCount++;
         HitStopRemaining = Mathf.Max(HitStopRemaining, G.AttackerHitStop);

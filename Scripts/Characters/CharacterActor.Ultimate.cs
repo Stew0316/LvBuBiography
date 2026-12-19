@@ -71,7 +71,7 @@ public partial class CharacterActor
     {
         if (skill.Id == U.AwakenId)
         {
-            UltimateRemaining = U.Duration;
+            UltimateRemaining = U.Duration + EffectiveWarGodDurationBonus;
             if (MaxPosture > 0f) RestorePostureAmount(MaxPosture * U.AwakenPostureRestoreRatio);
             ResolveWarGodAwakenShockwave();
             _warGodAura?.Burst(this, false);
@@ -134,61 +134,62 @@ public partial class CharacterActor
         ApplyWarGodExtendAndHeal(U.KillDurationExtend, U.KillHealAmount);
     }
 
-    // 武神形态下击破敌将架势时触发以战养战：显著延长持续时间并回复生命。
+    // 武神形态下击破敌将架势时触发以战养战：显著延长持续时间并回复生命（叠加成长加成）。
     internal void NotifyWarGodPostureBreak()
     {
         if (!IsUltimateActive || IsDefeated) return;
-        ApplyWarGodExtendAndHeal(U.BreakDurationExtend, U.BreakHealAmount);
+        ApplyWarGodExtendAndHeal(U.BreakDurationExtend, U.BreakHealAmount + EffectiveWarGodBreakHealBonus);
     }
 
-    // 在持续上限与生命上限内累加武神延长时长与回血收益。
+    // 在持续上限与有效生命上限内累加武神延长时长与回血收益。
     private void ApplyWarGodExtendAndHeal(float extendSeconds, float healAmount)
     {
-        UltimateRemaining = Mathf.Min(U.MaxExtendedDuration, UltimateRemaining + extendSeconds);
+        UltimateRemaining = Mathf.Min(U.MaxExtendedDuration + EffectiveWarGodDurationBonus, UltimateRemaining + extendSeconds);
         float beforeHp = Health;
-        Health = Mathf.Min(Definition.MaxHealth, Health + healAmount);
+        Health = Mathf.Min(EffectiveMaxHealth, Health + healAmount);
         WarGodHealTotal += Mathf.Max(0f, Health - beforeHp);
         WarGodExtendCount++;
         if (Health > beforeHp) HealthHealed?.Invoke(beforeHp, Health);
     }
 
-    // 命中目标时按攻击类型累计怒气，单次挥招受上限约束。
+    // 命中目标时按攻击类型累计怒气，叠加成长怒气增益并受单次挥招上限约束。
     public void GainHitRage(AttackKind kind)
     {
         if (!SupportsUltimate || IsDefeated || IsUltimateSequence) return;
         if (kind == AttackKind.HorseImpact)
         {
-            Rage = Mathf.Min(WarGodSettings.MaxRage, Rage + MountedImpactSettings.RiderRage);
+            Rage = Mathf.Min(WarGodSettings.MaxRage, Rage + MountedImpactSettings.RiderRage * EffectiveRageGainMultiplier);
             return;
         }
-        float rawGain = (kind == AttackKind.BasicAttack ? U.BasicRage : U.SkillRage) * PeerlessRageMultiplier;
+        float rawGain = (kind == AttackKind.BasicAttack ? U.BasicRage : U.SkillRage) * PeerlessRageMultiplier * EffectiveRageGainMultiplier;
         float gain = Mathf.Min(rawGain, U.MaxRagePerAttack - _rageFromAttack);
         _rageFromAttack += gain;
         Rage = Mathf.Min(U.MaxRage, Rage + gain);
     }
 
-    // 击破敌将架势时额外奖励怒气，武神状态与倒地时不重复累计。
+    // 击破敌将架势时额外奖励怒气（叠加成长破防回怒），武神状态与倒地时不重复累计。
     internal void GainPostureBreakRage()
     {
         if (!SupportsUltimate || IsDefeated || IsUltimateSequence) return;
-        Rage = Mathf.Min(U.MaxRage, Rage + U.PostureBreakRage * PeerlessRageMultiplier);
+        Rage = Mathf.Min(U.MaxRage, Rage + (U.PostureBreakRage + EffectivePostureBreakRageBonus) * PeerlessRageMultiplier * EffectiveRageGainMultiplier);
     }
 
-    // 完美格挡成功时为防御方奖励怒气。
+    // 完美格挡成功时为防御方奖励怒气（叠加弹反回怒与成长怒气增益）。
     internal void GainParryRage()
     {
         if (!SupportsUltimate || IsDefeated || IsUltimateSequence) return;
-        Rage = Mathf.Min(U.MaxRage, Rage + GuardSettings.ParryRageGain * PeerlessRageMultiplier);
+        Rage = Mathf.Min(U.MaxRage, Rage + (GuardSettings.ParryRageGain + EffectiveParryRageBonus) * PeerlessRageMultiplier * EffectiveRageGainMultiplier);
     }
 
     // 返回招式有效攻击范围，武神期间普攻及重击/派生范围同步扩张。
     public float SkillRange(CharacterSkillDefinition skill) => skill.HitRange * (IsUltimateActive && skill.HitKind == AttackKind.BasicAttack ? U.BasicRangeMultiplier : D.Unit);
 
-    // 结合武神普攻强化、残血狂暴、无双战意叠层与完美弹反增伤，返回招式基础伤害。
+    // 结合武神普攻强化、残血狂暴、无双战意叠层、完美弹反与成长增伤，返回招式基础伤害。
     public float SkillDamage(CharacterSkillDefinition skill)
     {
         float damage = skill.Damage > 0 ? skill.Damage : skill.HitKind == AttackKind.BasicAttack ? BattleSettings.BasicDamage : BattleSettings.SkillDamage;
-        return damage * (IsUltimateActive && skill.HitKind == AttackKind.BasicAttack ? U.BasicDamageMultiplier : D.Unit)
-            * BerserkDamageMultiplier * PeerlessDamageMultiplier * ParryCounterDamageMultiplier;
+        float warGodScale = IsUltimateActive ? ((skill.HitKind == AttackKind.BasicAttack ? U.BasicDamageMultiplier : D.Unit) + EffectiveWarGodDamageBonus) : D.Unit;
+        return damage * warGodScale
+            * BerserkDamageMultiplier * PeerlessDamageMultiplier * ParryCounterDamageMultiplier * EffectiveDamageMultiplier;
     }
 }

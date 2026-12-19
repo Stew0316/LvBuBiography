@@ -242,6 +242,7 @@ public partial class LvBu3DPreview
             foreach (var unit in _soldiers.Combatants) unit.StopFighting();
             _bladeFx.Clear();
             _zhaoYunFx?.Clear();
+            if (!_lvBu.IsDefeated) NotifyProgressionArmyVictory();
             _screen.MoveToFront();
             _screen.Show();
             RefreshArmies();

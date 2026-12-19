@@ -112,8 +112,8 @@ public partial class LvBu3DPreview
         _gourdMaterial.SetShaderParameter(G.LevelParameter,_gourdLevel);
         _gourdButton.Disabled=_paused || !_actor.CanDrink;
         _gourdCount.Text=Localization.Format(L.GourdCount,_actor.GourdCharges,G.Capacity);
-        _gourdState.Text=Localization.Tr(_actor.IsDrinking?L.GourdDrinking:_actor.GourdCharges<=0?L.GourdEmpty:_actor.Health>=_actor.Definition.MaxHealth?L.GourdFull:_paused || !_actor.CanDrink?L.GourdBusy:L.GourdReady);
-        _gourdHealth.Text=Localization.Format(L.GourdHealth,Mathf.Ceil(_gourdShownHealth),_actor.Definition.MaxHealth);
+        _gourdState.Text=Localization.Tr(_actor.IsDrinking?L.GourdDrinking:_actor.GourdCharges<=0?L.GourdEmpty:_actor.Health>=_actor.EffectiveMaxHealth?L.GourdFull:_paused || !_actor.CanDrink?L.GourdBusy:L.GourdReady);
+        _gourdHealth.Text=Localization.Format(L.GourdHealth,Mathf.Ceil(_gourdShownHealth),_actor.EffectiveMaxHealth);
         _gourdPosture.Visible=_actor.MaxPosture>0;
         _gourdPosture.Text=Localization.Format(L.PostureMeter,Mathf.Ceil(_actor.Posture),_actor.MaxPosture);
         _gourdPosture.Modulate=_actor.IsPostureBroken?PosturePresentation.Warning:PosturePresentation.Gold;
@@ -123,8 +123,8 @@ public partial class LvBu3DPreview
             _peerlessLabel.Visible=showPeerless;
             if (showPeerless)
             {
-                _peerlessLabel.Text=Localization.Format(L.LvBuPeerlessMomentum,_actor.PeerlessStacks,LvBuPeerlessSettings.MaxStacks);
-                _peerlessLabel.Modulate=_actor.PeerlessStacks>=LvBuPeerlessSettings.MaxStacks?LvBuPeerlessSettings.MaxStackColor:LvBuPeerlessSettings.StackColor;
+                _peerlessLabel.Text=Localization.Format(L.LvBuPeerlessMomentum,_actor.PeerlessStacks,_actor.EffectivePeerlessMaxStacks);
+                _peerlessLabel.Modulate=_actor.PeerlessStacks>=_actor.EffectivePeerlessMaxStacks?LvBuPeerlessSettings.MaxStackColor:LvBuPeerlessSettings.StackColor;
             }
         }
         _gourdProgress.Value=_actor.GourdProgress;

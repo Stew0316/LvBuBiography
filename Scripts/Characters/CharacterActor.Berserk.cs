@@ -32,7 +32,7 @@ public partial class CharacterActor
     private void CheckBerserkActivation()
     {
         if (IsDefeated || IsBerserk || AiProfile.BerserkHealthRatio <= 0f) return;
-        if (Health / Definition.MaxHealth > AiProfile.BerserkHealthRatio) return;
+        if (Health / EffectiveMaxHealth > AiProfile.BerserkHealthRatio) return;
         IsBerserk = true;
         BerserkTriggerCount++;
         EnsureBerserkAura().Activate(this);

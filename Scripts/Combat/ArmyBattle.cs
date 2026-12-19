@@ -74,7 +74,7 @@ internal sealed class ArmyBattle
         {
             if (general == null || !GodotObject.IsInstanceValid(general)) continue;
             hp += general.Health;
-            maxHp += general.Definition.MaxHealth;
+            maxHp += general.EffectiveMaxHealth;
         }
         return (hp, maxHp);
     }

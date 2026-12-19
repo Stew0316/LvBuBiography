@@ -306,6 +306,14 @@ Scenes/Courtyard/CourtyardFlag.gdshader    演武院旗帜的风动与阵营配�
 AI 主动防御、定时完美格挡与反击（ArtPipeline/WeiYan/WeiYanGuard.json、Build/Tools/build_weiyan_guard.gd）：为魏延新增独立防御动画 WeiYanGuard 导出至 Resource/Animations/WeiYanSkills.tres 并配置到 WeiYan.tres。敌将正面挥招时，AI 按冷却与架势门槛周期性交替使用提前普通格挡（接招后反击）与命中前定时完美格挡（弹反后立即衔接重击或破防专属重创），保留原有背后即刻回身斩规则。
 第五阶段验证：--validate-phase5；实机渲染截图：--capture-phase5。脚本位于 Build/Validation/LvBu3DPreview.Phase5Validation.cs 与 Config/Validation/Phase5ValidationSettings.cs，报告与截图位于 Build/Combat/Phase5。
 
+第七阶段：等级成长、技能树、装备与名将领悟
+
+成长核心与属性结算（Progression/ProgressionSettings.cs、Scripts/Progression/CharacterProgression.cs、Scripts/Characters/CharacterActor.Progression.cs）：建立 1～20 级等级与经验成长体系，击败士兵、破防敌将、发动专属重创、击败名将及赢得两军混战均可实时获取经验并升级，同步提升生命、武力、防御、架势、韧性、破势、恢复七维核心属性并奖励技能点；Lv.1 初始档案与默认初始装备保持零额外加成，完全兼容第一至第六阶段原有基线；韧性随等级、技能树与装备成长可突破 110 门槛，自动晋升为后期对兵免硬直阶段。
+三系技能树与战前绝技装配：包含「戟道·破军」「霸体·铁壁」「武神·战意」共 12 个分级节点，支持前置依赖校验、多级强化与全额洗点重置；支持在成长面板左侧随时切换 Q 槽位战前绝技（震天戟·裂岳砸地 / 雷霆斩·引雷劈空）。
+四大装备槽位与六大名将领悟：提供兵器、战甲、头冠、兵符 4 槽共 12 件初始/精良/神兵装备（按等级或击败敌将自动解锁）；提供魏延、赵云、张飞、关羽、刘备、典韦 6 项名将领悟，通过对应实战行为积累领悟进度，领悟达成额外奖励技能点并可同时装备 2 项（Lv.5 起扩充至 3 项），为残血增伤、闪避冷却缩减、破防回怒、重创增伤、架势自然恢复与轻霸体减伤提供差异化构筑。
+界面与持久化（Scripts/LvBu/LvBu3DPreview.Progression.cs）：演武院按 I 或点击右上角成长卡片打开独立层级成长模态面板（自动暂停战斗、完整支持五国语言即时切换），正常游玩自动读写 user://progression.json，自动化验证会话隔离不污染用户存档。
+第七阶段验证：--validate-phase7；实机渲染截图：--capture-phase7。脚本位于 Build/Validation/LvBu3DPreview.Phase7Validation.cs 与 Config/Validation/Phase7ValidationSettings.cs，报告与截图位于 Build/Combat/Phase7。
+
 多语言支持（Lang/）
 
 根目录 Lang/ 存放全部语言配置与译文：languages.json 定义受支持语言清单、默认语言、区域别名及各语言字体回退链；zh-CN.json（简体中文）、zh-TW.json（繁体中文）、ja.json（日语）、ko.json（韩语）、en.json（英语）按统一键名存放所有玩家可见文本。

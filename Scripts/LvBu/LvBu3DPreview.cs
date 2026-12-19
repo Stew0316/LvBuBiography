@@ -96,6 +96,7 @@ public partial class LvBu3DPreview : Node3D
         SetupPhase4Validation();
         SetupPhase5Validation();
         SetupPhase6Validation();
+        SetupPhase7Validation();
         SetupLvBuKitValidation();
         SetupLocalizationValidation();
     }
@@ -118,6 +119,7 @@ public partial class LvBu3DPreview : Node3D
         RefreshLocalizedSoldiers();
         RefreshLocalizedCavalry();
         RefreshLocalizedGourd();
+        RefreshLocalizedProgression();
         UpdateStatusAndButtons();
     }
 
@@ -168,9 +170,11 @@ public partial class LvBu3DPreview : Node3D
         _demoButton.Text=Localization.Tr(_demo?L.CourtyardDemoOn:L.CourtyardDemoOff);
         _pauseButton.Text=Localization.Tr(_paused?L.CourtyardResume:L.CourtyardPause);
         _slowButton.Text=Localization.Tr(_slow?L.CourtyardNormal:L.CourtyardSlow);
+        if(_progressionBadge!=null)_progressionBadge.Visible=!_duel && !_demo;
     }
     partial void SetupLocalizationValidation();
     partial void SetupLvBuKitValidation();
+    partial void SetupPhase7Validation();
     partial void SetupPhase6Validation();
     partial void SetupPhase5Validation();
     partial void SetupPhase4Validation();
@@ -270,10 +274,11 @@ public partial class LvBu3DPreview : Node3D
         _camera.Position=focus+new Vector3(Mathf.Sin(yaw)*Mathf.Cos(pitch),Mathf.Sin(pitch),Mathf.Cos(yaw)*Mathf.Cos(pitch))*C.CameraDistance;
         _camera.Size=_zoom;_camera.LookAt(focus);
     }
+    // 发起当前角色的普攻连击或战前装备的主动绝技。
     private void Attack(bool thunder=false)
     {
         if(_paused)return;
-        if(thunder)_actor.TryUseSkill(_actor.Definition.SpecialSkill);
+        if(thunder)_actor.TryUseSkill(_actor.ActiveSpecialSkillId);
         else if(_actor.Definition.BasicCombo.Count>0)_actor.TryUseBasicAttack();
         else _actor.TryUseSkill(C.SlashSkill);
     }
@@ -327,6 +332,8 @@ public partial class LvBu3DPreview : Node3D
     {
         if(_actor?.Animator==null)return;
         if(_viewSoldiers){_soldiers.Advance((float)delta,true);return;}
+        AdvanceProgressionToast((float)delta);
+        if(_progressionOpen)return;
         if (BattleEnded) { AdvanceResult((float)delta); return; }
         _actor.PauseCombatAudio(_paused);Companion?.PauseCombatAudio(_paused);_zhaoYun?.PauseCombatAudio(_paused);
         float dt=(float)delta;
@@ -381,6 +388,13 @@ public partial class LvBu3DPreview : Node3D
     // M 切换阵营混战，结算时仅允许重开、返回和退出。
     public override void _UnhandledInput(InputEvent input)
     {
+        if(_progressionOpen)
+        {
+            if(input is InputEventKey {Pressed:true,Echo:false} modalKey &&
+               (modalKey.PhysicalKeycode==ProgressionSettings.ToggleKey || modalKey.PhysicalKeycode==Key.Escape))
+                SetProgressionPanelVisible(false);
+            return;
+        }
         if (!_viewSoldiers && _soldiers!=null && input is InputEventKey {Pressed:true,Echo:false} mode &&
             mode.PhysicalKeycode==ArmySettings.Toggle) { ToggleArmies();return; }
         if(BattleEnded)
@@ -410,6 +424,7 @@ public partial class LvBu3DPreview : Node3D
             if(_soldiers!=null && key.PhysicalKeycode==SoldierAiSettings.Toggle){ToggleSoldierAi();return;}
             if(key.PhysicalKeycode==CavalrySettings.DuelKey){ToggleDuel();return;}
             if(key.PhysicalKeycode==MultiGeneralSettings.ToggleKey){ToggleMultiGeneralMode();return;}
+            if(key.PhysicalKeycode==ProgressionSettings.ToggleKey){ToggleProgressionPanel();return;}
             if(key.PhysicalKeycode==WeiYanSettings.SwitchKey){SwitchCharacter();return;}
             if(key.PhysicalKeycode==WeiYanSkillSettings.TurnSlashKey && _actor.GetSkill(WeiYanSkillSettings.TurnSlashId)!=null){UseOrdinarySkill(WeiYanSkillSettings.TurnSlashId);return;}
             if(key.PhysicalKeycode==WeiYanSkillSettings.GroundCleaveKey && _actor.GetSkill(WeiYanSkillSettings.GroundCleaveId)!=null){UseOrdinarySkill(WeiYanSkillSettings.GroundCleaveId);return;}
@@ -524,6 +539,7 @@ public partial class LvBu3DPreview : Node3D
         if(_weiYan!=null)_switchButton=AddButton(buttons,Localization.Tr(L.WeiYanSwitchButton),SwitchCharacter);
         BuildMultiGeneralHud(root,buttons);
         if(_soldiers!=null){BuildSoldierControls(canvas,buttons);BuildScore(root);BuildArmyHud(root,buttons);}
+        BuildProgression(root);
         _status=new Label {Theme=ChineseTheme(C.BodySize),Modulate=C.StatusColor};rows.AddChild(_status);
         _helpLabel=new Label {Text=Localization.Tr(L.LvBuHelp),Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};rows.AddChild(_helpLabel);
         BuildGourdHud(root);

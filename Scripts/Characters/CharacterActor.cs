@@ -25,9 +25,9 @@ public partial class CharacterActor : CharacterBody3D
     public bool IsWalking => IsMoving && !IsRunning;
     public bool IsSprinting { get; private set; }
     private SprintWind _sprintWind;
-    // 返回角色当前步战移速，综合残血狂暴、武神形态提速与近身士兵围堵减速。
+    // 返回角色当前步战移速，综合成长移速、残血狂暴、武神形态提速与近身士兵围堵减速。
     public float GetMovementSpeed(bool sprinting) => Definition.WalkSpeed * Definition.RunMultiplier *
-        (sprinting ? Definition.SprintMultiplier : D.Unit) * BerserkMoveSpeedMultiplier * WarGodMoveSpeedMultiplier * CrowdMoveScale;
+        (sprinting ? Definition.SprintMultiplier : D.Unit) * EffectiveMoveSpeedMultiplier * BerserkMoveSpeedMultiplier * WarGodMoveSpeedMultiplier * CrowdMoveScale;
     public float ActualSpeed { get; private set; }
     public float Heading { get; private set; }
     public float ActionPhase { get; private set; }
@@ -308,8 +308,8 @@ public partial class CharacterActor : CharacterBody3D
         if(Visual!=null)Visual.Rotation=new(0,radians-Mathf.Atan2(Definition.SourceForward.X,Definition.SourceForward.Z),0);
     }
     public CharacterSkillDefinition GetSkill(string id)=>_skills.GetValueOrDefault(id);
-    // 结合招式自身倍速、武将攻速倍率、武神降临攻速与残血狂暴攻速加成，返回本次攻击的实际播放倍速。
-    private float EffectivePlaybackSpeed(CharacterSkillDefinition skill)=>skill.PlaybackSpeed*Definition.AttackSpeed*BerserkAttackSpeedMultiplier*WarGodAttackSpeedMultiplier;
+    // 结合招式自身倍速、成长后攻速倍率、武神降临攻速与残血狂暴攻速加成，返回本次攻击的实际播放倍速。
+    private float EffectivePlaybackSpeed(CharacterSkillDefinition skill)=>skill.PlaybackSpeed*EffectiveAttackSpeed*BerserkAttackSpeedMultiplier*WarGodAttackSpeedMultiplier;
     // 返回招式在当前形态下的完整持续时长（秒）。
     public float GetSkillDuration(string id)
     {
@@ -330,7 +330,7 @@ public partial class CharacterActor : CharacterBody3D
         if(IsDefeated || IsCombatLocked || IsActing || GetCooldownRemaining(id)>0 || !_skills.TryGetValue(id,out var skill))return false;
         // 专属重创只能由 TryBeginGrievous 锁定破防敌将后发动。
         if(id==Definition.GrievousSkill && _grievousTarget==null)return false;
-        if(skill.CooldownSeconds>0)_cooldowns[id]=skill.CooldownSeconds;
+        if(skill.CooldownSeconds>0)_cooldowns[id]=skill.CooldownSeconds*EffectiveCooldownScale;
         bool parryEmpower = IsParryCounterWindow && SupportsPeerlessMomentum;
         _basicAttackQueued=false;
         _queuedHeavySkill=null;

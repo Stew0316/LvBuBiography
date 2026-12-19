@@ -124,8 +124,8 @@ public sealed class ReinforcementDirector
         return wave.TriggerKind switch
         {
             ReinforcementTriggerKind.HealthRatio => wave.WatchGeneral != null &&
-                wave.WatchGeneral.Definition.MaxHealth > 0f &&
-                (wave.WatchGeneral.Health / wave.WatchGeneral.Definition.MaxHealth) <= wave.Threshold,
+                wave.WatchGeneral.EffectiveMaxHealth > 0f &&
+                (wave.WatchGeneral.Health / wave.WatchGeneral.EffectiveMaxHealth) <= wave.Threshold,
             ReinforcementTriggerKind.ElapsedSeconds => BattleElapsed >= wave.Threshold,
             ReinforcementTriggerKind.OnDefeat => wave.WatchGeneral is { IsDefeated: true },
             _ => false

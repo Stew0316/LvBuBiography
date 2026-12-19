@@ -46,7 +46,7 @@ public partial class CharacterActor
         direction.Y = 0;
         DodgeDirection = direction.Normalized();
         _dodgeTime = 0; _dodgeBlocked = false; _dodgeFollowUp = DodgeFollowUp.None; IsDodging = true;
-        DodgeCooldownRemaining = C.Cooldown;
+        DodgeCooldownRemaining = C.Cooldown * EffectiveDodgeCooldownScale;
         _basicAttackQueued = false; _nextComboIndex = 0; IsSprinting = false;
         _hitFeedback?.RestorePose();
         Play(Definition.IdleAnimation, true);

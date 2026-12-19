@@ -179,7 +179,7 @@ public partial class CharacterHealthBar : Control
         var healthTrack = new Rect2(F.BarBorder, F.BarBorder, innerWidth, F.HealthHeight);
         DrawRect(healthTrack, F.Track);
 
-        float maxHealth = Actor.Definition.MaxHealth;
+        float maxHealth = Actor.EffectiveMaxHealth;
         float actualRatio = Mathf.Clamp(Actor.Health / maxHealth, 0f, D.Unit);
         float shownRatio = Mathf.Clamp(_displayedHealth / maxHealth, 0f, D.Unit);
         if (IsHealAnimating && actualRatio > shownRatio)
@@ -268,7 +268,7 @@ public partial class CharacterHealthBar : Control
                 ArmySide.Red => ArmySettings.Red,
                 _ => Colors.White
             };
-        _healthValue.Text = Localization.Format(L.PostureValueFormat, Mathf.Ceil(_displayedHealth), Actor.Definition.MaxHealth);
+        _healthValue.Text = Localization.Format(L.PostureValueFormat, Mathf.Ceil(_displayedHealth), Actor.EffectiveMaxHealth);
 
         _postureValue.Visible = hasPosture;
         if (hasPosture)

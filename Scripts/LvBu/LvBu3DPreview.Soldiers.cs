@@ -54,13 +54,17 @@ public partial class LvBu3DPreview
         ResetScore();
     }
 
-    // 只统计玩家实际造成的士卒命中，每击败一名士卒只加一次。
+    // 只统计玩家实际造成的士卒命中，每击败一名士卒只加一次，并同步发放成长经验。
     private void CountSoldierHit(SoldierCombatant target)
     {
         if (_score == null || _duel || _demo) return;
-        if (target.IsDefeated) SoldierKills++;
         SoldierCombo++;
         SoldierRecord = Mathf.Max(SoldierCombo, SoldierRecord);
+        if (target.IsDefeated)
+        {
+            SoldierKills++;
+            NotifyProgressionSoldierKill(SoldierCombo);
+        }
         _comboTime = G.ComboTime;
         _pulse = G.PulseTime;
         RefreshScore();
@@ -71,6 +75,7 @@ public partial class LvBu3DPreview
     {
         if (_score == null) return;
         SoldierKills = SoldierCombo = SoldierRecord = 0;
+        _zhangFeiStreakAwarded = false;
         _comboTime = _pulse = 0;
         RefreshScore();
         AdvanceScore(0);
