@@ -70,13 +70,14 @@ public partial class LvBu3DPreview
         _trainingHelp.Text=Localization.Tr(_armyMode?L.ArmyGoal:L.DummyHelp);
     }
 
-    // 只切换当前模式的魏延 AI，并清除上一轮的出招计时。
+    // 只切换当前模式的敌将 AI，并清除上一轮的出招计时。
     private void ToggleAi()
     {
         if(_armyMode)_armyOpponent=!_armyOpponent;
+        else if(_multiGeneralMode)_combatAiEnabled=!_combatAiEnabled;
         else if(_soldiers!=null && !_duel)_groupOpponent=!_groupOpponent;
         else _combatAiEnabled=!_combatAiEnabled;
-        _weiYanAi.Reset();_cavalryAi.Reset();
+        _weiYanAi.Reset();_zhaoYunAi.Reset();_cavalryAi.Reset();
     }
 
     // 为指定武将生成带姓名的坐骑列表，初始选中该武将当前的坐骑。

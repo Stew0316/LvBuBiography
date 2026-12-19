@@ -63,6 +63,8 @@ public static class LocalizationKeys
     public const string LvBuSweepButton = "lvbu.sweep_button";
     public const string LvBuDashButton = "lvbu.dash_button";
     public const string LvBuThunderButton = "lvbu.thunder_button";
+    public const string LvBuEarthshakerButton = "lvbu.earthshaker_button";
+    public const string LvBuPeerlessMomentum = "lvbu.peerless_momentum";
     public const string LvBuHelp = "lvbu.help";
 
     public const string HeavyLabel = "heavy.label";
@@ -164,6 +166,11 @@ public static class LocalizationKeys
     public const string ArmyRedBanner = "army.red_banner";
     public const string ArmyBlueBanner = "army.blue_banner";
 
+    public const string MultiGeneralEnter = "multi_general.enter";
+    public const string MultiGeneralLeave = "multi_general.leave";
+    public const string MultiGeneralReinforceTitle = "multi_general.reinforce_title";
+    public const string MultiGeneralReinforceSub = "multi_general.reinforce_sub";
+
     public const string DummyLabel = "dummy.label";
     public const string DummyHelp = "dummy.help";
 
@@ -208,6 +215,7 @@ public static class LocalizationKeys
 
     public const string MountedSkillDashButton = "mounted_skill.dash_button";
     public const string MountedSkillThunderButton = "mounted_skill.thunder_button";
+    public const string MountedSkillEarthshakerButton = "mounted_skill.earthshaker_button";
     public const string MountedSkillBusyHint = "mounted_skill.busy_hint";
     public const string MountedSkillReadyHint = "mounted_skill.ready_hint";
 

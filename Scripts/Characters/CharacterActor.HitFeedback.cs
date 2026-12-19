@@ -26,6 +26,8 @@ public partial class CharacterActor
     {
         _hitFeedback?.SetAudioPaused(paused);
         _groundCleaveFx?.SetAudioPaused(paused);
+        _earthshakerFx?.SetAudioPaused(paused);
+        _warGodAura?.SetAudioPaused(paused);
         _wolfFx?.SetAudioPaused(paused);
         _zhaoYunUltimateFx?.SetAudioPaused(paused);
         _dodgeFx?.SetAudioPaused(paused);
@@ -40,7 +42,9 @@ public partial class CharacterActor
         if (stopAttacker && !IsDefeated)
             HitStopRemaining = Mathf.Max(HitStopRemaining, hit.Weight == ImpactWeight.Heavy ? C.HeavyStop : C.LightStop);
         RestoreOnContact(hit);
+        NotifyPeerlessHit(hit);
         GainHitRage(hit.Kind);
+        if (hit.Defender is SoldierCombatant { IsDefeated: true }) NotifyWarGodSoldierKill();
         // Props keep their own flash, but use the same contact sound and spark.
         if (hit.Defender is not CharacterActor) _hitFeedback?.ShowContact(hit);
         HitLanded?.Invoke(hit);
@@ -77,12 +81,16 @@ public partial class CharacterActor
                 ? new HitKnockback(hit.Direction, WeiYanUltimateSettings.FinalKnockback, WeiYanUltimateSettings.FinalKnockDuration, WeiYanUltimateSettings.FinalStun)
                 : IsMounted ? new HitKnockback(hit.Direction, M.KnockbackDistance, M.KnockbackDuration, M.HeavyStun)
                 : new HitKnockback(hit.Direction, C.KnockbackDistance, C.KnockbackDuration, C.HeavyStun * PostureSettings.StatOffset /
-                    (PostureSettings.StatOffset + Definition.Tenacity)));
+                    (PostureSettings.StatOffset + EffectiveTenacity)));
             _hitStunRemaining = push.Stun;
             _knockDuration = push.Duration;
             _knockDistance = IsMounted ? push.Distance * MountedFallSettings.ReferenceStability / Mount.Profile.Stability : push.Distance;
             _knockRemaining = _knockDuration;
             _knockDirection = new Vector3(push.Direction.X, 0, push.Direction.Z).Normalized();
+        }
+        else if (!IsDefeated && !armorResisted && hit.Attacker is SoldierCombatant && hit.Weight == ImpactWeight.Light)
+        {
+            TryTriggerSoldierCrowdStagger(hit);
         }
         if (armorResisted) NotifyArmoredHit(armorTier, hit.Position);
         Mount?.ReactToRiderHit(MountedMovementLocked);
@@ -118,17 +126,18 @@ public partial class CharacterActor
         CancelZhaoYunUltimate();
         CancelDodge();
         ClearGrievous();
-        ActiveSkill = null; _basicAttackQueued = false; _nextComboIndex = 0; _lastComboStep = 0; _deriveWindow = 0f;
+        ActiveSkill = null; _parryCounterEmpowered = false; SetDashPierceCollision(false); _basicAttackQueued = false; _nextComboIndex = 0; _lastComboStep = 0; _deriveWindow = 0f;
         _advanceHitTargets.Clear(); _advanceBlocked = false;
-        _turnSlashFx?.Clear(); _groundCleaveFx?.Cancel(); _martialFx?.Clear();
+        _turnSlashFx?.Clear(); _groundCleaveFx?.Cancel(); _earthshakerFx?.Cancel(); _martialFx?.Clear();
         if (Animator != null && !IsMounted && !IsRecoveringFromFall) Play(Definition.IdleAnimation, true);
     }
 
-    // 先推进架势与特效时钟，再扣除本帧的命中停顿，步战与骑乘只推进一次。
+    // 先推进架势、士兵干扰与特效时钟，再扣除本帧的命中停顿，步战与骑乘只推进一次。
     private float AdvanceHitFeedback(float delta, float rate)
     {
         _hitFeedback?.RestorePose();
         AdvancePosture(delta * rate);
+        AdvanceSoldierInterference(delta * rate);
         _hitFeedback?.Advance(delta * rate);
         _guardClashFx?.Advance(delta * rate);
         float frozen = Mathf.Min(HitStopRemaining, delta * rate);
@@ -189,6 +198,7 @@ public partial class CharacterActor
         ReceivedHitCount = 0;
         _hitFeedback?.Clear();
         _groundCleaveFx?.Cancel();
+        _earthshakerFx?.Cancel();
         _wolfFx?.Clear();
         _zhaoYunUltimateFx?.Clear();
     }

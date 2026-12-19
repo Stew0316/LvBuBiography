@@ -10,6 +10,7 @@ public partial class CharacterActor
     public bool CanDrink => !IsDefeated && !IsActing && !IsCombatLocked && GourdCharges > 0 && Health < Definition.MaxHealth;
     // Optional rig-specific presentation subscribes here; healing never depends on bones or clips.
     public event Action<bool> GourdUseChanged;
+    public event Action<float, float> HealthHealed;
     private float _gourdTime;
     private GourdDrinkPresentation _gourdPresentation;
     public bool TryDrinkGourd()
@@ -39,8 +40,10 @@ public partial class CharacterActor
         _gourdPresentation?.Apply(GourdProgress);
         if (_gourdTime >= G.UseDuration)
         {
+            float before = Health;
             Health = Mathf.Min(Definition.MaxHealth, Health + Definition.MaxHealth * G.HealRatio);
             GourdCharges--; CancelGourd();
+            if (Health > before) HealthHealed?.Invoke(before, Health);
         }
         return true;
     }

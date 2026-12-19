@@ -6,6 +6,7 @@ namespace LvBuBiography;
 public partial class CharacterActor : IAttackTarget
 {
     internal ArmyBattle Battle { get; set; }
+    public ArmySide Faction { get; set; } = ArmySide.None;
     public float Health { get; private set; }
     public bool IsDefeated => Health <= 0;
     public float HitRadius => IsMounted?Mount.HitRadius:Definition.ColliderRadius;
@@ -77,6 +78,8 @@ public partial class CharacterActor : IAttackTarget
         ResetGuard();
         ResetBerserk();
         ResetArmor();
+        ResetSoldierInterference();
+        ResetLvBuSkills();
         Health = Definition.MaxHealth;
         ResetPosture();
         _cooldowns.Clear();

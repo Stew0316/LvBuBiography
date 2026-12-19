@@ -11,6 +11,7 @@ public static class ZhaoYunUltimateSettings
     public const string SkySlamId = "zhaoyun_sky_slam";
     public const string FourThrustId = "zhaoyun_four_thrust";
     public const string ChargedHeavyId = "zhaoyun_charged_heavy";
+    public const string GrievousId = "zhaoyun_grievous";
     public const string SkillId = SkySlamId;
 
     public const Key DragonChargeKey = Key.C;

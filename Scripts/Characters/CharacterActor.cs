@@ -25,9 +25,9 @@ public partial class CharacterActor : CharacterBody3D
     public bool IsWalking => IsMoving && !IsRunning;
     public bool IsSprinting { get; private set; }
     private SprintWind _sprintWind;
-    // 返回角色当前步战移速，残血狂暴状态同步提速。
+    // 返回角色当前步战移速，综合残血狂暴、武神形态提速与近身士兵围堵减速。
     public float GetMovementSpeed(bool sprinting) => Definition.WalkSpeed * Definition.RunMultiplier *
-        (sprinting ? Definition.SprintMultiplier : D.Unit) * BerserkMoveSpeedMultiplier;
+        (sprinting ? Definition.SprintMultiplier : D.Unit) * BerserkMoveSpeedMultiplier * WarGodMoveSpeedMultiplier * CrowdMoveScale;
     public float ActualSpeed { get; private set; }
     public float Heading { get; private set; }
     public float ActionPhase { get; private set; }
@@ -143,6 +143,7 @@ public partial class CharacterActor : CharacterBody3D
         if(_weaponBone<0)throw new InvalidOperationException(D.BoneMissing+Definition.WeaponBone);
         _bladeTipLocal=Skeleton.GetBoneGlobalRest(_weaponBone).AffineInverse()*Definition.SourceBladeTip;
         _bladeInnerLocal=_bladeTipLocal*Definition.BladeInnerRatio;
+        if(GetSkill(LvBuSkillSettings.EarthshakerId)!=null){_earthshakerFx=new LvBuEarthshakerFx {Name=HalberdEarthshakerSettings.NodeName};AddChild(_earthshakerFx);}
         if(GetSkill(WeiYanSkillSettings.TurnSlashId)!=null){_turnSlashFx=new WeiYanTurnSlashFx();AddChild(_turnSlashFx);}
         if(GetSkill(WeiYanSkillSettings.GroundCleaveId)!=null){_groundCleaveFx=new WeiYanGroundCleaveFx();AddChild(_groundCleaveFx);}
         if(GetSkill(WeiYanUltimateSettings.SkillId)!=null){_wolfFx=new WeiYanUltimateFx();AddChild(_wolfFx);}
@@ -307,8 +308,8 @@ public partial class CharacterActor : CharacterBody3D
         if(Visual!=null)Visual.Rotation=new(0,radians-Mathf.Atan2(Definition.SourceForward.X,Definition.SourceForward.Z),0);
     }
     public CharacterSkillDefinition GetSkill(string id)=>_skills.GetValueOrDefault(id);
-    // 结合招式自身倍速、武将攻速倍率与残血狂暴攻速加成，返回本次攻击的实际播放倍速。
-    private float EffectivePlaybackSpeed(CharacterSkillDefinition skill)=>skill.PlaybackSpeed*Definition.AttackSpeed*BerserkAttackSpeedMultiplier;
+    // 结合招式自身倍速、武将攻速倍率、武神降临攻速与残血狂暴攻速加成，返回本次攻击的实际播放倍速。
+    private float EffectivePlaybackSpeed(CharacterSkillDefinition skill)=>skill.PlaybackSpeed*Definition.AttackSpeed*BerserkAttackSpeedMultiplier*WarGodAttackSpeedMultiplier;
     // 返回招式在当前形态下的完整持续时长（秒）。
     public float GetSkillDuration(string id)
     {
@@ -330,10 +331,12 @@ public partial class CharacterActor : CharacterBody3D
         // 专属重创只能由 TryBeginGrievous 锁定破防敌将后发动。
         if(id==Definition.GrievousSkill && _grievousTarget==null)return false;
         if(skill.CooldownSeconds>0)_cooldowns[id]=skill.CooldownSeconds;
+        bool parryEmpower = IsParryCounterWindow && SupportsPeerlessMomentum;
         _basicAttackQueued=false;
         _queuedHeavySkill=null;
         _deriveWindow=0f;
         _parryCounterWindow=0f;
+        _parryCounterEmpowered = parryEmpower;
         _clashedOpponents.Clear();
         int comboIndex=Definition.BasicCombo.IndexOf(id);
         _lastComboStep=comboIndex<0?0:comboIndex+1;
@@ -343,7 +346,7 @@ public partial class CharacterActor : CharacterBody3D
         _rageFromAttack=0;
         _actionLength=(float)Animator.GetAnimation(_clips[skill.Animation]).Length;
         _hitFeedback?.RestorePose();
-        Play(skill.Animation,true);if(IsWolfUltimate)BeginWolfUltimate();if(HasZhaoYunFxSkill)BeginZhaoYunUltimate();_groundCleaveFx?.Start(this,skill);SkillStarted?.Invoke(skill);return true;
+        Play(skill.Animation,true);SetDashPierceCollision(id==LvBuSkillSettings.DashId);if(IsWolfUltimate)BeginWolfUltimate();if(HasZhaoYunFxSkill)BeginZhaoYunUltimate();_groundCleaveFx?.Start(this,skill);_earthshakerFx?.Start(this,skill);SkillStarted?.Invoke(skill);return true;
     }
     // 发起普攻连击；闪避收招窗内可缓存普攻衔接，普攻中只缓存下一段输入。
     public bool TryUseBasicAttack()
@@ -372,6 +375,7 @@ public partial class CharacterActor : CharacterBody3D
         IsSprinting=false;_sprintWind?.Clear();
         _martialFx?.Clear();_advanceHitTargets.Clear();_advanceBlocked=false;
         _turnSlashFx?.Clear();
+        _earthshakerFx?.Cancel();
         Position=position;Velocity=Vector3.Zero;ActualSpeed=0;ActiveSkill=null;_actionTime=0;ActionPhase=0;
         _nextComboIndex=0;_basicAttackQueued=false;
         SetHeading(heading);Play(Definition.IdleAnimation,true);
@@ -389,6 +393,7 @@ public partial class CharacterActor : CharacterBody3D
         _zhaoYunUltimateFx?.Advance(delta*playbackRate);
         _dodgeFx?.Advance(delta*playbackRate);
         AdvanceBerserk(delta*playbackRate);
+        AdvancePeerlessMomentum(delta*playbackRate);
         float movementDelta=delta;
         delta=AdvanceHitFeedback(delta,playbackRate);
         IsSprinting=false;
@@ -441,13 +446,13 @@ public partial class CharacterActor : CharacterBody3D
             if(ActionPhase>=skill.TrailStartPhase && previousPhase<skill.TrailEndPhase)
                 TrailSampled?.Invoke(weapon*_bladeInnerLocal,tip);
             if(!_impacted && ActionPhase>=skill.ImpactPhase)
-            {_impacted=true;UltimateImpact(skill);if(skill.Id==WeiYanSkillSettings.GroundCleaveId)_groundCleaveFx?.Strike();if(IsGrievousStriking)ResolveGrievous(skill);else if(!IsWolfUltimate && !HasZhaoYunMultiHit && !skill.BladeWave && !skill.HitDuringAdvance)AttackResolver.Resolve(this,skill);SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
+            {_impacted=true;UltimateImpact(skill);if(skill.Id==WeiYanSkillSettings.GroundCleaveId)_groundCleaveFx?.Strike();if(IsGrievousStriking)ResolveGrievous(skill);else if(skill.Id==LvBuSkillSettings.EarthshakerId)ResolveEarthshakerImpact(skill);else if(skill.Id==LvBuSkillSettings.SweepId)ResolveHalberdSweepImpact(skill);else if(skill.Id!=WarGodSettings.FinishId && !IsWolfUltimate && !HasZhaoYunMultiHit && !skill.BladeWave && !skill.HitDuringAdvance)AttackResolver.Resolve(this,skill);SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
             _martialFx.Advance(delta*playbackRate,this);
             _turnSlashFx?.Advance(this);
             if(_actionTime>=_actionLength)
             {
                 if(IsWolfUltimate)ReleaseWolfTarget();
-                ActiveSkill=null;ClearGrievous();
+                ActiveSkill=null;_parryCounterEmpowered=false;SetDashPierceCollision(false);ClearGrievous();
                 if(TryConsumeQueuedHeavy())return;
                 if(_basicAttackQueued)TryUseBasicAttack();
                 else
@@ -475,6 +480,7 @@ public partial class CharacterActor : CharacterBody3D
         _sprintWind.Advance(delta*playbackRate,IsSprinting,GlobalPosition,travel);
         _warGodAura?.Advance(delta*playbackRate,this);
         _groundCleaveFx?.Advance(delta*playbackRate,this);
+        _earthshakerFx?.Advance(delta*playbackRate,this);
         _wolfFx?.Draw(this);
         _zhaoYunUltimateFx?.Draw();
         _hitFeedback?.ApplyPose();

@@ -1,158 +1,273 @@
 using Godot;
 using System.Collections.Generic;
 using System.Linq;
-using C=LvBuBiography.DefeatSettings;
+using C = LvBuBiography.DefeatSettings;
+using D = LvBuBiography.CharacterDefaults;
 
 namespace LvBuBiography;
 
-// 参考 effect 中的溶解边缘和冰晶色阶。人物部件共享世界空间进度，不改原始材质。
+// 参考 effect 中的火焰、冰霜与水体色阶（water/_lib.js, ripples.js, splash.js, bubbles.js）。人物部件共享世界空间进度，不改原始材质。
 internal sealed class DefeatDissolve
 {
-    private readonly List<(MeshInstance3D Mesh,int Index,Material Original)> _surfaces=new();
-    private readonly Dictionary<Material,ShaderMaterial> _shaders=new();
-    private readonly bool _burning;
-    private ShaderMaterial _fire;
+    private readonly List<(MeshInstance3D Mesh, int Index, Material Original)> _surfaces = new();
+    private readonly Dictionary<Material, ShaderMaterial> _shaders = new();
+    private readonly DefeatStyle _style;
+    private ShaderMaterial _fire, _waterPool;
     private OmniLight3D _glow;
-    private readonly ImmediateMesh _mesh=new();
+    private readonly ImmediateMesh _mesh = new();
     private readonly MeshInstance3D _particles;
-    private readonly record struct Particle(float Born,Vector3 Origin,Vector3 Drift,float Size,bool Bright);
-    private readonly Particle[] _seeds=new Particle[C.Flakes];
+    private readonly record struct Particle(float Born, Vector3 Origin, Vector3 Drift, float Size, bool Bright, float Phase);
+    private readonly Particle[] _seeds = new Particle[C.Flakes];
 
-    // 克隆显示所需的颜色和纹理，记录每一层的原始覆盖材质。
+    // 克隆显示所需的颜色和纹理，按武将战败风格（冰霜/火焰/化水）初始化着色器与伴随特效。
     internal DefeatDissolve(CharacterActor actor)
     {
-        _burning=actor.Definition.Defeat==DefeatStyle.Flame;
-        Vector3 center=actor.IsMounted?actor.SeatedPelvis:actor.CombatOrigin;
-        Vector3 forward=Vector3.Back.Rotated(Vector3.Up,actor.Heading);
-        var shader=GD.Load<Shader>(C.ShaderPath);
-        var parts=actor.BodyMeshes.Values.Concat(actor.OutfitMeshes).Concat(actor.HeadgearMeshes).Concat(actor.WeaponMeshes);
-        foreach(var mesh in parts)
+        _style = actor.Definition.Defeat;
+        Vector3 center = actor.IsMounted ? actor.SeatedPelvis : actor.CombatOrigin;
+        Vector3 forward = Vector3.Back.Rotated(Vector3.Up, actor.Heading);
+        var shader = GD.Load<Shader>(C.ShaderPath);
+        var parts = actor.BodyMeshes.Values.Concat(actor.OutfitMeshes).Concat(actor.HeadgearMeshes).Concat(actor.WeaponMeshes);
+        foreach (var mesh in parts)
         {
-            if(!mesh.IsVisibleInTree() || mesh.Mesh==null)continue;
-            for(int i=0;i<mesh.Mesh.GetSurfaceCount();i++)
+            if (!mesh.IsVisibleInTree() || mesh.Mesh == null) continue;
+            for (int i = 0; i < mesh.Mesh.GetSurfaceCount(); i++)
             {
-                var original=mesh.GetActiveMaterial(i);
-                if(original==null)continue;
-                if(!_shaders.TryGetValue(original,out var dissolve))
+                var original = mesh.GetActiveMaterial(i);
+                if (original == null) continue;
+                if (!_shaders.TryGetValue(original, out var dissolve))
                 {
-                    dissolve=new ShaderMaterial{Shader=shader};
-                    if(original is BaseMaterial3D source)
+                    dissolve = new ShaderMaterial { Shader = shader };
+                    if (original is BaseMaterial3D source)
                     {
-                        if(source.AlbedoTexture!=null)dissolve.SetShaderParameter(C.Albedo,source.AlbedoTexture);
-                        dissolve.SetShaderParameter(C.Tint,source.AlbedoColor);
+                        if (source.AlbedoTexture != null) dissolve.SetShaderParameter(C.Albedo, source.AlbedoTexture);
+                        dissolve.SetShaderParameter(C.Tint, source.AlbedoColor);
                     }
-                    dissolve.SetShaderParameter(C.Burning,_burning);
-                    dissolve.SetShaderParameter(C.Center,center);
-                    dissolve.SetShaderParameter(C.Forward,forward);
-                    _shaders.Add(original,dissolve);
+                    dissolve.SetShaderParameter(C.StyleParam, (int)_style);
+                    dissolve.SetShaderParameter(C.Center, center);
+                    dissolve.SetShaderParameter(C.Forward, forward);
+                    _shaders.Add(original, dissolve);
                 }
-                _surfaces.Add((mesh,i,mesh.GetSurfaceOverrideMaterial(i)));
-                mesh.SetSurfaceOverrideMaterial(i,dissolve);
+                _surfaces.Add((mesh, i, mesh.GetSurfaceOverrideMaterial(i)));
+                mesh.SetSurfaceOverrideMaterial(i, dissolve);
             }
         }
-        _particles=new MeshInstance3D{Name=_burning?C.Embers:C.IceParticles,Mesh=_mesh,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,
-            MaterialOverride=new StandardMaterial3D{ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded,
-                VertexColorUseAsAlbedo=true,Transparency=BaseMaterial3D.TransparencyEnum.Alpha,
-                BlendMode=BaseMaterial3D.BlendModeEnum.Add,CullMode=BaseMaterial3D.CullModeEnum.Disabled}};
+        string particleNodeName = _style switch
+        {
+            DefeatStyle.Flame => C.Embers,
+            DefeatStyle.Water => C.WaterParticles,
+            _ => C.IceParticles
+        };
+        _particles = new MeshInstance3D
+        {
+            Name = particleNodeName,
+            Mesh = _mesh,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                VertexColorUseAsAlbedo = true,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled
+            }
+        };
         actor.AddChild(_particles);
-        _particles.GlobalPosition=center;
+        _particles.GlobalPosition = center;
         SeedParticles(forward);
-        if(_burning)CreateFire(forward);
+        if (_style == DefeatStyle.Flame) CreateFire(forward);
+        else if (_style == DefeatStyle.Water) CreateWaterPool(forward);
     }
 
     // 沿倒地身体铺设多簇火舌，同批绘制，随燃烧边界逐步熄灭。
     private void CreateFire(Vector3 forward)
     {
-        _fire=new ShaderMaterial{Shader=GD.Load<Shader>(C.FlameShader)};
-        var flames=new MultiMesh{TransformFormat=MultiMesh.TransformFormatEnum.Transform3D,
-            UseCustomData=true,Mesh=new QuadMesh{Size=Vector2.One},InstanceCount=C.FlameCount};
-        using var random=new RandomNumberGenerator{Seed=C.Seed};
-        var right=forward.Cross(Vector3.Up);
-        for(int i=0;i<C.FlameCount;i++)
+        _fire = new ShaderMaterial { Shader = GD.Load<Shader>(C.FlameShader) };
+        var flames = new MultiMesh
         {
-            float u=(i+random.Randf())/C.FlameCount;
-            var root=forward*(Mathf.Lerp(C.Heel,C.Crown,u)+random.RandfRange(-C.FlameJitter,C.FlameJitter))
-                +right*random.RandfRange(-C.FlameWidth,C.FlameWidth)+Vector3.Up*random.RandfRange(C.FlameBase,C.FlameLift);
-            flames.SetInstanceTransform(i,new Transform3D(Basis.Identity,root));
-            flames.SetInstanceCustomData(i,new Color(u,random.Randf(),random.Randf(),random.Randf()));
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseCustomData = true,
+            Mesh = new QuadMesh { Size = Vector2.One },
+            InstanceCount = C.FlameCount
+        };
+        using var random = new RandomNumberGenerator { Seed = C.Seed };
+        var right = forward.Cross(Vector3.Up);
+        for (int i = 0; i < C.FlameCount; i++)
+        {
+            float u = (i + random.Randf()) / C.FlameCount;
+            var root = forward * (Mathf.Lerp(C.Heel, C.Crown, u) + random.RandfRange(-C.FlameJitter, C.FlameJitter))
+                + right * random.RandfRange(-C.FlameWidth, C.FlameWidth) + Vector3.Up * random.RandfRange(C.FlameBase, C.FlameLift);
+            flames.SetInstanceTransform(i, new Transform3D(Basis.Identity, root));
+            flames.SetInstanceCustomData(i, new Color(u, random.Randf(), random.Randf(), random.Randf()));
         }
-        _particles.AddChild(new MultiMeshInstance3D{Name=C.Flames,Multimesh=flames,MaterialOverride=_fire,
-            ExtraCullMargin=C.FireRange,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
-        _glow=new OmniLight3D{LightColor=C.Firelight,LightEnergy=0,OmniRange=C.FireRange,
-            Position=Vector3.Up*C.FireLift,ShadowEnabled=false};
+        _particles.AddChild(new MultiMeshInstance3D
+        {
+            Name = C.Flames,
+            Multimesh = flames,
+            MaterialOverride = _fire,
+            ExtraCullMargin = C.FireRange,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        });
+        _glow = new OmniLight3D
+        {
+            LightColor = C.Firelight,
+            LightEnergy = 0,
+            OmniRange = C.FireRange,
+            Position = Vector3.Up * C.FireLift,
+            ShadowEnabled = false
+        };
+        _particles.AddChild(_glow);
+    }
+
+    // 在化水倒地身体下方铺设地面涟漪水洼与清冷焦散水光（参考 effect/src/fx/water/ripples.js）。
+    private void CreateWaterPool(Vector3 forward)
+    {
+        _waterPool = new ShaderMaterial { Shader = GD.Load<Shader>(C.WaterPoolShader) };
+        var quad = new QuadMesh
+        {
+            Size = new Vector2(C.WaterPoolWidth, C.WaterPoolLength),
+            Orientation = PlaneMesh.OrientationEnum.Y
+        };
+        float yaw = Mathf.Atan2(forward.X, forward.Z);
+        var poolMesh = new MeshInstance3D
+        {
+            Name = C.WaterPool,
+            Mesh = quad,
+            MaterialOverride = _waterPool,
+            Position = forward * C.WaterPoolCenterShift + Vector3.Up * C.WaterPoolHeight,
+            Rotation = new Vector3(0f, yaw, 0f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        _particles.AddChild(poolMesh);
+        _glow = new OmniLight3D
+        {
+            LightColor = C.WaterLight,
+            LightEnergy = 0f,
+            OmniRange = C.WaterLightRange,
+            Position = forward * C.WaterPoolCenterShift + Vector3.Up * C.WaterLightLift,
+            ShadowEnabled = false
+        };
         _particles.AddChild(_glow);
     }
 
     // 根据消融方向分配粒子的出生时间和飘散轨迹，暂停与慢放使用同一时间轴。
     private void SeedParticles(Vector3 forward)
     {
-        using var random=new RandomNumberGenerator{Seed=C.Seed};
-        var right=forward.Cross(Vector3.Up);
-        for(int i=0;i<_seeds.Length;i++)
+        using var random = new RandomNumberGenerator { Seed = C.Seed };
+        var right = forward.Cross(Vector3.Up);
+        int brightStep = _style == DefeatStyle.Water ? C.BubbleInterval : C.SparkInterval;
+        for (int i = 0; i < _seeds.Length; i++)
         {
-            float t=random.Randf();
-            var origin=forward*(Mathf.Lerp(C.Heel,C.Crown,t)+random.RandfRange(-C.Spread,C.Spread))
-                +right*random.RandfRange(-C.Width,C.Width)+Vector3.Up*random.RandfRange(0,C.Height);
-            var drift=right*random.RandfRange(-C.Drift,C.Drift)+Vector3.Up*random.RandfRange(C.Height,C.Rise);
-            _seeds[i]=new(Mathf.Lerp(C.FirstFlake,C.LastFlake,t)*C.Duration,origin,drift,
-                random.RandfRange(C.MinSize,C.MaxSize),i%C.SparkInterval==0);
+            float t = random.Randf();
+            var origin = forward * (Mathf.Lerp(C.Heel, C.Crown, t) + random.RandfRange(-C.Spread, C.Spread))
+                + right * random.RandfRange(-C.Width, C.Width) + Vector3.Up * random.RandfRange(0, C.Height);
+            var drift = right * random.RandfRange(-C.Drift, C.Drift) + Vector3.Up * random.RandfRange(C.Height, C.Rise);
+            _seeds[i] = new(Mathf.Lerp(C.FirstFlake, C.LastFlake, t) * C.Duration, origin, drift,
+                random.RandfRange(C.MinSize, C.MaxSize), i % brightStep == 0, random.Randf() * Mathf.Tau);
         }
     }
 
-    // 同步角色材质、火光与余烬或冰晶，在身体消失后继续淡出。
+    // 同步角色材质、火光或涟漪水洼及余烬/冰晶/水珠水泡，在身体消失后继续淡出。
     internal void Advance(float time)
     {
-        float progress=Mathf.Clamp(time/C.Duration,0,1);
-        foreach(var material in _shaders.Values)material.SetShaderParameter(C.Progress,progress);
-        if(_burning)
+        float progress = Mathf.Clamp(time / C.Duration, 0f, D.Unit);
+        foreach (var material in _shaders.Values)
         {
-            _fire.SetShaderParameter(C.Clock,time);
-            _fire.SetShaderParameter(C.Progress,progress);
-            float intensity=Mathf.SmoothStep(0,C.LightIn,progress)*(1-Mathf.SmoothStep(C.LightOut,1,progress));
-            _glow.LightEnergy=C.FireEnergy*intensity*(1+C.FirePulse*Mathf.Sin(time*C.PulseRate));
+            material.SetShaderParameter(C.Progress, progress);
+            material.SetShaderParameter(C.Clock, time);
+        }
+        if (_style == DefeatStyle.Flame)
+        {
+            _fire.SetShaderParameter(C.Clock, time);
+            _fire.SetShaderParameter(C.Progress, progress);
+            float intensity = Mathf.SmoothStep(0, C.LightIn, progress) * (D.Unit - Mathf.SmoothStep(C.LightOut, D.Unit, progress));
+            _glow.LightEnergy = C.FireEnergy * intensity * (D.Unit + C.FirePulse * Mathf.Sin(time * C.PulseRate));
+        }
+        else if (_style == DefeatStyle.Water)
+        {
+            float fadeOut = D.Unit - Mathf.SmoothStep(C.Duration, C.Duration + C.ParticleLife, time);
+            _waterPool.SetShaderParameter(C.Clock, time);
+            _waterPool.SetShaderParameter(C.Progress, progress);
+            _waterPool.SetShaderParameter(C.FadeParam, fadeOut);
+            float intensity = Mathf.SmoothStep(0, C.LightIn, progress) * fadeOut;
+            _glow.LightEnergy = C.WaterLightEnergy * intensity * (D.Unit + C.WaterLightPulse * Mathf.Sin(time * C.WaterLightRate));
         }
         _mesh.ClearSurfaces();
-        var camera=_particles.GetViewport().GetCamera3D();
-        if(camera==null)return;
-        var axes=camera.GlobalBasis;
-        bool drawing=false;
-        foreach(var seed in _seeds)
+        var camera = _particles.GetViewport().GetCamera3D();
+        if (camera == null) return;
+        var axes = camera.GlobalBasis;
+        bool drawing = false;
+        foreach (var seed in _seeds)
         {
-            float t=(time-seed.Born)/C.ParticleLife;
-            if(t<=0 || t>=1)continue;
-            if(!drawing){_mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);drawing=true;}
-            var position=seed.Origin+seed.Drift*t-Vector3.Up*(C.SinkDepth*t*t);
-            float size=seed.Size*Mathf.Sin(Mathf.Pi*t);
-            if(_burning)
+            float t = (time - seed.Born) / C.ParticleLife;
+            if (t <= 0 || t >= D.Unit) continue;
+            if (!drawing) { _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles); drawing = true; }
+            float size = seed.Size * Mathf.Sin(Mathf.Pi * t);
+            if (_style == DefeatStyle.Flame)
             {
-                position+=Vector3.Up*seed.Drift.Y*t*(C.SparkRise-1);
-                _mesh.SurfaceSetColor(new Color(seed.Bright?C.Spark:C.Coal,1-t*t));
-                Diamond(position,axes.X*size*C.SparkThickness,axes.Y*size*C.SparkLength);
+                var position = seed.Origin + seed.Drift * t - Vector3.Up * (C.SinkDepth * t * t) + Vector3.Up * seed.Drift.Y * t * (C.SparkRise - D.Unit);
+                _mesh.SurfaceSetColor(new Color(seed.Bright ? C.Spark : C.Coal, D.Unit - t * t));
+                Diamond(position, axes.X * size * C.SparkThickness, axes.Y * size * C.SparkLength);
                 continue;
             }
-            _mesh.SurfaceSetColor(new Color(seed.Bright?C.Snow:C.Ice,1-t*t));
-            if(seed.Bright)
+            if (_style == DefeatStyle.Water)
             {
-                Diamond(position,axes.X*size*C.SparkWidth,axes.Y*size*C.SparkScale);
-                Diamond(position,axes.X*size*C.SparkScale,axes.Y*size*C.SparkWidth);
+                DrawWaterParticle(seed, t, time, size, axes);
+                continue;
             }
-            else Diamond(position,axes.X*size,axes.Y*size);
+            var frostPos = seed.Origin + seed.Drift * t - Vector3.Up * (C.SinkDepth * t * t);
+            _mesh.SurfaceSetColor(new Color(seed.Bright ? C.Snow : C.Ice, D.Unit - t * t));
+            if (seed.Bright)
+            {
+                Diamond(frostPos, axes.X * size * C.SparkWidth, axes.Y * size * C.SparkScale);
+                Diamond(frostPos, axes.X * size * C.SparkScale, axes.Y * size * C.SparkWidth);
+            }
+            else Diamond(frostPos, axes.X * size, axes.Y * size);
         }
-        if(drawing)_mesh.SurfaceEnd();
+        if (drawing) _mesh.SurfaceEnd();
     }
 
-    // 绘制始终面向镜头的冰晶和火星。
-    private void Diamond(Vector3 p,Vector3 x,Vector3 y)
+    // 绘制化水风格的摇曳升腾水泡（bubbles.js）与抛物线落水水珠（splash.js）。
+    private void DrawWaterParticle(Particle seed, float t, float time, float size, Basis axes)
     {
-        _mesh.SurfaceAddVertex(p+x);_mesh.SurfaceAddVertex(p+y);_mesh.SurfaceAddVertex(p-x);
-        _mesh.SurfaceAddVertex(p-x);_mesh.SurfaceAddVertex(p-y);_mesh.SurfaceAddVertex(p+x);
+        float alpha = D.Unit - t * t;
+        if (seed.Bright)
+        {
+            // 晶莹升腾水泡：缓慢上升并随正弦轻微左右摇曳，带左上角白色折射高光点。
+            float sway = Mathf.Sin(time * C.BubbleSwayFreq + seed.Phase) * C.BubbleSwayAmp * t;
+            Vector3 pos = seed.Origin + axes.X * sway + Vector3.Up * (seed.Drift.Y * C.BubbleRiseScale * t);
+            float r = size * C.BubbleSizeScale;
+            _mesh.SurfaceSetColor(new Color(C.WaterBright, alpha * D.Half));
+            Diamond(pos, axes.X * r, axes.Y * r);
+            _mesh.SurfaceSetColor(new Color(C.WaterFoam, alpha));
+            Vector3 glint = pos + (-axes.X + axes.Y) * (r * C.BubbleHighlightScale);
+            Diamond(glint, axes.X * (r * C.BubbleHighlightScale), axes.Y * (r * C.BubbleHighlightScale));
+            return;
+        }
+        // 飞溅落水水珠：先向上跃出再在重力作用下落向水面，沿运动方向轻微拉长。
+        Vector3 dropPos = seed.Origin + new Vector3(seed.Drift.X * t, C.DropletArcLift * t - C.DropletGravity * t * t, seed.Drift.Z * t);
+        if (dropPos.Y < C.WaterPoolHeight) dropPos.Y = C.WaterPoolHeight;
+        _mesh.SurfaceSetColor(new Color(C.WaterDeep.Lerp(C.WaterBright, D.Unit - t), alpha));
+        Diamond(dropPos, axes.X * (size * C.DropletWidthScale), axes.Y * (size * C.DropletTailStretch));
+        _mesh.SurfaceSetColor(new Color(C.WaterFoam, alpha * D.Half));
+        Diamond(dropPos + axes.Y * (size * C.DropletWidthScale), axes.X * (size * C.BubbleHighlightScale), axes.Y * (size * C.BubbleHighlightScale));
     }
 
-    // 还原受影响的网格，并移除粒子、火焰和光源。
+    // 绘制始终面向镜头的菱形粒子面片。
+    private void Diamond(Vector3 p, Vector3 x, Vector3 y)
+    {
+        _mesh.SurfaceAddVertex(p + x);
+        _mesh.SurfaceAddVertex(p + y);
+        _mesh.SurfaceAddVertex(p - x);
+        _mesh.SurfaceAddVertex(p - x);
+        _mesh.SurfaceAddVertex(p - y);
+        _mesh.SurfaceAddVertex(p + x);
+    }
+
+    // 还原受影响的网格，并移除粒子、火焰、水洼和光源。
     internal void Clear()
     {
-        foreach(var (mesh,index,original) in _surfaces)
-            if(GodotObject.IsInstanceValid(mesh))mesh.SetSurfaceOverrideMaterial(index,original);
+        foreach (var (mesh, index, original) in _surfaces)
+            if (GodotObject.IsInstanceValid(mesh)) mesh.SetSurfaceOverrideMaterial(index, original);
         _particles.Free();
     }
 }

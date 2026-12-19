@@ -236,6 +236,8 @@ public partial class CharacterActor
             float basePosture = heavyOrSkill
                 ? G.HeavyBlockPostureBase
                 : (hit.PostureDamage > 0f ? hit.PostureDamage : P.Light) * G.BasicBlockPostureScale;
+            if (validAttacker && attacker.ActiveSkill?.Id == LvBuSkillSettings.DashId)
+                basePosture *= LvBuPeerlessSettings.DashGuardBreakMultiplier;
             ApplyDirectPostureDamage(basePosture, validAttacker ? attacker : null);
         }
         return true;

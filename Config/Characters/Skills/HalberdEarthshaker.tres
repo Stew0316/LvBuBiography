@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "halberd_earthshaker"
+DisplayName = "震天戟"
+Animation = &"AttackHeavy"
+PlaybackSpeed = 0.88
+CooldownSeconds = 10.0
+AdvanceDistance = 0.65
+AdvanceStartPhase = 0.14
+AdvanceEndPhase = 0.48
+StopAdvanceOnCollision = true
+TrailStartPhase = 0.28
+TrailEndPhase = 0.66
+ImpactPhase = 0.56
+ArmorStartPhase = 0.12
+ArmorEndPhase = 0.72
+ArmorTier = 2
+Damage = 175.0
+PostureDamage = 95.0
+HitKind = 1
+ImpactWeight = 1
+HitRange = 3.2
+HitArcDegrees = 140.0
+HitHeight = 3.0
+ShowImpactRing = false

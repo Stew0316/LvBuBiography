@@ -6,12 +6,13 @@ public partial class LvBu3DPreview
 {
     private TextureButton _gourdButton;
     private ShaderMaterial _gourdMaterial;
-    private Label _gourdLabel, _gourdCount, _gourdState, _gourdHealth, _gourdPosture;
+    private Label _gourdLabel, _gourdCount, _gourdState, _gourdHealth, _gourdPosture, _peerlessLabel;
     private ProgressBar _gourdProgress;
     private CharacterActor _gourdOwner;
     private float _gourdLevel, _gourdWaveTime, _gourdMotion;
     private float _gourdSipTime = G.SipEffectDuration;
     private int _gourdLastCharges;
+    private float _gourdShownHealth, _gourdHealStart, _gourdHealElapsed, _gourdHealDuration;
     private void UseGourd() { if (_paused) return; _demo = false; _actor.TryDrinkGourd(); }
     // 在葫芦上方并列显示当前主控武将的生命和架势读数。
     private void BuildGourdHud(Control root)
@@ -19,6 +20,7 @@ public partial class LvBu3DPreview
         var hud = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         root.AddChild(hud); hud.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomLeft);
         hud.OffsetLeft=G.Left; hud.OffsetRight=G.Left+G.Width; hud.OffsetTop=-G.Bottom-G.Height; hud.OffsetBottom=-G.Bottom;
+        _peerlessLabel=new Label {Theme=ChineseTheme(G.SmallSize),Modulate=LvBuPeerlessSettings.StackColor,Visible=false}; hud.AddChild(_peerlessLabel);
         _gourdHealth=new Label {Theme=ChineseTheme(G.SmallSize),Modulate=G.Text}; hud.AddChild(_gourdHealth);
         _gourdPosture=new Label {Theme=ChineseTheme(G.SmallSize),Modulate=PosturePresentation.Gold}; hud.AddChild(_gourdPosture);
         var row=new HBoxContainer(); hud.AddChild(row);
@@ -54,15 +56,48 @@ public partial class LvBu3DPreview
         {
             _gourdOwner=_actor;_gourdLevel=target;_gourdMotion=0;_gourdWaveTime=0;
             _gourdLastCharges=_actor.GourdCharges;_gourdSipTime=G.SipEffectDuration;
+            _gourdShownHealth=_actor.Health;_gourdHealDuration=_gourdHealElapsed=0f;
         }
         else
         {
             // Charges only decrease after a successful heal, never on input or interruption.
-            if (_actor.GourdCharges<_gourdLastCharges) _gourdSipTime=0;
-            if (_actor.GourdCharges>_gourdLastCharges) _gourdSipTime=G.SipEffectDuration;
+            if (_actor.GourdCharges<_gourdLastCharges)
+            {
+                _gourdSipTime=0;
+                _gourdHealStart=_gourdShownHealth;
+                _gourdHealElapsed=0f;
+                _gourdHealDuration=G.HealBarDuration;
+            }
+            if (_actor.GourdCharges>_gourdLastCharges)
+            {
+                _gourdSipTime=G.SipEffectDuration;
+                _gourdShownHealth=_actor.Health;
+                _gourdHealDuration=_gourdHealElapsed=0f;
+            }
             _gourdLastCharges=_actor.GourdCharges;
             _gourdLevel=Mathf.MoveToward(_gourdLevel,target,G.LevelSpeed*delta);
         }
+        if (_gourdHealDuration>0f)
+        {
+            if (_actor.Health<_gourdShownHealth)
+            {
+                _gourdShownHealth=_actor.Health;
+                _gourdHealDuration=_gourdHealElapsed=0f;
+            }
+            else
+            {
+                _gourdHealElapsed=Mathf.Min(_gourdHealDuration,_gourdHealElapsed+delta);
+                float t=_gourdHealElapsed/_gourdHealDuration;
+                float eased=CharacterDefaults.Unit-(CharacterDefaults.Unit-t)*(CharacterDefaults.Unit-t);
+                _gourdShownHealth=Mathf.Lerp(_gourdHealStart,_actor.Health,eased);
+                if (_gourdHealElapsed>=_gourdHealDuration)
+                {
+                    _gourdShownHealth=_actor.Health;
+                    _gourdHealDuration=_gourdHealElapsed=0f;
+                }
+            }
+        }
+        else _gourdShownHealth=_actor.Health;
         _gourdSipTime=Mathf.Min(G.SipEffectDuration,_gourdSipTime+delta);
         if (delta>0 && _gourdLevel>0)
         {
@@ -78,10 +113,20 @@ public partial class LvBu3DPreview
         _gourdButton.Disabled=_paused || !_actor.CanDrink;
         _gourdCount.Text=Localization.Format(L.GourdCount,_actor.GourdCharges,G.Capacity);
         _gourdState.Text=Localization.Tr(_actor.IsDrinking?L.GourdDrinking:_actor.GourdCharges<=0?L.GourdEmpty:_actor.Health>=_actor.Definition.MaxHealth?L.GourdFull:_paused || !_actor.CanDrink?L.GourdBusy:L.GourdReady);
-        _gourdHealth.Text=Localization.Format(L.GourdHealth,Mathf.Ceil(_actor.Health),_actor.Definition.MaxHealth);
+        _gourdHealth.Text=Localization.Format(L.GourdHealth,Mathf.Ceil(_gourdShownHealth),_actor.Definition.MaxHealth);
         _gourdPosture.Visible=_actor.MaxPosture>0;
         _gourdPosture.Text=Localization.Format(L.PostureMeter,Mathf.Ceil(_actor.Posture),_actor.MaxPosture);
         _gourdPosture.Modulate=_actor.IsPostureBroken?PosturePresentation.Warning:PosturePresentation.Gold;
+        if (_peerlessLabel!=null)
+        {
+            bool showPeerless=_actor.SupportsPeerlessMomentum && _actor.PeerlessStacks>0;
+            _peerlessLabel.Visible=showPeerless;
+            if (showPeerless)
+            {
+                _peerlessLabel.Text=Localization.Format(L.LvBuPeerlessMomentum,_actor.PeerlessStacks,LvBuPeerlessSettings.MaxStacks);
+                _peerlessLabel.Modulate=_actor.PeerlessStacks>=LvBuPeerlessSettings.MaxStacks?LvBuPeerlessSettings.MaxStackColor:LvBuPeerlessSettings.StackColor;
+            }
+        }
         _gourdProgress.Value=_actor.GourdProgress;
     }
 }

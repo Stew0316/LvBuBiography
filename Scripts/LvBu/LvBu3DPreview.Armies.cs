@@ -182,13 +182,15 @@ public partial class LvBu3DPreview
         if (_armyMode) RefreshArmies();
     }
 
-    // 按两将各自的生命上限显示血量，士卒存活数独立统计。
+    // 按红蓝双方在场主将总生命显示血量，士卒存活数独立统计。
     private void RefreshArmies()
     {
-        _redLife.MaxValue = _lvBu.Definition.MaxHealth;
-        _blueLife.MaxValue = _weiYan.Definition.MaxHealth;
-        _redLife.Value = _lvBu.Health;
-        _blueLife.Value = _weiYan.Health;
+        var (redHp, redMax) = _soldiers.Battle.SideHealth(ArmySide.Red);
+        var (blueHp, blueMax) = _soldiers.Battle.SideHealth(ArmySide.Blue);
+        _redLife.MaxValue = redMax;
+        _blueLife.MaxValue = blueMax;
+        _redLife.Value = redHp;
+        _blueLife.Value = blueHp;
         int red = RedRemaining, blue = BlueRemaining;
         if (_redShown != red) _redCount.Text = Localization.Format(L.ArmyUnits, red, _soldiers.Battle.Size);
         if (_blueShown != blue) _blueCount.Text = Localization.Format(L.ArmyUnits, blue, _soldiers.Battle.Size);
@@ -239,6 +241,7 @@ public partial class LvBu3DPreview
         {
             foreach (var unit in _soldiers.Combatants) unit.StopFighting();
             _bladeFx.Clear();
+            _zhaoYunFx?.Clear();
             _screen.MoveToFront();
             _screen.Show();
             RefreshArmies();
@@ -249,6 +252,7 @@ public partial class LvBu3DPreview
         _horse?.Simulate(dt,Vector3.Zero,false,false,CharacterDefaults.Unit);
         _lvBu.Simulate(dt,Vector3.Zero,false,CharacterDefaults.Unit);
         _weiYan.Simulate(dt,Vector3.Zero,false,CharacterDefaults.Unit);
+        if (_zhaoYun != null && _zhaoYun.Visible) _zhaoYun.Simulate(dt,Vector3.Zero,false,CharacterDefaults.Unit);
         float progress = Mathf.SmoothStep(A.ResultDelay, A.ResultDelay + A.EnterTime, _resultAge);
         _screen.Modulate = new Color(Colors.White,progress);
         _result.Position = (_screen.Size - _result.Size) * C.Half + Vector2.Down * (CharacterDefaults.Unit - progress) * A.Rise;

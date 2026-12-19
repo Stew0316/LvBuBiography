@@ -68,8 +68,9 @@
   "skill.halberd_derive_slam": "派生 · 裂空突劈",
   "skill.halberd_sweep": "横扫千军",
   "skill.halberd_dash": "破阵突刺",
+  "skill.halberd_earthshaker": "震天戟",
   "skill.war_god_awaken": "武神降临 · 爆气",
-  "skill.war_god_finish": "武神降临 · 焚天重劈",
+  "skill.war_god_finish": "无双 · 焚天裂地",
   "skill.weiyan_diagonal": "左势斜斩",
   "skill.weiyan_sweep": "反手横扫",
   "skill.weiyan_heavy": "踏步重劈",
@@ -93,7 +94,9 @@
   "lvbu.sweep_button": "横扫千军  C",
   "lvbu.dash_button": "破阵突刺  E",
   "lvbu.thunder_button": "雷击  Q",
-  "lvbu.help": "WASD 移动 · Shift 疾跑 · 空格 闪避 · J / 左键 六段普攻 · K / 右键 重击/蓄力/派生 · L 防御/弹反 · C 横扫 · E 突刺 · Q 雷击 · F 武神 · F2 切换 · R 复位",
+  "lvbu.earthshaker_button": "震天戟  Q",
+  "lvbu.peerless_momentum": "无双战意  {0} / {1}",
+  "lvbu.help": "WASD 移动 · Shift 疾跑 · 空格 闪避 · J / 左键 六段普攻 · K / 右键 重击/蓄力/派生 · L 防御/弹反 · C 横扫 · E 突刺 · Q 震天戟 · F 武神 · F2 切换 · R 复位",
 
   "heavy.label": "重击 / 蓄力  K",
   "heavy.charging_label": "蓄力中  {0:0}%",
@@ -112,9 +115,9 @@
   "dodge.status": "短闪避",
 
   "wargod.ready": "武神降临  F",
-  "wargod.finish": "终结重劈  F",
+  "wargod.finish": "焚天裂地  F",
   "wargod.rage_format": "武神降临 F  {0:0}/{1:0}",
-  "wargod.duration_format": "终结重劈 F  {0:0.0}s",
+  "wargod.duration_format": "焚天裂地 F  {0:0.0}s",
   "wargod.rage_status": "怒气 {0:0}/{1:0}",
   "wargod.active_status": "武神降临 · 剩余 {0:0.0}s",
 
@@ -154,6 +157,7 @@
   "posture.break_seal": "破",
   "skill.halberd_grievous": "专属重创 · 天戟断岳",
   "skill.weiyan_grievous": "专属重创 · 狼牙断骨",
+  "skill.zhaoyun_grievous": "专属重创 · 龙胆穿心",
   "grievous.ready_label": "重创  K",
   "ai.berserk_badge": "狂暴",
   "ai.berserk_name_format": "{0} · {1}",
@@ -195,6 +199,11 @@
   "army.title": "两 军 混 战",
   "army.red_banner": "吕",
   "army.blue_banner": "魏",
+
+  "multi_general.enter": "多将增援  F6",
+  "multi_general.leave": "退出多将  F6",
+  "multi_general.reinforce_title": "敌将增援 · {0}参战！",
+  "multi_general.reinforce_sub": "多名敌将协同进攻，注意侧翼夹击与强技错峰",
 
   "dummy.label": "练功木桩",
   "dummy.help": "木桩：普攻命中变红 · 技能命中变蓝",
@@ -254,10 +263,12 @@
 
   "mounted_skill.dash_button": "马上破阵  E",
   "mounted_skill.thunder_button": "马上雷击  Q",
+  "mounted_skill.earthshaker_button": "马上震天戟  Q",
   "mounted_skill.busy_hint": "正在马上释放技能，收招后可下马",
   "mounted_skill.ready_hint": "J 就近选侧三连斩 · C 双扫 · E 破阵 · Q 雷击 · F 武神 / 终结 · G 下马",
   "mounted_skill.dash": "马上破阵突刺",
   "mounted_skill.thunder": "马上雷击",
+  "mounted_skill.earthshaker": "马上震天戟",
   "mounted_skill.awaken": "马上武神降临",
   "mounted_skill.finish": "马上焚天重劈",
 

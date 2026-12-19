@@ -147,7 +147,7 @@ public partial class LvBu3DPreview
         _soldiers.SetFormation(_viewSoldiers);
         if (_viewSoldiers)
         {
-            foreach (Node3D node in new Node3D[] { _lvBu, _weiYan, _dummy, _horse, _enemyHorse, _fx, _bladeFx })
+            foreach (Node3D node in new Node3D[] { _lvBu, _weiYan, _zhaoYun, _dummy, _horse, _enemyHorse, _fx, _bladeFx, _zhaoYunFx })
             {
                 if (node == null || !node.Visible) continue;
                 _hiddenForSoldiers.Add(node);

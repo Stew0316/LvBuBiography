@@ -17,9 +17,14 @@ public static class WarGodAuraSettings
     public const float FadeSpeed=5f, MovementLean=0.07f, MaxLean=0.7f, GroundHeight=0.08f;
     public const float EmberCycle=1.3f, EmberRadius=0.7f, EmberHeight=4.1f, EmberSize=0.009f, EmberAspect=3f, EmberDrift=0.16f;
     public const float LightEnergy=0.32f, LightRange=3.2f, LightHeight=1.2f, LightPulse=0.12f, LightRate=8f;
-    public const float BurstLife=0.55f, BurstRadius=2.7f, BurstWidth=0.08f, DustSize=0.15f, DustLift=0.35f;
-    public const float FinishLife=0.6f, FinishWidth=1.1f, FinishHeight=0.5f, FinishForward=0.6f;
-    public const float TrailLife=0.18f, TrailOpacity=0.65f, TrailReach=1.3f, CoreWidth=0.03f;
+    public const float BurstLife=0.72f, BurstStartRadius=1.05f, BurstRadius=4.8f, BurstWidth=0.52f, DustSize=0.18f, DustLift=0.48f;
+    public const float AwakenInnerRingScale=0.68f, AwakenInnerWidth=0.28f, AwakenFlameHeight=1.55f, AwakenFlameWidth=0.30f, AwakenFlamePhaseBoost=0.15f;
+    public const float AwakenFlameHeightMin=0.62f, AwakenFlameHeightSpan=0.58f, AwakenFlameSway=0.24f, AwakenFlameMidRatio=0.45f;
+    public const int AwakenFlameTongues=16;
+    public const float FinishLife=0.82f, FinishWidth=1.45f, FinishHeight=1.15f, FinishForward=0.55f;
+    public const int FinishCrackCount=5;
+    public const float FinishFanDegrees=72f, FinishCrackWidth=0.22f, FinishCrackMidRatio=0.55f, FinishCrackZigzag=0.24f;
+    public const float TrailLife=0.24f, TrailOpacity=0.82f, TrailReach=1.65f, TrailOuterWidth=0.14f, CoreWidth=0.055f;
     public const float FlamePhase=0.63f, EmberSeed=0.618034f, AwakenIntensity=0.4f;
     // Short diagonal arcs drift independently in both directions around the body.
     public const int LightningCount=10, LightningSegments=6, LightningBranchSegments=3, LightningBranches=2;
@@ -50,4 +55,5 @@ public static class WarGodAuraSettings
     public const float LightningBranchForward=0.45f, LightningBranchSpread=0.9f, LightningBranchOutward=0.25f, LightningBranchJitter=0.022f;
     public const int LightningBranchRootMargin=2;
     public static readonly Color Shadow=new("0c080e"), Accent=new("d90927"), Core=new("ff182d"), DeepRed=new("71091b"), Dust=new("29171d");
+    public static readonly Color GoldCore=new("ffdf85"), BlazeOrange=new("ff6a1c");
 }

@@ -15,3 +15,8 @@ ShowImpactRing = true
 
 HitKind = 0
 ImpactWeight = 1
+Damage = 64.0
+PostureDamage = 26.0
+ArmorTier = 1
+ArmorStartPhase = 0.25
+ArmorEndPhase = 0.66

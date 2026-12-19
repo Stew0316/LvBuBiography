@@ -35,7 +35,8 @@ public partial class CharacterActor
                 return ArmorTier.Unbreakable;
 
             ArmorTier tier = ArmorTier.None;
-            if (IsUltimateActive && IsActing) tier = ArmorTier.HeavyArmor;
+            if (IsUltimateActive) tier = IsActing ? ArmorTier.HeavyArmor : ArmorTier.LightArmor;
+            if (IsParryCounterEmpowered && ArmorTier.HeavyArmor > tier) tier = ArmorTier.HeavyArmor;
             if (ActiveSkill != null && ActiveSkill.ArmorEndPhase > ActiveSkill.ArmorStartPhase &&
                 ActionPhase >= ActiveSkill.ArmorStartPhase && ActionPhase <= ActiveSkill.ArmorEndPhase)
             {

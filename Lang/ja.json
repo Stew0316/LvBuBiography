@@ -68,8 +68,9 @@
   "skill.halberd_derive_slam": "派生 · 裂空突斬",
   "skill.halberd_sweep": "横掃千軍",
   "skill.halberd_dash": "破陣突刺",
+  "skill.halberd_earthshaker": "震天戟",
   "skill.war_god_awaken": "武神降臨 · 気解放",
-  "skill.war_god_finish": "武神降臨 · 焚天重劈",
+  "skill.war_god_finish": "無双 · 焚天裂地",
   "skill.weiyan_diagonal": "左斜め斬り",
   "skill.weiyan_sweep": "逆手薙ぎ払い",
   "skill.weiyan_heavy": "踏み込み重斬",
@@ -93,7 +94,9 @@
   "lvbu.sweep_button": "横掃千軍  C",
   "lvbu.dash_button": "破陣突刺  E",
   "lvbu.thunder_button": "雷撃  Q",
-  "lvbu.help": "WASD 移動 · Shift 疾走 · Space 回避 · J/左 六連撃 · K/右 強撃/溜め/派生 · L 防御/パリィ · C 薙ぎ · E 突刺 · Q 雷撃 · F 武神 · F2 交代 · R リセット",
+  "lvbu.earthshaker_button": "震天戟  Q",
+  "lvbu.peerless_momentum": "無双戦意  {0} / {1}",
+  "lvbu.help": "WASD 移動 · Shift 疾走 · Space 回避 · J/左 六連撃 · K/右 強撃/溜め/派生 · L 防御/パリィ · C 薙ぎ · E 突刺 · Q 震天戟 · F 武神 · F2 交代 · R リセット",
 
   "heavy.label": "強撃 / 溜め  K",
   "heavy.charging_label": "溜め中  {0:0}%",
@@ -112,9 +115,9 @@
   "dodge.status": "ステップ回避",
 
   "wargod.ready": "武神降臨  F",
-  "wargod.finish": "終結重劈  F",
+  "wargod.finish": "焚天裂地  F",
   "wargod.rage_format": "武神降臨 F  {0:0}/{1:0}",
-  "wargod.duration_format": "終結重劈 F  {0:0.0}s",
+  "wargod.duration_format": "焚天裂地 F  {0:0.0}s",
   "wargod.rage_status": "怒気 {0:0}/{1:0}",
   "wargod.active_status": "武神降臨 · 残り {0:0.0}s",
 
@@ -154,6 +157,7 @@
   "posture.break_seal": "破",
   "skill.halberd_grievous": "専用重撃 · 天戟断岳",
   "skill.weiyan_grievous": "専用重撃 · 狼牙断骨",
+  "skill.zhaoyun_grievous": "専用重撃 · 龍胆穿心",
   "grievous.ready_label": "重撃  K",
   "ai.berserk_badge": "狂暴",
   "ai.berserk_name_format": "{0} · {1}",
@@ -195,6 +199,11 @@
   "army.title": "両 軍 混 戦",
   "army.red_banner": "呂",
   "army.blue_banner": "魏",
+
+  "multi_general.enter": "多将増援  F6",
+  "multi_general.leave": "多将終了  F6",
+  "multi_general.reinforce_title": "敵将増援 · {0}参戦！",
+  "multi_general.reinforce_sub": "敵将が連携攻撃を開始、側面からの挟撃に注意",
 
   "dummy.label": "稽古用木人",
   "dummy.help": "木人：通常攻撃で赤 · スキル命中で青に変化",
@@ -254,10 +263,12 @@
 
   "mounted_skill.dash_button": "馬上破陣  E",
   "mounted_skill.thunder_button": "馬上雷撃  Q",
+  "mounted_skill.earthshaker_button": "馬上震天戟  Q",
   "mounted_skill.busy_hint": "馬上スキル発動中、終了後に下馬できます",
   "mounted_skill.ready_hint": "J 三連斬 · C 両側薙ぎ · E 破陣 · Q 雷撃 · F 武神 / 終結 · G 下馬",
   "mounted_skill.dash": "馬上破陣突刺",
   "mounted_skill.thunder": "馬上雷撃",
+  "mounted_skill.earthshaker": "馬上震天戟",
   "mounted_skill.awaken": "馬上武神降臨",
   "mounted_skill.finish": "馬上焚天重劈",
 

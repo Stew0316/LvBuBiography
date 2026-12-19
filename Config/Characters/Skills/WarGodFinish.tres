@@ -1,18 +1,28 @@
 [gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
 [ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
 [resource]
 script = ExtResource("1")
 Id = "war_god_finish"
-DisplayName = "武神降临 · 焚天重劈"
+DisplayName = "无双 · 焚天裂地"
 Animation = &"AttackHeavy"
-PlaybackSpeed = 0.8
-TrailStartPhase = 0.43
-TrailEndPhase = 0.7
-ImpactPhase = 0.64
-Damage = 96.0
-PostureDamage = 35.0
+PlaybackSpeed = 0.78
+AdvanceDistance = 1.65
+AdvanceStartPhase = 0.14
+AdvanceEndPhase = 0.56
+StopAdvanceOnCollision = true
+TrailStartPhase = 0.36
+TrailEndPhase = 0.72
+ImpactPhase = 0.62
+ArmorStartPhase = 0.0
+ArmorEndPhase = 1.0
+ArmorTier = 3
+Damage = 380.0
+PostureDamage = 180.0
+HitKind = 1
 ImpactWeight = 1
-HitRange = 4.6
-HitArcDegrees = 170.0
-HitHeight = 3.0
+HitRange = 4.8
+HitArcDegrees = 190.0
+HitHeight = 3.5
 ShowImpactRing = false

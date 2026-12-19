@@ -19,6 +19,8 @@ public partial class WarGodAura : Node3D
     private StandardMaterial3D _glowMaterial;
     private ShaderMaterial _lightningMaterial;
     private OmniLight3D _light;
+    private AudioStreamPlayer3D _sound;
+    private AudioStream _awakenSound, _finishSound;
     private float _clock,_intensity,_burstAge=C.BurstLife,_finishAge=C.FinishLife;
     private Vector3 _burstOrigin,_finishOrigin,_finishForward;
     private float _finishRange;
@@ -41,16 +43,26 @@ public partial class WarGodAura : Node3D
         _lightningMaterial=new ShaderMaterial {Shader=GD.Load<Shader>(C.LightningShaderPath)};
         AddChild(new MeshInstance3D {Mesh=_lightning,MaterialOverride=_lightningMaterial,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
         _light=new OmniLight3D {LightColor=C.Accent,OmniRange=C.LightRange,LightEnergy=0,ShadowEnabled=false};AddChild(_light);
+        _sound=new AudioStreamPlayer3D {UnitSize=HitFeedbackSettings.SoundUnitSize,VolumeDb=WarGodSettings.SoundVolumeDb,MaxDistance=HitFeedbackSettings.SoundMaxDistance};
+        AddChild(_sound);
+        _awakenSound=GD.Load<AudioStream>(WarGodSettings.AwakenSound);
+        _finishSound=GD.Load<AudioStream>(WarGodSettings.FinishSound);
     }
+    // 同步暂停或恢复武神爆发与终结音效。
+    public void SetAudioPaused(bool paused){if(_sound!=null)_sound.StreamPaused=paused;}
+    // 清空武神形态所有网格、护罩、贴图叠层与音效状态。
     public void Clear()
     {
         _intensity=0;_burstAge=C.BurstLife;_finishAge=C.FinishLife;_trail.Clear();
         _glow.ClearSurfaces();_lightning.ClearSurfaces();_shell?.Clear();if(_light!=null)_light.LightEnergy=0;
+        _sound?.Stop();
         RestoreBodyOverlays();
     }
+    // 触发武神威压震场或二段焚天裂地爆发特效与音效。
     public void Burst(CharacterActor actor,bool finish)
     {
         _burstAge=0;_burstOrigin=actor.CombatOrigin;
+        if(_sound!=null){_sound.Position=_burstOrigin;_sound.Stream=finish?_finishSound:_awakenSound;_sound.Play();}
         if(!finish)return;
         _finishAge=0;_finishOrigin=actor.CombatOrigin;
         _finishForward=Vector3.Back.Rotated(Vector3.Up,actor.Heading);
@@ -116,14 +128,36 @@ public partial class WarGodAura : Node3D
         {
             var a=_trail[i-1];var b=_trail[i];
             float fade=D.Unit-(_clock-a.Born)/C.TrailLife;
+            Vector3 midA=a.Inner.Lerp(a.Outer,D.Half), midB=b.Inner.Lerp(b.Outer,D.Half);
             Quad(_glow,a.Inner,a.Outer,b.Outer,b.Inner,new Color(C.DeepRed,fade*C.TrailOpacity));
+            Quad(_glow,midA,a.Outer,b.Outer,midB,new Color(C.BlazeOrange,fade*C.TrailOpacity));
+            Vector3 outerBand=Vector3.Up*C.TrailOuterWidth;
+            Quad(_glow,a.Outer-outerBand,a.Outer+outerBand,b.Outer+outerBand,b.Outer-outerBand,new Color(C.Accent,fade*C.TrailOpacity));
             Vector3 width=Vector3.Up*C.CoreWidth;
-            Quad(_glow,a.Outer-width,a.Outer+width,b.Outer+width,b.Outer-width,new Color(C.Core,fade));
+            Quad(_glow,a.Outer-width,a.Outer+width,b.Outer+width,b.Outer-width,new Color(C.GoldCore,fade));
         }
         if(_burstAge<C.BurstLife)
         {
-            float t=_burstAge/C.BurstLife,r=C.BurstRadius*t,fade=D.Unit-t;
+            float t=_burstAge/C.BurstLife, easeOut=D.Unit-Mathf.Pow(D.Unit-t,3f), r=Mathf.Lerp(C.BurstStartRadius,C.BurstRadius,easeOut), fade=D.Unit-t;
             Ring(_burstOrigin+Vector3.Up*C.GroundHeight,r,C.BurstWidth*fade,new Color(C.Accent,fade));
+            Ring(_burstOrigin+Vector3.Up*C.GroundHeight,r*C.AwakenInnerRingScale,C.AwakenInnerWidth*fade,new Color(C.GoldCore,fade));
+            for(int i=0;i<C.AwakenFlameTongues;i++)
+            {
+                float seed=Mathf.PosMod((i+1)*C.EmberSeed,D.Unit);
+                float angle=Mathf.Tau*i/C.AwakenFlameTongues+(seed-D.Half)*C.AwakenFlameSway;
+                Vector3 dir=Vector3.Back.Rotated(Vector3.Up,angle);
+                Vector3 basePos=_burstOrigin+dir*r+Vector3.Up*C.GroundHeight;
+                float hScale=C.AwakenFlameHeightMin+C.AwakenFlameHeightSpan*seed;
+                float env=Mathf.Sin(Mathf.Pi*Mathf.Min(D.Unit,t+C.AwakenFlamePhaseBoost))*fade;
+                float hLen=C.AwakenFlameHeight*hScale*env;
+                float sway=Mathf.Sin(_clock*C.LightRate+i*C.AnchorPhase)*C.AwakenFlameSway*hScale;
+                Vector3 w=right*(C.AwakenFlameWidth*(D.Half+D.Half*seed)*(D.Half+D.Half*fade));
+                Vector3 mid=basePos+Vector3.Up*(hLen*C.AwakenFlameMidRatio)+dir*(C.AwakenFlameSway*D.Half)+right*(sway*D.Half);
+                Vector3 tip=basePos+Vector3.Up*hLen+dir*C.AwakenFlameSway+right*sway;
+                Quad(_glow,basePos-w,mid-w*C.AwakenInnerRingScale,mid+w*C.AwakenInnerRingScale,basePos+w,new Color(C.Accent,fade));
+                Quad(_glow,mid-w*C.AwakenInnerRingScale,tip,tip,mid+w*C.AwakenInnerRingScale,new Color(C.BlazeOrange,fade));
+                Quad(_glow,basePos-w*D.Half,mid+Vector3.Up*(hLen*C.AwakenFlamePhaseBoost),mid+Vector3.Up*(hLen*C.AwakenFlamePhaseBoost),basePos+w*D.Half,new Color(C.GoldCore,fade));
+            }
             for(int i=0;i<C.DustCount;i++)
             {
                 Vector3 p=_burstOrigin+Vector3.Back.Rotated(Vector3.Up,Mathf.Tau*i/C.DustCount)*r+Vector3.Up*(C.GroundHeight+C.DustLift*Mathf.Sin(t*Mathf.Pi));
@@ -133,13 +167,29 @@ public partial class WarGodAura : Node3D
         }
         if(_finishAge<C.FinishLife)
         {
-            float t=_finishAge/C.FinishLife,fade=D.Unit-t;
+            float t=_finishAge/C.FinishLife, easeOut=D.Unit-Mathf.Pow(D.Unit-t,3f), fade=D.Unit-t;
             Vector3 side=Vector3.Up.Cross(_finishForward);
             Vector3 start=_finishOrigin+Vector3.Up*C.GroundHeight+_finishForward*C.FinishForward;
-            Vector3 end=start+_finishForward*_finishRange;
+            Vector3 end=start+_finishForward*(_finishRange*easeOut);
             Quad(_glow,start-side*C.FinishWidth*fade,end-side*C.CoreWidth,end+side*C.CoreWidth,start+side*C.FinishWidth*fade,new Color(C.Shadow,fade));
-            Quad(_glow,start,start+Vector3.Up*C.FinishHeight*fade,end+Vector3.Up*C.FinishHeight*fade,end,new Color(C.DeepRed,fade));
-            Ring(end,_burstAge*C.BurstRadius,C.BurstWidth*fade,new Color(C.Accent,fade));
+            Quad(_glow,start,start+Vector3.Up*C.FinishHeight*fade,end+Vector3.Up*C.FinishHeight*fade,end,new Color(C.BlazeOrange,fade));
+            Quad(_glow,start,start+Vector3.Up*(C.FinishHeight*D.Half)*fade,end+Vector3.Up*(C.FinishHeight*D.Half)*fade,end,new Color(C.GoldCore,fade));
+            float fanRad=Mathf.DegToRad(C.FinishFanDegrees);
+            for(int i=0;i<C.FinishCrackCount;i++)
+            {
+                float frac=C.FinishCrackCount>1?(float)i/(C.FinishCrackCount-1)-D.Half:0f;
+                Vector3 ray=_finishForward.Rotated(Vector3.Up,frac*fanRad);
+                Vector3 rSide=Vector3.Up.Cross(ray);
+                float len=_finishRange*easeOut;
+                Vector3 mid=start+ray*(len*C.FinishCrackMidRatio)+rSide*(i%2==0?C.FinishCrackZigzag:-C.FinishCrackZigzag);
+                Vector3 tip=start+ray*len;
+                Vector3 hw=rSide*(C.FinishCrackWidth*fade);
+                Quad(_glow,start-hw,start+hw,mid+hw,mid-hw,new Color(C.DeepRed,fade));
+                Quad(_glow,start-hw*D.Half,start+hw*D.Half,mid+hw*D.Half,mid-hw*D.Half,new Color(C.GoldCore,fade));
+                Quad(_glow,mid-hw*D.Half,mid+hw*D.Half,tip+hw*D.Half,tip-hw*D.Half,new Color(C.BlazeOrange,fade));
+            }
+            Ring(end,C.BurstRadius*C.AwakenInnerRingScale*easeOut,C.BurstWidth*fade,new Color(C.Accent,fade));
+            Ring(end,C.BurstRadius*D.Half*easeOut,C.AwakenInnerWidth*fade,new Color(C.GoldCore,fade));
         }
         _glow.SurfaceEnd();
     }

@@ -12,7 +12,7 @@ public partial class LvBu3DPreview
     private Label _characterSubtitle, _aiHelp;
     private readonly WeiYanCombatAi _weiYanAi = new();
     private bool _combatAiEnabled = true, _groupOpponent;
-    private bool OpponentEnabled => _armyMode ? _armyOpponent : _soldiers != null && !_duel ? _groupOpponent : _combatAiEnabled;
+    private bool OpponentEnabled => _armyMode ? _armyOpponent : _multiGeneralMode ? _combatAiEnabled : _soldiers != null && !_duel ? _groupOpponent : _combatAiEnabled;
     private Button _aiButton;
 
     // 接入魏延命中和破防反馈，群战开局用 F3 可让他从场边参战。
@@ -39,10 +39,10 @@ public partial class LvBu3DPreview
 
     private CharacterActor Companion=>_weiYan==null?null:(_actor==_weiYan?_lvBu:_weiYan);
 
-    // 混战和双骑中固定操控吕布，其他模式按吕布、魏延、赵云轮换换将。
+    // 混战、多将增援与双骑中固定操控吕布，其他模式按吕布、魏延、赵云轮换换将。
     private void SwitchCharacter()
     {
-        if(_armyMode || _duel || _weiYan==null || _actor.IsActing || _actor.IsCombatLocked)return;
+        if(_armyMode || _duel || _multiGeneralMode || _weiYan==null || _actor.IsActing || _actor.IsCombatLocked)return;
         _actor.Velocity=Vector3.Zero;
         _actor=NextPlayableActor();
         if(_actor==_zhaoYun && _zhaoYun!=null)_zhaoYun.Visible=true;
@@ -50,7 +50,7 @@ public partial class LvBu3DPreview
         _fx?.Clear();_bladeFx?.Clear();_zhaoYunFx?.Clear();UpdateCamera();UpdateCharacterControls();
     }
 
-    // 群战与双骑对练各自保留魏延的开关状态，并同步演武场赵云的自动演练。
+    // 群战、多将增援与双骑对练各自保留 AI 开关状态，并同步演武场赵云的自动演练。
     private void SimulateCompanion(float delta,float rate)
     {
         if(_duel && _weiYan.IsMounted)
@@ -60,6 +60,7 @@ public partial class LvBu3DPreview
             return;
         }
         if(_duel)_enemyHorse.Simulate(delta,Vector3.Zero,false,false,rate);
+        if(SimulateMultiGeneral(delta,rate))return;
         if(_actor!=_weiYan && _weiYan!=null)
             _weiYanAi.Simulate(_weiYan,_soldiers?.Battle?.WeiTarget() ?? _actor,delta,rate,OpponentEnabled && !_demo,_horse,_duel?_enemyHorse:null);
         if(_actor!=_lvBu && _lvBu!=null)
@@ -73,6 +74,7 @@ public partial class LvBu3DPreview
         if(_weiYan==null)return;
         _weiYanAi.Reset();
         _lvBu.ResetActor(_armyMode?ArmySettings.GeneralStart:C.Start,_armyMode?Mathf.Pi*C.Half:C.Heading);
+        _weiYan.Visible=true;
         _weiYan.ResetActor(CompanionStart,_armyMode?-Mathf.Pi*C.Half:C.Heading);
         ResetZhaoYun();
         UpdateCamera();
@@ -97,7 +99,8 @@ public partial class LvBu3DPreview
         bool isZhaoYun=_actor==_zhaoYun;
         bool hasNewSkills=_actor.GetSkill(LvBuSkillSettings.SweepId)!=null;
         _attackButton.Text=isZhaoYun?Localization.Tr(L.ZhaoYunAttackButton):isWeiYan?Localization.Tr(L.WeiYanAttackButton):Localization.TrText(SlashLabel);
-        _thunderButton.Text=isZhaoYun?Localization.Tr(L.ZhaoYunTornadoButton):isWeiYan?Localization.Tr(L.WeiYanSkillButton):Localization.Tr(hasNewSkills?L.LvBuThunderButton:L.CourtyardThunder);
+        bool isEarthshaker=_actor.Definition.SpecialSkill==LvBuSkillSettings.EarthshakerId;
+        _thunderButton.Text=isZhaoYun?Localization.Tr(L.ZhaoYunTornadoButton):isWeiYan?Localization.Tr(L.WeiYanSkillButton):Localization.Tr(isEarthshaker?L.LvBuEarthshakerButton:hasNewSkills?L.LvBuThunderButton:L.CourtyardThunder);
         UpdateOrdinarySkillButton(_sweepButton,LvBuSkillSettings.SweepId,L.LvBuSweepButton);
         UpdateOrdinarySkillButton(_dashButton,LvBuSkillSettings.DashId,L.LvBuDashButton);
         UpdateOrdinarySkillButton(_turnSlashButton,WeiYanSkillSettings.TurnSlashId,L.WeiYanTurnSlashButton);

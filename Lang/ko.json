@@ -68,8 +68,9 @@
   "skill.halberd_derive_slam": "파생 · 열공 돌벽",
   "skill.halberd_sweep": "횡소천군",
   "skill.halberd_dash": "파진돌격",
+  "skill.halberd_earthshaker": "진천극",
   "skill.war_god_awaken": "무신강림 · 기폭발",
-  "skill.war_god_finish": "무신강림 · 분천중벽",
+  "skill.war_god_finish": "무쌍 · 분천열지",
   "skill.weiyan_diagonal": "좌세 사선참",
   "skill.weiyan_sweep": "역수 횡소",
   "skill.weiyan_heavy": "답보 중벽",
@@ -93,7 +94,9 @@
   "lvbu.sweep_button": "횡소천군  C",
   "lvbu.dash_button": "파진돌격  E",
   "lvbu.thunder_button": "뇌격  Q",
-  "lvbu.help": "WASD 이동 · Shift 질주 · Space 회피 · J/좌 6연격 · K/우 강공/차지/파생 · L 방어/패링 · C 횡소 · E 돌격 · Q 뇌격 · F 무신 · F2 교체 · R 초기화",
+  "lvbu.earthshaker_button": "진천극  Q",
+  "lvbu.peerless_momentum": "무쌍 전의  {0} / {1}",
+  "lvbu.help": "WASD 이동 · Shift 질주 · Space 회피 · J/좌 6연격 · K/우 강공/차지/파생 · L 방어/패링 · C 횡소 · E 돌격 · Q 진천극 · F 무신 · F2 교체 · R 초기화",
 
   "heavy.label": "강공 / 차지  K",
   "heavy.charging_label": "차지 중  {0:0}%",
@@ -112,9 +115,9 @@
   "dodge.status": "단거리 회피",
 
   "wargod.ready": "무신강림  F",
-  "wargod.finish": "종결 중벽  F",
+  "wargod.finish": "분천열지  F",
   "wargod.rage_format": "무신강림 F  {0:0}/{1:0}",
-  "wargod.duration_format": "종결 중벽 F  {0:0.0}s",
+  "wargod.duration_format": "분천열지 F  {0:0.0}s",
   "wargod.rage_status": "분노 {0:0}/{1:0}",
   "wargod.active_status": "무신강림 · 남은 {0:0.0}s",
 
@@ -154,6 +157,7 @@
   "posture.break_seal": "파",
   "skill.halberd_grievous": "전용 강타 · 천극단악",
   "skill.weiyan_grievous": "전용 강타 · 낭아단골",
+  "skill.zhaoyun_grievous": "전용 강타 · 용담천심",
   "grievous.ready_label": "강타  K",
   "ai.berserk_badge": "광폭",
   "ai.berserk_name_format": "{0} · {1}",
@@ -195,6 +199,11 @@
   "army.title": "양 군 혼 전",
   "army.red_banner": "여",
   "army.blue_banner": "위",
+
+  "multi_general.enter": "다장 증원  F6",
+  "multi_general.leave": "다장 종료  F6",
+  "multi_general.reinforce_title": "적장 증원 · {0} 참전!",
+  "multi_general.reinforce_sub": "적장들이 협공을 시작했습니다. 측면 포위와 강기를 주의하세요",
 
   "dummy.label": "훈련 목인",
   "dummy.help": "목인: 일반 공격 시 빨간색 · 스킬 적중 시 파란색",
@@ -254,10 +263,12 @@
 
   "mounted_skill.dash_button": "마상 파진  E",
   "mounted_skill.thunder_button": "마상 뇌격  Q",
+  "mounted_skill.earthshaker_button": "마상 진천극  Q",
   "mounted_skill.busy_hint": "마상 스킬 시전 중입니다. 종료 후 하마할 수 있습니다",
   "mounted_skill.ready_hint": "J 3연참 · C 양측 횡소 · E 파진 · Q 뇌격 · F 무신 / 종결 · G 하마",
   "mounted_skill.dash": "마상 파진돌격",
   "mounted_skill.thunder": "마상 뇌격",
+  "mounted_skill.earthshaker": "마상 진천극",
   "mounted_skill.awaken": "마상 무신강림",
   "mounted_skill.finish": "마상 분천중벽",
 

@@ -68,8 +68,9 @@
   "skill.halberd_derive_slam": "Finisher · Sky-Split Slam",
   "skill.halberd_sweep": "Sweeping Cleave",
   "skill.halberd_dash": "Breaker Thrust",
+  "skill.halberd_earthshaker": "Earthshaker Slam",
   "skill.war_god_awaken": "War God · Awakening",
-  "skill.war_god_finish": "War God · Sky Scorcher",
+  "skill.war_god_finish": "Peerless · Sky-Scorching Cleave",
   "skill.weiyan_diagonal": "Left Diagonal Slash",
   "skill.weiyan_sweep": "Backhand Sweep",
   "skill.weiyan_heavy": "Stepping Cleave",
@@ -93,7 +94,9 @@
   "lvbu.sweep_button": "Sweep  C",
   "lvbu.dash_button": "Thrust  E",
   "lvbu.thunder_button": "Thunder  Q",
-  "lvbu.help": "WASD Move · Shift Sprint · Space Dodge · J/LMB 6-Hit · K/RMB Heavy/Charge · L Guard/Parry · C Sweep · E Thrust · Q Thunder · F War God · F2 Switch · R Reset",
+  "lvbu.earthshaker_button": "Earthshaker  Q",
+  "lvbu.peerless_momentum": "Unrivaled  {0} / {1}",
+  "lvbu.help": "WASD Move · Shift Sprint · Space Dodge · J/LMB 6-Hit · K/RMB Heavy/Charge · L Guard/Parry · C Sweep · E Thrust · Q Earthshaker · F War God · F2 Switch · R Reset",
 
   "heavy.label": "Heavy/Charge K",
   "heavy.charging_label": "Charging {0:0}%",
@@ -112,9 +115,9 @@
   "dodge.status": "Quick Dodge",
 
   "wargod.ready": "War God  F",
-  "wargod.finish": "Finisher  F",
+  "wargod.finish": "Sky Scorcher  F",
   "wargod.rage_format": "War God F {0:0}/{1:0}",
-  "wargod.duration_format": "Finisher F {0:0.0}s",
+  "wargod.duration_format": "Sky Scorcher F {0:0.0}s",
   "wargod.rage_status": "Rage {0:0}/{1:0}",
   "wargod.active_status": "War God · {0:0.0}s left",
 
@@ -154,6 +157,7 @@
   "posture.break_seal": "BREAK",
   "skill.halberd_grievous": "Grievous · Heaven Halberd Sunder",
   "skill.weiyan_grievous": "Grievous · Wolf Fang Bonebreaker",
+  "skill.zhaoyun_grievous": "Grievous · Dragon Heart Pierce",
   "grievous.ready_label": "Grievous Strike  K",
   "ai.berserk_badge": "BERSERK",
   "ai.berserk_name_format": "{0} · {1}",
@@ -195,6 +199,11 @@
   "army.title": "ARMY BATTLE",
   "army.red_banner": "LU",
   "army.blue_banner": "WEI",
+
+  "multi_general.enter": "Multi-General  F6",
+  "multi_general.leave": "Exit Multi  F6",
+  "multi_general.reinforce_title": "Reinforcement · {0} Enters!",
+  "multi_general.reinforce_sub": "Enemy generals coordinate — watch flanks and staggered heavy strikes",
 
   "dummy.label": "Training Dummy",
   "dummy.help": "Dummy: Red on basic hit · Blue on skill hit",
@@ -254,10 +263,12 @@
 
   "mounted_skill.dash_button": "Ride Thrust E",
   "mounted_skill.thunder_button": "Ride Thunder Q",
+  "mounted_skill.earthshaker_button": "Ride Slam Q",
   "mounted_skill.busy_hint": "Casting mounted skill; dismount after recovery",
   "mounted_skill.ready_hint": "J 3-Hit · C Dual Sweep · E Thrust · Q Thunder · F War God · G Dismount",
   "mounted_skill.dash": "Mounted Breaker Thrust",
   "mounted_skill.thunder": "Mounted Thunder Strike",
+  "mounted_skill.earthshaker": "Mounted Earthshaker Slam",
   "mounted_skill.awaken": "Mounted War God",
   "mounted_skill.finish": "Mounted Sky Scorcher",
 

@@ -60,7 +60,8 @@ public partial class LvBu3DPreview
             _sweepButton.Visible=true;_sweepButton.Text=Localization.Tr(L.MountedAttackStrong);
             _sweepButton.Disabled=_paused || !_actor.CanUseMountedStrongAttack;
             UpdateMountedSkillButton(_dashButton,LvBuSkillSettings.DashId,Localization.Tr(L.MountedSkillDashButton));
-            UpdateMountedSkillButton(_thunderButton,_actor.Definition.SpecialSkill,Localization.Tr(L.MountedSkillThunderButton));
+            string mountedQKey=_actor.Definition.SpecialSkill==LvBuSkillSettings.EarthshakerId?L.MountedSkillEarthshakerButton:L.MountedSkillThunderButton;
+            UpdateMountedSkillButton(_thunderButton,_actor.Definition.SpecialSkill,Localization.Tr(mountedQKey));
             if(_actor.IsMountedAttacking)_status.Text+=Localization.Tr(L.CourtyardStatusSeparator)+
                 Localization.TrText(_actor.IsMountedCasting?MountedSkillSettings.ForSkill(_actor.ActiveSkill).Label:_actor.ActiveSkill.DisplayName);
         }

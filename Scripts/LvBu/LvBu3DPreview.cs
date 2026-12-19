@@ -95,6 +95,8 @@ public partial class LvBu3DPreview : Node3D
         SetupPhase3Validation();
         SetupPhase4Validation();
         SetupPhase5Validation();
+        SetupPhase6Validation();
+        SetupLvBuKitValidation();
         SetupLocalizationValidation();
     }
 
@@ -112,6 +114,7 @@ public partial class LvBu3DPreview : Node3D
         if(_resetButton!=null)_resetButton.Text=Localization.Tr(L.CourtyardReset);
         if(_switchButton!=null)_switchButton.Text=Localization.Tr(L.WeiYanSwitchButton);
         RefreshLocalizedArmies();
+        RefreshLocalizedMultiGeneral();
         RefreshLocalizedSoldiers();
         RefreshLocalizedCavalry();
         RefreshLocalizedGourd();
@@ -167,6 +170,8 @@ public partial class LvBu3DPreview : Node3D
         _slowButton.Text=Localization.Tr(_slow?L.CourtyardNormal:L.CourtyardSlow);
     }
     partial void SetupLocalizationValidation();
+    partial void SetupLvBuKitValidation();
+    partial void SetupPhase6Validation();
     partial void SetupPhase5Validation();
     partial void SetupPhase4Validation();
     partial void SetupPhase3Validation();
@@ -206,7 +211,9 @@ public partial class LvBu3DPreview : Node3D
         {
             if(skill.Id==WeiYanUltimateSettings.SkillId)return;
             bool ultimate=skill.Id==WarGodSettings.AwakenId || skill.Id==WarGodSettings.FinishId;
-            if((!player.IsMounted || player.IsMountedCasting) && !ultimate && (skill.Lightning || !player.IsUltimateActive))_fx.Strike(point,skill.Lightning,skill.ShowImpactRing);
+            bool earthshaker=skill.Id==LvBuSkillSettings.EarthshakerId;
+            if((!player.IsMounted || player.IsMountedCasting) && !ultimate && !earthshaker && (skill.Lightning || !player.IsUltimateActive))_fx.Strike(point,skill.Lightning,skill.ShowImpactRing);
+            if(earthshaker && player==_actor)TriggerCombatKick(HalberdEarthshakerSettings.CameraKick);
             if(ultimate && player==_actor){_ultimateShake=WarGodSettings.ShakeLife;_ultimateShakeStrength=skill.Id==WarGodSettings.FinishId?WarGodSettings.FinishCameraKick:WarGodSettings.CameraKick;}
             _impacts++;
         };
@@ -252,8 +259,8 @@ public partial class LvBu3DPreview : Node3D
             _soldiers!=null?_actor.Position+SoldierGroupSettings.CameraOffset:C.CameraFocus;
         if(_actor.IsMounted)focus=(_actor.GlobalPosition+C.CloseFocus).Lerp(_horse.GlobalPosition+RidingSettings.CameraFocus,_horse.SeatedBlend);
         if(_actor.IsRecoveringFromFall)focus=_actor.FallCameraFocus(focus);
-        if(_armyMode && _zoom>=C.FollowThreshold)
-            focus+=((_weiYan.CombatOrigin-_lvBu.CombatOrigin).Slide(Vector3.Up)*ArmySettings.CameraLead).LimitLength(ArmySettings.MaxLead);
+        if((_armyMode || _multiGeneralMode) && _zoom>=C.FollowThreshold)
+            focus+=((ActiveEnemyGeneralCentroid()-_lvBu.CombatOrigin).Slide(Vector3.Up)*ArmySettings.CameraLead).LimitLength(ArmySettings.MaxLead);
         if(_duel && _zoom>=C.FollowThreshold)
         {
             var enemy=_weiYan.IsMounted?_enemyHorse.GlobalPosition+RidingSettings.CameraFocus:_weiYan.GlobalPosition+C.CloseFocus;
@@ -285,12 +292,13 @@ public partial class LvBu3DPreview : Node3D
     // 重开当前玩法，切换到演示或双骑时退出阵营混战。
     private void ResetActor(bool demo)
     {
-        if(demo || _duel) LeaveArmies();
+        if(demo || _duel) { LeaveArmies(); _multiGeneralMode=false; }
         _horse?.ResetMount(waitForCall:true);_enemyHorse?.ResetMount(waitForCall:true);_dismountBlocked=false;
         _actor.ResetActor(C.Start,C.Heading);
         ResetCompanion();ResetDuel(demo);
-        _soldiers?.SetBattle(_lvBu,_weiYan,_armyMode);
+        _soldiers?.SetBattle(_lvBu,_multiGeneralMode && _zhaoYun!=null ? _zhaoYun : _weiYan,_armyMode);
         _soldiers?.ResetPatrol(_duel);
+        SetupMultiGeneralEncounter();
         ResetArmyHud();
         _actor.FillArenaRage();_lvBu?.FillArenaRage();_weiYan?.FillArenaRage();_zhaoYun?.FillArenaRage();
         _ultimateShake=0;
@@ -401,6 +409,7 @@ public partial class LvBu3DPreview : Node3D
             if(key.PhysicalKeycode==BattleSettings.AiKey){ToggleAi();return;}
             if(_soldiers!=null && key.PhysicalKeycode==SoldierAiSettings.Toggle){ToggleSoldierAi();return;}
             if(key.PhysicalKeycode==CavalrySettings.DuelKey){ToggleDuel();return;}
+            if(key.PhysicalKeycode==MultiGeneralSettings.ToggleKey){ToggleMultiGeneralMode();return;}
             if(key.PhysicalKeycode==WeiYanSettings.SwitchKey){SwitchCharacter();return;}
             if(key.PhysicalKeycode==WeiYanSkillSettings.TurnSlashKey && _actor.GetSkill(WeiYanSkillSettings.TurnSlashId)!=null){UseOrdinarySkill(WeiYanSkillSettings.TurnSlashId);return;}
             if(key.PhysicalKeycode==WeiYanSkillSettings.GroundCleaveKey && _actor.GetSkill(WeiYanSkillSettings.GroundCleaveId)!=null){UseOrdinarySkill(WeiYanSkillSettings.GroundCleaveId);return;}
@@ -445,8 +454,8 @@ public partial class LvBu3DPreview : Node3D
         var root=new Control {MouseFilter=Control.MouseFilterEnum.Ignore};canvas.AddChild(root);root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         if(_soldiers!=null)root.AddChild(new SoldierHealthBars {Name=SoldierSettings.BarsName,
             Soldiers=_soldiers,Camera=_camera,MouseFilter=Control.MouseFilterEnum.Ignore});
-        if(_lvBu!=null)root.AddChild(new CharacterHealthBar {Name=PosturePresentation.PlayerBar,Actor=_lvBu,Camera=_camera});
-        if(_weiYan!=null)root.AddChild(new CharacterHealthBar {Name=BattleSettings.HealthBarNode,Actor=_weiYan,Camera=_camera});
+        if(_lvBu!=null)root.AddChild(new CharacterHealthBar {Name=PosturePresentation.PlayerBar,Actor=_lvBu,Camera=_camera,ControlledActor=()=>_actor});
+        if(_weiYan!=null)root.AddChild(new CharacterHealthBar {Name=BattleSettings.HealthBarNode,Actor=_weiYan,Camera=_camera,ControlledActor=()=>_actor});
         BuildZhaoYunHud(root);
         var titlePanel=new PanelContainer {Position=C.TitlePosition,MouseFilter=Control.MouseFilterEnum.Ignore};root.AddChild(titlePanel);
         titlePanel.AddThemeStyleboxOverride(C.PanelStyle,new StyleBoxFlat {BgColor=C.TitlePanel,ContentMarginLeft=C.BodySize,ContentMarginRight=C.Margin,ContentMarginTop=C.ButtonGap,ContentMarginBottom=C.MarginY});
@@ -513,6 +522,7 @@ public partial class LvBu3DPreview : Node3D
         _skinButton=AddButton(buttons,Localization.Tr(L.AppearanceRemoveArmor),ToggleSkin);
         _resetButton=AddButton(buttons,Localization.Tr(L.CourtyardReset),()=>ResetActor(false));
         if(_weiYan!=null)_switchButton=AddButton(buttons,Localization.Tr(L.WeiYanSwitchButton),SwitchCharacter);
+        BuildMultiGeneralHud(root,buttons);
         if(_soldiers!=null){BuildSoldierControls(canvas,buttons);BuildScore(root);BuildArmyHud(root,buttons);}
         _status=new Label {Theme=ChineseTheme(C.BodySize),Modulate=C.StatusColor};rows.AddChild(_status);
         _helpLabel=new Label {Text=Localization.Tr(L.LvBuHelp),Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};rows.AddChild(_helpLabel);

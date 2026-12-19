@@ -14,3 +14,5 @@ ImpactPhase = 0.46
 ShowImpactRing = false
 
 HitKind = 0
+Damage = 50.0
+PostureDamage = 18.0

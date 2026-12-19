@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=17 format=3]
+[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Characters/CharacterDefinition.cs" id="1"]
 [ext_resource type="PackedScene" path="res://Resource/Characters/ZhaoYun/ZhaoYun.glb" id="2"]
@@ -15,6 +15,7 @@
 [ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunWhirlSweep.tres" id="13"]
 [ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunTornado.tres" id="14"]
 [ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunSkySlam.tres" id="15"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunGrievous.tres" id="17_grievous"]
 [ext_resource type="Resource" path="res://Config/Mounts/Profiles/ZhaoYeYuShiZi.tres" id="16_mount"]
 
 [resource]
@@ -28,8 +29,8 @@ MaxPosture = 240.0
 Tenacity = 72.0
 BreakPower = 82.0
 PostureRecovery = 15.0
-AiPersonality = 0
-Defeat = 0
+AiPersonality = 5
+Defeat = 3
 Model = ExtResource("2")
 ModelScale = 1.0
 SourceFoot = Vector3(0, 0, 0)
@@ -54,6 +55,7 @@ HeavySkill = "zhaoyun_heavy_strike"
 ChargedHeavySkill = "zhaoyun_charged_heavy"
 DeriveSweepSkill = "zhaoyun_derive_sweep"
 DeriveSlamSkill = "zhaoyun_four_thrust"
+GrievousSkill = "zhaoyun_grievous"
 SpecialSkill = "zhaoyun_tornado"
 UltimateSkill = "zhaoyun_sky_slam"
-Skills = Array[ExtResource("3")]([ExtResource("4"), ExtResource("5"), ExtResource("6"), ExtResource("7"), ExtResource("8"), ExtResource("9"), ExtResource("10"), ExtResource("11"), ExtResource("12"), ExtResource("13"), ExtResource("14"), ExtResource("15")])
+Skills = Array[ExtResource("3")]([ExtResource("4"), ExtResource("5"), ExtResource("6"), ExtResource("7"), ExtResource("8"), ExtResource("9"), ExtResource("10"), ExtResource("11"), ExtResource("12"), ExtResource("13"), ExtResource("14"), ExtResource("15"), ExtResource("17_grievous")])

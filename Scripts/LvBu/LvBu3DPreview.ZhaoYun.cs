@@ -110,7 +110,7 @@ public partial class LvBu3DPreview
     private void BuildZhaoYunHud(Control root)
     {
         if (_zhaoYun == null) return;
-        root.AddChild(new CharacterHealthBar { Name = Z.HealthBarNode, Actor = _zhaoYun, Camera = _camera });
+        root.AddChild(new CharacterHealthBar { Name = Z.HealthBarNode, Actor = _zhaoYun, Camera = _camera, ControlledActor = () => _actor });
     }
 
     // 按吕布、魏延、赵云的顺序轮换当前玩家操控的武将。

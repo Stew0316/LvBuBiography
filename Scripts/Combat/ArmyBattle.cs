@@ -1,30 +1,38 @@
 using Godot;
+using System;
 using System.Collections.Generic;
 using C = LvBuBiography.ArmySettings;
 
 namespace LvBuBiography;
 
-// 每个演武场独立持有一场混战。主将决定胜负，士卒死亡只改变场上兵力。
+// 每个演武场独立持有一场混战。支持单主将或多主将同场作战，士卒死亡只改变场上兵力。
 internal sealed class ArmyBattle
 {
     private readonly SoldierCombatant[] _troops;
     private readonly CharacterActor _red, _blue;
+    private readonly List<CharacterActor> _redGenerals = new();
+    private readonly List<CharacterActor> _blueGenerals = new();
     private readonly Dictionary<Node3D, int> _pressure = new();
     private readonly float[] _start = new float[System.Enum.GetValues<ArmySide>().Length];
     private readonly float[] _bow = new float[System.Enum.GetValues<ArmySide>().Length];
     private int _cursor;
     private float _nextSearch;
-    internal bool Over => _red.IsDefeated || _blue.IsDefeated;
+
+    internal Func<bool> HasPendingBlueReinforcements { get; set; }
+    internal IReadOnlyList<CharacterActor> RedGenerals => _redGenerals;
+    internal IReadOnlyList<CharacterActor> BlueGenerals => _blueGenerals;
+    internal bool Over => AllDefeated(_redGenerals) || (AllDefeated(_blueGenerals) && HasPendingBlueReinforcements?.Invoke() != true);
     internal int Size { get; }
     internal float Damage { get; private set; }
 
-    // 将同兵种的前后两组分给双方，使用镜像站位和相反的朝向。
+    // 将同兵种的前后两组分给双方，使用镜像站位和相反的朝向，并登记初始双方主将。
     internal ArmyBattle(SoldierCombatant[] troops, CharacterActor red, CharacterActor blue)
     {
         _troops = troops;
         _red = red;
         _blue = blue;
-        red.Battle = blue.Battle = this;
+        AddGeneral(ArmySide.Red, red);
+        AddGeneral(ArmySide.Blue, blue);
         var ranks = new int[C.Ranks.Length];
         foreach (var row in C.Ranks) Size += row.Length;
         foreach (var unit in troops)
@@ -38,10 +46,44 @@ internal sealed class ArmyBattle
         }
     }
 
-    // 离开时清除队伍标记和材质，避免影响原有围攻和双骑对练。
+    // 动态向指定阵营添加参战或增援武将，使其纳入敌我判定与士兵索敌。
+    internal void AddGeneral(ArmySide side, CharacterActor general)
+    {
+        if (general == null) return;
+        var list = side == ArmySide.Red ? _redGenerals : side == ArmySide.Blue ? _blueGenerals : null;
+        if (list == null) return;
+        if (!list.Contains(general)) list.Add(general);
+        general.Battle = this;
+    }
+
+    // 判断指定阵营的所有已入场主将是否全部战败。
+    private static bool AllDefeated(List<CharacterActor> generals)
+    {
+        if (generals.Count == 0) return true;
+        foreach (var general in generals)
+            if (general != null && GodotObject.IsInstanceValid(general) && !general.IsDefeated) return false;
+        return true;
+    }
+
+    // 计算指定阵营所有已入场武将的当前总生命值与生命上限之和。
+    internal (float Health, float MaxHealth) SideHealth(ArmySide side)
+    {
+        var list = side == ArmySide.Red ? _redGenerals : _blueGenerals;
+        float hp = 0f, maxHp = 0f;
+        foreach (var general in list)
+        {
+            if (general == null || !GodotObject.IsInstanceValid(general)) continue;
+            hp += general.Health;
+            maxHp += general.Definition.MaxHealth;
+        }
+        return (hp, maxHp);
+    }
+
+    // 离开时清除全部主将与士兵的队伍标记和材质，避免影响原有围攻和双骑对练。
     internal void Leave()
     {
-        _red.Battle = _blue.Battle = null;
+        foreach (var general in _redGenerals) if (general != null && GodotObject.IsInstanceValid(general)) general.Battle = null;
+        foreach (var general in _blueGenerals) if (general != null && GodotObject.IsInstanceValid(general)) general.Battle = null;
         foreach (var unit in _troops) unit.Join(ArmySide.None, Vector2.Zero);
     }
 
@@ -63,12 +105,16 @@ internal sealed class ArmyBattle
         _ => null
     };
 
-    // 统一骑手、马身、步卒与武将的阵营归属。
+    // 统一骑手、马身、步卒与多名武将的阵营归属。
     internal ArmySide SideOf(Node3D node)
     {
         node = AttackResolver.DamageTarget(node);
-        if (node == _red) return ArmySide.Red;
-        if (node == _blue) return ArmySide.Blue;
+        if (node is CharacterActor actor)
+        {
+            if (_redGenerals.Contains(actor)) return ArmySide.Red;
+            if (_blueGenerals.Contains(actor)) return ArmySide.Blue;
+            return ArmySide.None;
+        }
         return node is SoldierCombatant soldier ? soldier.Side : ArmySide.None;
     }
 
@@ -82,13 +128,18 @@ internal sealed class ArmyBattle
             && target is not SoldierCombatant { IsDefeated: true };
     }
 
-    // 投射物忽略发射者一方的碰撞体，但保留敌军与场景的遮挡。
+    // 投射物忽略发射者一方全部武将与士兵的碰撞体，保留敌军与场景遮挡。
     internal Godot.Collections.Array<Rid> FriendlyBodies(Node3D source)
     {
         var side = SideOf(source);
-        var general = side == ArmySide.Red ? _red : _blue;
-        var ids = new Godot.Collections.Array<Rid> { general.GetRid() };
-        if (general.Mount != null) ids.Add(general.Mount.GetRid());
+        var generals = side == ArmySide.Red ? _redGenerals : _blueGenerals;
+        var ids = new Godot.Collections.Array<Rid>();
+        foreach (var general in generals)
+        {
+            if (general == null || !GodotObject.IsInstanceValid(general)) continue;
+            ids.Add(general.GetRid());
+            if (general.Mount != null) ids.Add(general.Mount.GetRid());
+        }
         foreach (var unit in _troops)
             if (unit.Side == side) ids.Add(unit.GetRid());
         return ids;
@@ -118,12 +169,20 @@ internal sealed class ArmyBattle
         return cost;
     }
 
-    // 近战优先接敌，弓手分散射击。已经起手的招式不在中途换目标。
+    // 近战优先接敌，弓手分散射击；敌方有多名主将时自动择优切敌。
     private Node3D Choose(SoldierCombatant seeker)
     {
-        var general = seeker.Side == ArmySide.Red ? _blue : _red;
-        Node3D best = general.IsRecoveringFromFall ? null : general;
-        float score = best == null ? float.PositiveInfinity : Cost(seeker, general);
+        var enemyGenerals = seeker.Side == ArmySide.Red ? _blueGenerals : _redGenerals;
+        Node3D best = null;
+        float score = float.PositiveInfinity;
+        foreach (var general in enemyGenerals)
+        {
+            if (general == null || !GodotObject.IsInstanceValid(general) || general.IsDefeated || general.IsRecoveringFromFall) continue;
+            float next = Cost(seeker, general);
+            if (next >= score) continue;
+            score = next;
+            best = general;
+        }
         foreach (var enemy in _troops)
         {
             if (enemy.Side == seeker.Side || enemy.IsDefeated) continue;
@@ -175,17 +234,21 @@ internal sealed class ArmyBattle
         return true;
     }
 
-    // 魏延以吕布为主目标，沿途会直接对付近身的红方士卒。
-    internal Node3D WeiTarget()
+    // 保留旧入口：魏延以吕布为主目标，沿途直接对付近身红方士卒。
+    internal Node3D WeiTarget() => GeneralTarget(_blue);
+
+    // 为任意蓝方敌将选择目标：优先锁敌方主将，距离较远时顺手清扫拦路的红方士卒。
+    internal Node3D GeneralTarget(CharacterActor general)
     {
-        float range = _blue.CombatOrigin.DistanceTo(_red.CombatOrigin);
+        if (general == null) return _red;
+        float range = general.CombatOrigin.DistanceTo(_red.CombatOrigin);
         Node3D best = _red;
         if (range <= C.WeiPriority) return best;
         float closest = Mathf.Min(C.WeiIntervene, range - BattleSettings.MeleeBodyGap);
         foreach (var unit in _troops)
         {
             if (unit.Side != ArmySide.Red || unit.IsDefeated || unit.Down) continue;
-            float distance = unit.GlobalPosition.DistanceTo(_blue.CombatOrigin);
+            float distance = unit.GlobalPosition.DistanceTo(general.CombatOrigin);
             if (distance >= closest) continue;
             closest = distance;
             best = unit;

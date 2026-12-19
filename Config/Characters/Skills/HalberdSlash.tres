@@ -15,3 +15,5 @@ Lightning = false
 ShowImpactRing = false
 
 HitKind = 0
+Damage = 46.0
+PostureDamage = 16.0

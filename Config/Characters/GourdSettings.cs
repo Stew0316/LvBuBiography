@@ -3,8 +3,9 @@ namespace LvBuBiography;
 public static class GourdSettings
 {
     public const Key Key = Godot.Key.H;
-    public const int Capacity = 3;
+    public const int Capacity = 10;
     public const float HealRatio = 0.4f, UseDuration = 0.8f, LevelSpeed = 2.5f;
+    public const float HealBarDuration = 0.16f, HealGlowAlpha = 0.55f;
     public const string Icon = "res://Resource/UI/Gourd/HealingGourd.png", Shader = "res://Config/Effects/GourdHud.gdshader";
     public const string LevelParameter = "fill_level", OutlineParameter = "outline_width";
     public const string Label = "葫芦  H", Count = "{0} / {1}", Health = "生命 {0:0} / {1:0}";
@@ -15,5 +16,5 @@ public static class GourdSettings
     public const float MotionResponse = 5f, SipEffectDuration = 2f;
     public const string DrinkAgeParameter = "drink_age";
     public const int FontSize = 17, SmallSize = 14;
-    public static readonly Color Text = new("e9e7de"), Track = new("252525cc"), HealthColor = new("85ac80");
+    public static readonly Color Text = new("e9e7de"), Track = new("252525cc"), HealthColor = new("85ac80"), HealPreviewColor = new("8ee69c");
 }

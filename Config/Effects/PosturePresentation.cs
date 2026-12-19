@@ -30,7 +30,8 @@ public static class PosturePresentation
     public const int ValueFont = 10, SealFont = 30, TextOutline = 4, ValueOutline = 3;
     public const int MaxBarZIndex = 200, BreakZBoost = 50;
     public const float DepthZScale = 4f;
-    public static readonly Color HealthRed = new("e04642"), Gold = new("ffcf4d"), Warning = new("ff5a24");
+    public static readonly Color AllyHealthFill = new("248f48"), EnemyHealthFill = new("e04642");
+    public static readonly Color HealthRed = EnemyHealthFill, Gold = new("ffcf4d"), Warning = new("ff5a24");
     public static readonly Color Ink = new("1d1612ee"), Track = new("382d25dd");
     public static readonly Color Seal = new("7b2314ed"), Rim = new("b89a64"), Shine = new("fff3b0");
 }

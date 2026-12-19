@@ -68,7 +68,7 @@ public partial class CharacterActor
         {
             if (_soldierPressure > 0) return;
             _soldierPressure = P.SoldierInterval;
-            amount = P.Soldier * P.StatOffset / (P.StatOffset + Definition.Tenacity);
+            amount = P.Soldier * P.StatOffset / (P.StatOffset + EffectiveTenacity) * SoldierPostureScale();
         }
         else
         {
@@ -76,7 +76,9 @@ public partial class CharacterActor
             amount = hit.PostureDamage > 0 ? hit.PostureDamage :
                 hit.Kind == AttackKind.Skill ? (heavy ? P.HeavySkill : P.Skill) : (heavy ? P.Heavy : P.Light);
             if (hit.Attacker is CharacterActor attacker)
-                amount *= (P.StatOffset + attacker.Definition.BreakPower) / (P.StatOffset + Definition.Tenacity);
+                amount *= (P.StatOffset + attacker.Definition.BreakPower) / (P.StatOffset + EffectiveTenacity)
+                    * attacker.WarGodPostureBreakMultiplier * attacker.PeerlessPostureBreakMultiplier;
+            amount *= WarGodPostureResistanceScale();
         }
         // 轻霸体及以上状态硬抗轻击时小幅减免架势损失，体现典韦/狂暴换招优势。
         if (hit.Weight == ImpactWeight.Light && CurrentArmorTier >= ArmorTier.LightArmor)
@@ -96,10 +98,19 @@ public partial class CharacterActor
         if (PostureGrace > 0) return;
         float amount = baseAmount;
         if (breaker != null && GodotObject.IsInstanceValid(breaker))
-            amount *= (P.StatOffset + breaker.Definition.BreakPower) / (P.StatOffset + Definition.Tenacity);
+            amount *= (P.StatOffset + breaker.Definition.BreakPower) / (P.StatOffset + EffectiveTenacity)
+                * breaker.WarGodPostureBreakMultiplier * breaker.PeerlessPostureBreakMultiplier;
+        amount *= WarGodPostureResistanceScale();
         if (IsGrievousStriking) { Posture = Mathf.Max(GrievousSettings.PostureFloor, Posture - amount * GrievousSettings.DamageTakenRatio); return; }
         Posture = Mathf.Max(0, Posture - amount);
         if (Posture <= 0) TriggerPostureBreak(breaker);
+    }
+
+    // 立即恢复指定点数的架势值（用于武神降临开启瞬间稳住架势），不超过上限。
+    internal void RestorePostureAmount(float amount)
+    {
+        if (MaxPosture <= 0f || IsDefeated || IsPostureBroken || amount <= 0f) return;
+        Posture = Mathf.Min(MaxPosture, Posture + amount);
     }
 
     // 统一结算架势归零后的破防倒计时、打断、跪地表现、碎片特效与破防怒气奖励。
@@ -115,7 +126,10 @@ public partial class CharacterActor
         Mount?.ReactToRiderHit(true);
         _hitFeedback?.ShowPostureBreak(CombatOrigin + Vector3.Up * ContactHeight);
         if (breaker != null && GodotObject.IsInstanceValid(breaker))
+        {
             breaker.GainPostureBreakRage();
+            breaker.NotifyWarGodPostureBreak();
+        }
         PostureBroken?.Invoke();
     }
 

@@ -48,7 +48,8 @@ public partial class CharacterActor
         if(_impacted || ActionPhase<skill.ImpactPhase)return;
         _impacted=true;
         UltimateImpact(skill);
-        if(!skill.HitDuringAdvance)AttackResolver.Resolve(this,skill);
+        if(skill.Id==LvBuSkillSettings.EarthshakerId)ResolveEarthshakerImpact(skill);
+        else if(skill.Id!=WarGodSettings.FinishId && !skill.HitDuringAdvance)AttackResolver.Resolve(this,skill);
         var tip=BladeTip;
         SkillImpacted?.Invoke(skill,new(tip.X,CombatOrigin.Y,tip.Z));
     }

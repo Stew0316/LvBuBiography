@@ -1,4 +1,5 @@
 using Godot;
+using System;
 using C = LvBuBiography.BattleSettings;
 using F = LvBuBiography.PosturePresentation;
 using D = LvBuBiography.CharacterDefaults;
@@ -10,13 +11,20 @@ public partial class CharacterHealthBar : Control
 {
     public CharacterActor Actor { get; set; }
     public Camera3D Camera { get; set; }
+    public Func<CharacterActor> ControlledActor { get; set; }
     public string NameText => _nameLabel?.Text ?? string.Empty;
     public string HealthText => _healthValue?.Text ?? string.Empty;
     public string PostureText => _postureValue?.Text ?? string.Empty;
     public bool SealVisible => _seal?.Visible == true;
+    public float DisplayedHealth => _displayedHealth;
+    public bool IsHealAnimating => _healDuration > 0f && _healElapsed < _healDuration;
+    public bool IsAllyBar => IsFriendlyToPlayer();
+    public Color ActiveHealthColor => IsFriendlyToPlayer() ? F.AllyHealthFill : F.EnemyHealthFill;
 
     private Label _healthValue, _seal, _nameLabel, _postureValue;
     private Vector2 _sealCenter;
+    private CharacterActor _boundActor;
+    private float _displayedHealth, _healStart, _healTarget, _healElapsed, _healDuration;
 
     // 创建武将姓名、右侧数值读数与头顶破防印记，不显示“生命/架势”文字标签。
     public override void _Ready()
@@ -44,8 +52,89 @@ public partial class CharacterHealthBar : Control
         Localization.LanguageChanged += RefreshLocalizedLabels;
     }
 
-    // 节点离树时取消语言切换事件监听。
-    public override void _ExitTree() => Localization.LanguageChanged -= RefreshLocalizedLabels;
+    // 节点离树时取消语言切换与回血过渡事件监听。
+    public override void _ExitTree()
+    {
+        Localization.LanguageChanged -= RefreshLocalizedLabels;
+        UnbindActor();
+    }
+
+    // 绑定目标武将的回血事件，仅在真正回血时启动 0.16s 血条上涨过渡。
+    private void SyncActorBinding()
+    {
+        if (_boundActor == Actor) return;
+        UnbindActor();
+        _boundActor = Actor;
+        if (IsInstanceValid(_boundActor))
+        {
+            _boundActor.HealthHealed += OnActorHealthHealed;
+            _displayedHealth = _boundActor.Health;
+            _healDuration = _healElapsed = 0f;
+        }
+    }
+
+    // 解除当前绑定武将的回血事件订阅。
+    private void UnbindActor()
+    {
+        if (IsInstanceValid(_boundActor))
+            _boundActor.HealthHealed -= OnActorHealthHealed;
+        _boundActor = null;
+    }
+
+    // 武将喝葫芦或技能回血时，记录起止血量并启动短暂平滑涨血过渡。
+    private void OnActorHealthHealed(float beforeHealth, float afterHealth)
+    {
+        _healStart = Mathf.Min(_displayedHealth, beforeHealth);
+        _healTarget = afterHealth;
+        _healElapsed = 0f;
+        _healDuration = GourdSettings.HealBarDuration;
+    }
+
+    // 推进血条回血过渡进度；受击掉血或复位满血时立即贴合当前真实血量。
+    private void AdvanceDisplayedHealth(float dt)
+    {
+        float actual = Actor.Health;
+        if (IsHealAnimating)
+        {
+            if (actual < _displayedHealth)
+            {
+                _displayedHealth = actual;
+                _healDuration = _healElapsed = 0f;
+                return;
+            }
+            _healTarget = actual;
+            _healElapsed = Mathf.Min(_healDuration, _healElapsed + dt);
+            float t = _healElapsed / _healDuration;
+            float eased = D.Unit - (D.Unit - t) * (D.Unit - t);
+            _displayedHealth = Mathf.Lerp(_healStart, _healTarget, eased);
+            if (_healElapsed >= _healDuration)
+            {
+                _displayedHealth = actual;
+                _healDuration = _healElapsed = 0f;
+            }
+            return;
+        }
+        _displayedHealth = actual;
+    }
+
+    // 动态判断当前血条所属武将是否与玩家处于同一阵营，不按角色名写死。
+    private bool IsFriendlyToPlayer()
+    {
+        if (!IsInstanceValid(Actor)) return false;
+        var player = ControlledActor?.Invoke();
+        if (!IsInstanceValid(player)) return false;
+        if (Actor == player) return true;
+        if (Actor.Battle != null && Actor.Battle == player.Battle)
+        {
+            ArmySide actorSide = Actor.Battle.SideOf(Actor);
+            ArmySide playerSide = Actor.Battle.SideOf(player);
+            if (actorSide != ArmySide.None && playerSide != ArmySide.None)
+                return actorSide == playerSide;
+        }
+        if (Actor.Faction != ArmySide.None && player.Faction != ArmySide.None)
+            return Actor.Faction == player.Faction;
+        return false;
+    }
 
     // 切换语言后即时更新破防印记文案与字号。
     private void RefreshLocalizedLabels()
@@ -90,11 +179,19 @@ public partial class CharacterHealthBar : Control
         var healthTrack = new Rect2(F.BarBorder, F.BarBorder, innerWidth, F.HealthHeight);
         DrawRect(healthTrack, F.Track);
 
-        float lifeRatio = Mathf.Clamp(Actor.Health / Actor.Definition.MaxHealth, 0f, D.Unit);
-        if (lifeRatio > 0f)
+        float maxHealth = Actor.Definition.MaxHealth;
+        float actualRatio = Mathf.Clamp(Actor.Health / maxHealth, 0f, D.Unit);
+        float shownRatio = Mathf.Clamp(_displayedHealth / maxHealth, 0f, D.Unit);
+        if (IsHealAnimating && actualRatio > shownRatio)
         {
-            float fillWidth = Mathf.Max(F.BarBorder, innerWidth * lifeRatio);
-            DrawRect(new Rect2(healthTrack.Position, new Vector2(fillWidth, F.HealthHeight)), F.HealthRed);
+            float targetWidth = Mathf.Max(F.BarBorder, innerWidth * actualRatio);
+            DrawRect(new Rect2(healthTrack.Position, new Vector2(targetWidth, F.HealthHeight)),
+                new Color(GourdSettings.HealPreviewColor, GourdSettings.HealGlowAlpha));
+        }
+        if (shownRatio > 0f)
+        {
+            float fillWidth = Mathf.Max(F.BarBorder, innerWidth * shownRatio);
+            DrawRect(new Rect2(healthTrack.Position, new Vector2(fillWidth, F.HealthHeight)), ActiveHealthColor);
             DrawRect(new Rect2(healthTrack.Position, new Vector2(fillWidth, F.HighlightHeight)),
                 new Color(Colors.White, F.HighlightAlpha));
         }
@@ -141,9 +238,12 @@ public partial class CharacterHealthBar : Control
     {
         if (!IsInstanceValid(Actor) || Actor.IsDefeated || !Actor.IsVisibleInTree() || !IsInstanceValid(Camera))
         {
+            SyncActorBinding();
             Hide();
             return;
         }
+        SyncActorBinding();
+        AdvanceDisplayedHealth((float)delta);
         Vector3 anchor = BarAnchor(Actor);
         Visible = !Camera.IsPositionBehind(anchor);
         if (!Visible) return;
@@ -168,7 +268,7 @@ public partial class CharacterHealthBar : Control
                 ArmySide.Red => ArmySettings.Red,
                 _ => Colors.White
             };
-        _healthValue.Text = Localization.Format(L.PostureValueFormat, Mathf.Ceil(Actor.Health), Actor.Definition.MaxHealth);
+        _healthValue.Text = Localization.Format(L.PostureValueFormat, Mathf.Ceil(_displayedHealth), Actor.Definition.MaxHealth);
 
         _postureValue.Visible = hasPosture;
         if (hasPosture)

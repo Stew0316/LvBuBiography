@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=28 format=3]
+[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=29 format=3]
 
 [ext_resource type="Script" path="res://Scripts/Characters/CharacterDefinition.cs" id="1"]
 [ext_resource type="PackedScene" path="res://Resource/Characters/LvBu/Modular/LvBuBody.glb" id="2"]
@@ -27,6 +27,7 @@
 [ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdDeriveSweep.tres" id="25"]
 [ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdDeriveSlam.tres" id="26"]
 [ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdGrievous.tres" id="27_grievous"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/HalberdEarthshaker.tres" id="28_earthshaker"]
 
 [resource]
 script = ExtResource("1")
@@ -56,6 +57,7 @@ ChargedHeavySkill = "halberd_charged_heavy"
 DeriveSweepSkill = "halberd_derive_sweep"
 DeriveSlamSkill = "halberd_derive_slam"
 GrievousSkill = "halberd_grievous"
+SpecialSkill = "halberd_earthshaker"
 ChargeAnimation = &"AttackChargeHold"
 GuardAnimation = &"GuardHold"
 ModelScale = 1.4
@@ -88,4 +90,4 @@ Gravity = 12.0
 ColliderRadius = 0.7
 ColliderHeight = 2.2
 FloorSnap = 0.25
-Skills = Array[ExtResource("6")]([ExtResource("4"), ExtResource("12"), ExtResource("13"), ExtResource("14"), ExtResource("21"), ExtResource("22"), ExtResource("23"), ExtResource("24"), ExtResource("25"), ExtResource("26"), ExtResource("15"), ExtResource("16"), ExtResource("5"), ExtResource("17"), ExtResource("18"), ExtResource("27_grievous")])
+Skills = Array[ExtResource("6")]([ExtResource("4"), ExtResource("12"), ExtResource("13"), ExtResource("14"), ExtResource("21"), ExtResource("22"), ExtResource("23"), ExtResource("24"), ExtResource("25"), ExtResource("26"), ExtResource("15"), ExtResource("16"), ExtResource("5"), ExtResource("17"), ExtResource("18"), ExtResource("27_grievous"), ExtResource("28_earthshaker")])
