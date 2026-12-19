@@ -47,9 +47,11 @@ public partial class CharacterActor : IAttackTarget
         if(SupportsUltimate && !IsUltimateSequence)Rage=Mathf.Min(WarGodSettings.MaxRage,Rage+WarGodSettings.HurtRage);
         if (!IsDefeated)
         {
+            CheckBerserkActivation();
             LosePosture(hit);
             return true;
         }
+        ResetBerserk();
         EndKneel();
         BreakRemaining = Posture = 0;
         _hitFeedback?.ClearPostureBreak();
@@ -73,6 +75,8 @@ public partial class CharacterActor : IAttackTarget
         ResetHeavyAttack();
         ResetGrievous();
         ResetGuard();
+        ResetBerserk();
+        ResetArmor();
         Health = Definition.MaxHealth;
         ResetPosture();
         _cooldowns.Clear();

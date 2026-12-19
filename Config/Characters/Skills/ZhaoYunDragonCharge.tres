@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "zhaoyun_dragon_charge"
+DisplayName = "银龙破阵"
+Animation = &"ZhaoYunDragonCharge"
+CooldownSeconds = 7.0
+Damage = 130.0
+PostureDamage = 72.0
+ImpactWeight = 2
+ArmorTier = 2
+ArmorStartPhase = 0.14
+ArmorEndPhase = 0.76
+TrailStartPhase = 0.22
+TrailEndPhase = 0.78
+ImpactPhase = 0.64
+HitKind = 1
+HitRange = 3.10
+HitArcDegrees = 95.0
+HitHeight = 3.0
+AdvanceDistance = 4.6
+AdvanceStartPhase = 0.24
+AdvanceEndPhase = 0.70
+HitDuringAdvance = true
+StopAdvanceOnCollision = false
+ShowImpactRing = true
+BladeWave = false

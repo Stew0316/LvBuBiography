@@ -298,6 +298,14 @@ Scenes/Courtyard/CourtyardFlag.gdshader    演武院旗帜的风动与阵营配�
 破防与重创视觉/音效反馈（Scripts/Effects/CharacterHitFeedback.Grievous.cs、Audio/CombatAudio.json）：破防敌将脚下新增随剩余时间收缩并由金转橙红的提示环与上升金芒，头顶「破」字外框随脉冲闪烁；重创起手触发刃尖金芒闪光、收束聚势环与 GrievousWindup.wav，命中爆发白炽星芒、交叉血色斩痕、地面裂纹、双层冲击环（致命时 1.5 倍）、方向性飞散火星、26° 深后仰闪白、强震屏与专属合成音效 GrievousHit.wav（参照 effect/src/fx/impacts/crit-hit.js 与 melee/heavy-cleave.js）。
 第四阶段验证：--validate-phase4；实机渲染截图：--capture-phase4。脚本位于 Build/Validation/LvBu3DPreview.Phase4Validation.cs 与 Config/Validation/Phase4ValidationSettings.cs，报告与截图位于 Build/Combat/Phase4。
 
+第五阶段：武将 AI 个性、霸体差异、主动防御与反击
+
+六大名将 AI 性格档案（Combat/GeneralAiSettings.cs、Scripts/Combat/WeiYanCombatAi.cs）：建立通用步战 AI 性格配置（WeiYan / ZhangFei / GuanYu / LiuBei / ZhaoYun / DianWei），由 CharacterDefinition.AiPersonality 与 CharacterActor.PersonalityOverride 驱动。魏延激进追击并在生命 ≤40% 进入狂暴状态；张飞高频贴身施压；关羽拉扯控距寻机重击；刘备游走防反并预留掩护残血友军阈值；赵云灵活游走且面对来招优先在无敌帧覆盖窗口主动侧闪并衔接反击；典韦常态进攻自带轻霸体。
+四档霸体差异与护体反馈（Combat/ArmorTierSettings.cs、Scripts/Characters/CharacterActor.Armor.cs、Scripts/Effects/CharacterHitFeedback.Armor.cs）：区分 None / LightArmor（典韦常态、狂暴普攻：抗轻击并减免轻击架势与受挫倾角，可被普通重击打断）/ HeavyArmor（蓄力重击、裂空突劈、蓄力裂地斩、狂暴重击：抗普通重击，可被破势 ≥32 的蓄力重击或高强技击穿）/ Unbreakable（武神降临、狂狼破阵冲阵、专属重创：免疫一切常规与蓄力打断）。霸体扛招时触发分色护体闪环与金属钝响 ArmorClang.wav。
+魏延残血狂暴状态（Effects/BerserkFxSettings.cs、Scripts/Effects/BerserkAura.cs、Scripts/Characters/CharacterActor.Berserk.cs）：生命降至 40% 及以下自动触发狂暴，播放专属怒吼 BerserkRoar.wav 与双拍心跳红环、地裂与上升火星（参照 effect/src/fx/status/rage.js），头顶姓名显示多语言「狂暴」标识，攻速 +18%、伤害 +15%、移速提升、出招间隔缩减至 65%，且普攻获轻霸体、重击升为重霸体。
+AI 主动防御、定时完美格挡与反击（ArtPipeline/WeiYan/WeiYanGuard.json、Build/Tools/build_weiyan_guard.gd）：为魏延新增独立防御动画 WeiYanGuard 导出至 Resource/Animations/WeiYanSkills.tres 并配置到 WeiYan.tres。敌将正面挥招时，AI 按冷却与架势门槛周期性交替使用提前普通格挡（接招后反击）与命中前定时完美格挡（弹反后立即衔接重击或破防专属重创），保留原有背后即刻回身斩规则。
+第五阶段验证：--validate-phase5；实机渲染截图：--capture-phase5。脚本位于 Build/Validation/LvBu3DPreview.Phase5Validation.cs 与 Config/Validation/Phase5ValidationSettings.cs，报告与截图位于 Build/Combat/Phase5。
+
 多语言支持（Lang/）
 
 根目录 Lang/ 存放全部语言配置与译文：languages.json 定义受支持语言清单、默认语言、区域别名及各语言字体回退链；zh-CN.json（简体中文）、zh-TW.json（繁体中文）、ja.json（日语）、ko.json（韩语）、en.json（英语）按统一键名存放所有玩家可见文本。

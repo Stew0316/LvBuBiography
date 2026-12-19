@@ -13,7 +13,7 @@ public static class LightningSlashSettings
     public const float SparkVerticalBias = 0.5f, SparkMinimumSpeedMultiplier = 0.5f;
     public const float BranchSpread = 1f, BranchFall = -1f;
     public static readonly Color Electric = new("58a6ff"), ElectricHalo = new("4630c0"), Core = new("e4f6ff");
-    public const float TrailLife = 0.28f, FxLife = 0.75f, BoltRefresh = 0.045f, BoltHeight = 7f, BoltJitter = 0.32f;
+    public const float TrailLife = 0.28f, TrailBreakGap = 0.08f, FxLife = 0.75f, BoltRefresh = 0.045f, BoltHeight = 7f, BoltJitter = 0.32f;
     public const int TrailMax = 22, BoltSegments = 12, BranchCount = 4, SparkCount = 24;
     public const float BoltWidth = 0.025f, HaloWidth = 0.1f, BoltEmission = 3.5f, HaloEmission = 1.1f;
     public const float SparkSpeed = 3.2f, SparkGravity = 5f, SparkLength = 0.12f;

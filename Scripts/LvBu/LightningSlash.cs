@@ -70,6 +70,7 @@ public partial class LightningSlash : Node3D
             points[0]=start;_bolts.Add(points);
         }
     }
+    // 每帧更新武器拖尾网格、闪电分支与落点火花，跨招式采样自动断带不连线。
     public override void _Process(double delta)
     {
         float dt=(float)delta*PlaybackRate;_time+=dt;_refresh-=dt;
@@ -82,7 +83,9 @@ public partial class LightningSlash : Node3D
         _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles,_material);
         for(int i=1;i<_trail.Count;i++)
         {
-            var a=_trail[i-1];var b=_trail[i];float opacity=(1-(_time-a.Born)/C.TrailLife)*C.TrailOpacityMultiplier;
+            var a=_trail[i-1];var b=_trail[i];
+            if(b.Born-a.Born>C.TrailBreakGap)continue;
+            float opacity=(1-(_time-a.Born)/C.TrailLife)*C.TrailOpacityMultiplier;
             Quad(a.Inner,a.Outer,b.Outer,b.Inner,new Color(C.Electric,opacity));
             Line(a.Outer,b.Outer,C.BoltWidth,new Color(C.Core,opacity*C.TrailCoreOpacityMultiplier));
         }

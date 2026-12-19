@@ -25,8 +25,9 @@ public partial class CharacterActor : CharacterBody3D
     public bool IsWalking => IsMoving && !IsRunning;
     public bool IsSprinting { get; private set; }
     private SprintWind _sprintWind;
+    // 返回角色当前步战移速，残血狂暴状态同步提速。
     public float GetMovementSpeed(bool sprinting) => Definition.WalkSpeed * Definition.RunMultiplier *
-        (sprinting ? Definition.SprintMultiplier : D.Unit);
+        (sprinting ? Definition.SprintMultiplier : D.Unit) * BerserkMoveSpeedMultiplier;
     public float ActualSpeed { get; private set; }
     public float Heading { get; private set; }
     public float ActionPhase { get; private set; }
@@ -145,6 +146,7 @@ public partial class CharacterActor : CharacterBody3D
         if(GetSkill(WeiYanSkillSettings.TurnSlashId)!=null){_turnSlashFx=new WeiYanTurnSlashFx();AddChild(_turnSlashFx);}
         if(GetSkill(WeiYanSkillSettings.GroundCleaveId)!=null){_groundCleaveFx=new WeiYanGroundCleaveFx();AddChild(_groundCleaveFx);}
         if(GetSkill(WeiYanUltimateSettings.SkillId)!=null){_wolfFx=new WeiYanUltimateFx();AddChild(_wolfFx);}
+        if(GetSkill(ZhaoYunUltimateSettings.SkySlamId)!=null || GetSkill(ZhaoYunUltimateSettings.DragonChargeId)!=null){_zhaoYunUltimateFx=new ZhaoYunUltimateFx();AddChild(_zhaoYunUltimateFx);}
         _hitFeedback=new CharacterHitFeedback {Name=HitFeedbackSettings.NodeName,Actor=this};AddChild(_hitFeedback);
         _dodgeFx=new DodgeFx();AddChild(_dodgeFx);
         if(SupportsHeavyCharge){_heavyChargeFx=new HeavyChargeFx {Name=HeavyAttackSettings.FxNodeName};AddChild(_heavyChargeFx);}
@@ -305,8 +307,8 @@ public partial class CharacterActor : CharacterBody3D
         if(Visual!=null)Visual.Rotation=new(0,radians-Mathf.Atan2(Definition.SourceForward.X,Definition.SourceForward.Z),0);
     }
     public CharacterSkillDefinition GetSkill(string id)=>_skills.GetValueOrDefault(id);
-    // 结合招式自身倍速与武将攻速倍率，返回本次攻击的实际播放倍速。
-    private float EffectivePlaybackSpeed(CharacterSkillDefinition skill)=>skill.PlaybackSpeed*Definition.AttackSpeed;
+    // 结合招式自身倍速、武将攻速倍率与残血狂暴攻速加成，返回本次攻击的实际播放倍速。
+    private float EffectivePlaybackSpeed(CharacterSkillDefinition skill)=>skill.PlaybackSpeed*Definition.AttackSpeed*BerserkAttackSpeedMultiplier;
     // 返回招式在当前形态下的完整持续时长（秒）。
     public float GetSkillDuration(string id)
     {
@@ -341,7 +343,7 @@ public partial class CharacterActor : CharacterBody3D
         _rageFromAttack=0;
         _actionLength=(float)Animator.GetAnimation(_clips[skill.Animation]).Length;
         _hitFeedback?.RestorePose();
-        Play(skill.Animation,true);if(IsWolfUltimate)BeginWolfUltimate();_groundCleaveFx?.Start(this,skill);SkillStarted?.Invoke(skill);return true;
+        Play(skill.Animation,true);if(IsWolfUltimate)BeginWolfUltimate();if(HasZhaoYunFxSkill)BeginZhaoYunUltimate();_groundCleaveFx?.Start(this,skill);SkillStarted?.Invoke(skill);return true;
     }
     // 发起普攻连击；闪避收招窗内可缓存普攻衔接，普攻中只缓存下一段输入。
     public bool TryUseBasicAttack()
@@ -384,7 +386,9 @@ public partial class CharacterActor : CharacterBody3D
         if(IsMounted)return; // The mount owns movement and the rider's animation clock.
         _gourdPresentation?.RestorePose();
         _wolfFx?.Advance(delta*playbackRate,this);
+        _zhaoYunUltimateFx?.Advance(delta*playbackRate);
         _dodgeFx?.Advance(delta*playbackRate);
+        AdvanceBerserk(delta*playbackRate);
         float movementDelta=delta;
         delta=AdvanceHitFeedback(delta,playbackRate);
         IsSprinting=false;
@@ -414,6 +418,7 @@ public partial class CharacterActor : CharacterBody3D
             movement=Vector3.Back.Rotated(Vector3.Up,Heading)*advance/movementDelta;
         }
         if(IsWolfUltimate)movement=WolfMovement(delta*playbackRate*EffectivePlaybackSpeed(ActiveSkill),movementDelta);
+        if(HasZhaoYunMultiHit)movement=ZhaoYunUltimateMovement(delta*playbackRate*EffectivePlaybackSpeed(ActiveSkill),movementDelta);
         movement+=nudge/movementDelta;
         Velocity=new(movement.X,IsOnFloor()?D.FloorVelocity:Velocity.Y-Definition.Gravity*delta,movement.Z);
         Vector3 before=Position, worldBefore=GlobalPosition;MoveAndSlide();Vector3 travel=Position-before;travel.Y=0;ActualSpeed=travel.Length()/delta;
@@ -428,6 +433,7 @@ public partial class CharacterActor : CharacterBody3D
             float step=delta*playbackRate*EffectivePlaybackSpeed(skill);Animator.Advance(step);_actionTime+=step;
             ActionPhase=Mathf.Min(1,_actionTime/_actionLength);
             if(IsWolfUltimate)AdvanceWolfUltimate(previousPhase*_actionLength,worldBefore);
+            if(HasZhaoYunFxSkill)AdvanceZhaoYunUltimate();
             if(skill.HitDuringAdvance && ActionPhase>=skill.AdvanceStartPhase && previousPhase<skill.AdvanceEndPhase)
                 AttackResolver.ResolveTravel(this,skill,worldBefore,_advanceHitTargets);
             Transform3D weapon=Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_weaponBone);
@@ -435,7 +441,7 @@ public partial class CharacterActor : CharacterBody3D
             if(ActionPhase>=skill.TrailStartPhase && previousPhase<skill.TrailEndPhase)
                 TrailSampled?.Invoke(weapon*_bladeInnerLocal,tip);
             if(!_impacted && ActionPhase>=skill.ImpactPhase)
-            {_impacted=true;UltimateImpact(skill);if(skill.Id==WeiYanSkillSettings.GroundCleaveId)_groundCleaveFx?.Strike();if(IsGrievousStriking)ResolveGrievous(skill);else if(!IsWolfUltimate && !skill.BladeWave && !skill.HitDuringAdvance)AttackResolver.Resolve(this,skill);SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
+            {_impacted=true;UltimateImpact(skill);if(skill.Id==WeiYanSkillSettings.GroundCleaveId)_groundCleaveFx?.Strike();if(IsGrievousStriking)ResolveGrievous(skill);else if(!IsWolfUltimate && !HasZhaoYunMultiHit && !skill.BladeWave && !skill.HitDuringAdvance)AttackResolver.Resolve(this,skill);SkillImpacted?.Invoke(skill,new(tip.X,GlobalPosition.Y,tip.Z));}
             _martialFx.Advance(delta*playbackRate,this);
             _turnSlashFx?.Advance(this);
             if(_actionTime>=_actionLength)
@@ -470,6 +476,7 @@ public partial class CharacterActor : CharacterBody3D
         _warGodAura?.Advance(delta*playbackRate,this);
         _groundCleaveFx?.Advance(delta*playbackRate,this);
         _wolfFx?.Draw(this);
+        _zhaoYunUltimateFx?.Draw();
         _hitFeedback?.ApplyPose();
     }
 }

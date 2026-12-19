@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "zhaoyun_sweep"
+DisplayName = "三式 · 银龙横扫"
+Animation = &"ZhaoYunSweep"
+PlaybackSpeed = 1.05
+TrailStartPhase = 0.28
+TrailEndPhase = 0.70
+ImpactPhase = 0.52
+HitKind = 0
+Damage = 54.0
+PostureDamage = 32.0
+ImpactWeight = 1
+HitRange = 2.90
+HitArcDegrees = 175.0
+ShowImpactRing = false
+BladeWave = false
+AdvanceDistance = 0.26
+AdvanceStartPhase = 0.26
+AdvanceEndPhase = 0.54

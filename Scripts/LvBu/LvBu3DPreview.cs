@@ -32,7 +32,7 @@ public partial class LvBu3DPreview : Node3D
     private Button _skinButton;
     private Button _sweepButton, _dashButton, _heavyButton, _guardButton;
     private Button _turnSlashButton;
-    private Button _groundCleaveButton, _dodgeButton;
+    private Button _groundCleaveButton, _zyChargeButton, _zyWhirlButton, _dodgeButton;
     private float _hitShake;
     private Label _helpLabel;
     private Button _ultimateButton;
@@ -59,7 +59,7 @@ public partial class LvBu3DPreview : Node3D
         _horse=GetNodeOrNull<HorseMount>(HorseRunSettings.NodePath);
         _soldiers=GetNodeOrNull<SoldierDisplay>(SoldierSettings.Display);
         _horse?.ResetMount(waitForCall:true);
-        BuildActor();BuildWeiYan();BuildCamera();BuildInterface();
+        BuildActor();BuildWeiYan();BuildZhaoYun();BuildCamera();BuildInterface();
         Localization.LanguageChanged+=RefreshLocalizedUi;
         _dummy=GD.Load<PackedScene>(TrainingDummySettings.ScenePath).Instantiate<TrainingDummy>();
         _dummy.Name=TrainingDummySettings.NodeName;_dummy.Position=DummyStart;AddChild(_dummy);
@@ -94,6 +94,7 @@ public partial class LvBu3DPreview : Node3D
         SetupPhase2Validation();
         SetupPhase3Validation();
         SetupPhase4Validation();
+        SetupPhase5Validation();
         SetupLocalizationValidation();
     }
 
@@ -122,11 +123,12 @@ public partial class LvBu3DPreview : Node3D
     {
         if(_status==null || _actor==null)return;
         bool isWeiYan=_actor==_weiYan;
+        bool isZhaoYun=_actor==_zhaoYun;
         string separator=Localization.Tr(L.CourtyardStatusSeparator);
         string skinLabel=_actor.EquippedSkin!=null
             ? Localization.TrText(_actor.EquippedSkin.DisplayName)
-            : Localization.Tr(isWeiYan?L.WeiYanAppearance:L.AppearanceBase);
-        string walkLabel=isWeiYan?Localization.Tr(L.WeiYanWalkStatus):Localization.TrText(WalkingStatus);
+            : Localization.Tr(isZhaoYun?L.ZhaoYunAppearance:isWeiYan?L.WeiYanAppearance:L.AppearanceBase);
+        string walkLabel=isZhaoYun?Localization.Tr(L.ZhaoYunWalkStatus):isWeiYan?Localization.Tr(L.WeiYanWalkStatus):Localization.TrText(WalkingStatus);
         string attackStatus=string.IsNullOrEmpty(_actor.ActiveSkill?.DisplayName)
             ? Localization.TrText(SlashingStatus)
             : Localization.TrText(_actor.ActiveSkill.DisplayName);
@@ -165,6 +167,7 @@ public partial class LvBu3DPreview : Node3D
         _slowButton.Text=Localization.Tr(_slow?L.CourtyardNormal:L.CourtyardSlow);
     }
     partial void SetupLocalizationValidation();
+    partial void SetupPhase5Validation();
     partial void SetupPhase4Validation();
     partial void SetupPhase3Validation();
     partial void SetupPhase2Validation();
@@ -289,14 +292,14 @@ public partial class LvBu3DPreview : Node3D
         _soldiers?.SetBattle(_lvBu,_weiYan,_armyMode);
         _soldiers?.ResetPatrol(_duel);
         ResetArmyHud();
-        _actor.FillArenaRage();_lvBu?.FillArenaRage();_weiYan?.FillArenaRage();
+        _actor.FillArenaRage();_lvBu?.FillArenaRage();_weiYan?.FillArenaRage();_zhaoYun?.FillArenaRage();
         _ultimateShake=0;
         _hitShake=0;
         _dummy.ResetFeedback();
         _dummy.Position=DummyStart;
         _demo=demo;_demoTime=0;_demoAttack=-1;_paused=false;_slow=false;
         ResetScore();
-        _cameraYaw=_duel?CavalrySettings.CameraYaw:_armyMode?ArmySettings.CameraYaw:C.CameraYaw;_zoom=C.CameraSize;UpdateCamera();_fx.Clear();_bladeFx.Clear();
+        _cameraYaw=_duel?CavalrySettings.CameraYaw:_armyMode?ArmySettings.CameraYaw:C.CameraYaw;_zoom=C.CameraSize;UpdateCamera();_fx.Clear();_bladeFx.Clear();_zhaoYunFx?.Clear();
     }
     private static bool Down(Key a,Key b)=>Input.IsPhysicalKeyPressed(a)||Input.IsPhysicalKeyPressed(b);
     private static Vector2 ReadMoveAxes()=>new((Down(Key.D,Key.Right)?1:0)-(Down(Key.A,Key.Left)?1:0),(Down(Key.S,Key.Down)?1:0)-(Down(Key.W,Key.Up)?1:0));
@@ -317,13 +320,15 @@ public partial class LvBu3DPreview : Node3D
         if(_actor?.Animator==null)return;
         if(_viewSoldiers){_soldiers.Advance((float)delta,true);return;}
         if (BattleEnded) { AdvanceResult((float)delta); return; }
-        _actor.PauseCombatAudio(_paused);Companion?.PauseCombatAudio(_paused);
+        _actor.PauseCombatAudio(_paused);Companion?.PauseCombatAudio(_paused);_zhaoYun?.PauseCombatAudio(_paused);
         float dt=(float)delta;
         var input=ReadMoveAxes();
         if(input.LengthSquared()>0)_demo=false;
         _fx.ProcessMode=_paused?ProcessModeEnum.Disabled:ProcessModeEnum.Inherit;
         _bladeFx.ProcessMode=_fx.ProcessMode;
+        if(_zhaoYunFx!=null)_zhaoYunFx.ProcessMode=_fx.ProcessMode;
         float rate=_slow?C.SlowRate:1;_fx.PlaybackRate=rate;_bladeFx.PlaybackRate=rate;
+        if(_zhaoYunFx!=null)_zhaoYunFx.PlaybackRate=rate;
         if(_soldierAiButton!=null)_soldierAiButton.Disabled=_duel;
         AdvanceScore(_paused?0:dt*rate);
         if(!_duel && !_paused)_soldiers?.Advance(dt*rate,false,_demo?null:_actor);
@@ -336,8 +341,8 @@ public partial class LvBu3DPreview : Node3D
                 _demoTime+=dt*rate;float phase=_demoTime%C.DemoLength;
                 if(phase>=C.DemoMoveStart && phase<C.DemoMoveEnd)direction=C.DemoDirection;
                 if(phase>=C.DemoReturnStart && phase<C.DemoReturnEnd)direction=-C.DemoDirection;
-                var attackTimes=_actor==_weiYan?WeiYanSettings.DemoAttackTimes:_actor.Definition.BasicCombo.Count>0?C.DemoAttackTimes:C.SingleDemoAttackTimes;
-                var headings=_actor==_weiYan?WeiYanSettings.DemoHeadings:_actor.Definition.BasicCombo.Count>0?C.DemoHeadings:C.SingleDemoHeadings;
+                var attackTimes=_actor==_zhaoYun?ZhaoYunSettings.DemoAttackTimes:_actor==_weiYan?WeiYanSettings.DemoAttackTimes:_actor.Definition.BasicCombo.Count>0?C.DemoAttackTimes:C.SingleDemoAttackTimes;
+                var headings=_actor==_zhaoYun?ZhaoYunSettings.DemoHeadings:_actor==_weiYan?WeiYanSettings.DemoHeadings:_actor.Definition.BasicCombo.Count>0?C.DemoHeadings:C.SingleDemoHeadings;
                 for(int i=0;i<attackTimes.Length;i++)
                 {
                     int marker=(int)(_demoTime/C.DemoLength)*attackTimes.Length+i;
@@ -399,6 +404,8 @@ public partial class LvBu3DPreview : Node3D
             if(key.PhysicalKeycode==WeiYanSettings.SwitchKey){SwitchCharacter();return;}
             if(key.PhysicalKeycode==WeiYanSkillSettings.TurnSlashKey && _actor.GetSkill(WeiYanSkillSettings.TurnSlashId)!=null){UseOrdinarySkill(WeiYanSkillSettings.TurnSlashId);return;}
             if(key.PhysicalKeycode==WeiYanSkillSettings.GroundCleaveKey && _actor.GetSkill(WeiYanSkillSettings.GroundCleaveId)!=null){UseOrdinarySkill(WeiYanSkillSettings.GroundCleaveId);return;}
+            if(key.PhysicalKeycode==ZhaoYunUltimateSettings.DragonChargeKey && _actor.GetSkill(ZhaoYunUltimateSettings.DragonChargeId)!=null){UseOrdinarySkill(ZhaoYunUltimateSettings.DragonChargeId);return;}
+            if(key.PhysicalKeycode==ZhaoYunUltimateSettings.WhirlSweepKey && _actor.GetSkill(ZhaoYunUltimateSettings.WhirlSweepId)!=null){UseOrdinarySkill(ZhaoYunUltimateSettings.WhirlSweepId);return;}
             if(key.PhysicalKeycode==LvBuSkillSettings.SweepKey){UseOrdinarySkill(LvBuSkillSettings.SweepId);return;}
             if(key.PhysicalKeycode==LvBuSkillSettings.DashKey){UseOrdinarySkill(LvBuSkillSettings.DashId);return;}
             if(key.PhysicalKeycode==LvBuSkillSettings.ThunderKey){_demo=false;Attack(true);return;}
@@ -440,6 +447,7 @@ public partial class LvBu3DPreview : Node3D
             Soldiers=_soldiers,Camera=_camera,MouseFilter=Control.MouseFilterEnum.Ignore});
         if(_lvBu!=null)root.AddChild(new CharacterHealthBar {Name=PosturePresentation.PlayerBar,Actor=_lvBu,Camera=_camera});
         if(_weiYan!=null)root.AddChild(new CharacterHealthBar {Name=BattleSettings.HealthBarNode,Actor=_weiYan,Camera=_camera});
+        BuildZhaoYunHud(root);
         var titlePanel=new PanelContainer {Position=C.TitlePosition,MouseFilter=Control.MouseFilterEnum.Ignore};root.AddChild(titlePanel);
         titlePanel.AddThemeStyleboxOverride(C.PanelStyle,new StyleBoxFlat {BgColor=C.TitlePanel,ContentMarginLeft=C.BodySize,ContentMarginRight=C.Margin,ContentMarginTop=C.ButtonGap,ContentMarginBottom=C.MarginY});
         var title=new VBoxContainer();titlePanel.AddChild(title);
@@ -489,6 +497,8 @@ public partial class LvBu3DPreview : Node3D
         skills.AddChild(_guardButton);
         _turnSlashButton=AddButton(skills,Localization.Tr(L.WeiYanTurnSlashButton),()=>UseOrdinarySkill(WeiYanSkillSettings.TurnSlashId));
         _groundCleaveButton=AddButton(skills,Localization.Tr(L.WeiYanGroundCleaveButton),()=>UseOrdinarySkill(WeiYanSkillSettings.GroundCleaveId));
+        _zyChargeButton=AddButton(skills,Localization.Tr(L.ZhaoYunDragonChargeButton),()=>UseOrdinarySkill(ZhaoYunUltimateSettings.DragonChargeId));
+        _zyWhirlButton=AddButton(skills,Localization.Tr(L.ZhaoYunWhirlSweepButton),()=>UseOrdinarySkill(ZhaoYunUltimateSettings.WhirlSweepId));
         _sweepButton=AddButton(skills,Localization.Tr(L.LvBuSweepButton),()=>UseOrdinarySkill(LvBuSkillSettings.SweepId));
         _dashButton=AddButton(skills,Localization.Tr(L.LvBuDashButton),()=>UseOrdinarySkill(LvBuSkillSettings.DashId));
         _thunderButton=AddButton(skills,Localization.Tr(L.LvBuThunderButton),()=>{_demo=false;Attack(true);});

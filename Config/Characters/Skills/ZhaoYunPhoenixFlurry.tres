@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "zhaoyun_phoenix_flurry"
+DisplayName = "百鸟朝凤枪"
+Animation = &"ZhaoYunPhoenixFlurry"
+CooldownSeconds = 0.0
+Damage = 340.0
+PostureDamage = 180.0
+ImpactWeight = 2
+ArmorTier = 3
+ArmorStartPhase = 0.0
+ArmorEndPhase = 0.88
+TrailStartPhase = 1.0
+TrailEndPhase = 1.0
+ImpactPhase = 1.0
+HitKind = 1
+HitRange = 5.20
+HitArcDegrees = 130.0
+HitHeight = 3.0
+StopAdvanceOnCollision = true
+ShowImpactRing = false

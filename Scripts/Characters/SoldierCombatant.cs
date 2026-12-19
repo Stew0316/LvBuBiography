@@ -72,6 +72,7 @@ public partial class SoldierCombatant : CharacterBody3D, IAttackTarget
     // 复位生命值、位置、进攻节奏和受击状态。
     internal void ResetUnit(bool active, bool activeGroup, bool original)
     {
+        Position = Vector3.Zero;
         Health = MaxHealth;
         _previousRatio = D.Unit;
         _hitAge = _flashTime = _recoilTime = 0;

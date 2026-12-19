@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "zhaoyun_derive_sweep"
+DisplayName = "派生 · 盘龙旋扫"
+Animation = &"ZhaoYunDeriveSweep"
+PlaybackSpeed = 1.05
+TrailStartPhase = 0.18
+TrailEndPhase = 0.78
+ImpactPhase = 0.46
+HitKind = 0
+Damage = 92.0
+PostureDamage = 60.0
+ImpactWeight = 2
+ArmorTier = 1
+ArmorStartPhase = 0.14
+ArmorEndPhase = 0.72
+HitRange = 3.25
+HitArcDegrees = 360.0
+ShowImpactRing = true
+BladeWave = false
+AdvanceDistance = 0.35
+AdvanceStartPhase = 0.18
+AdvanceEndPhase = 0.54

@@ -7,6 +7,7 @@ DisplayName = "狂狼破阵"
 Animation = &"WeiYanWolfRush"
 Damage = 120.0
 ImpactWeight = 1
+ArmorTier = 3
 ArmorStartPhase = 0.0
 ArmorEndPhase = 0.55
 TrailStartPhase = 1.0

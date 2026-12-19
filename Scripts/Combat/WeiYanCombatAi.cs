@@ -1,96 +1,354 @@
 using Godot;
 using C = LvBuBiography.BattleSettings;
 using A = LvBuBiography.WeiYanAiSettings;
+using G = LvBuBiography.GeneralAiSettings;
+using D = LvBuBiography.CharacterDefaults;
 
 namespace LvBuBiography;
 
-// Uses the same movement, animation impact and cooldown rules as player input.
+// 武将通用步战 AI：复用玩家同一套移动、冷却、防御、弹反、闪避与重创规则，按武将性格档案展现不同打法。
 public sealed class WeiYanCombatAi
 {
+    public int ActiveGuardCount { get; private set; }
+    public int ActiveParryAttemptCount { get; private set; }
+    public int ActiveDodgeCount { get; private set; }
+    public int CounterAttackCount { get; private set; }
+
     private float _wait = C.InitialDelay;
     private float _ultimateWait = WeiYanUltimateSettings.AiInitialDelay;
-    private bool _rearEpisode, _rearPending;
-    public void Reset() { _wait = C.InitialDelay; _ultimateWait = WeiYanUltimateSettings.AiInitialDelay; _rearEpisode = _rearPending = false; }
+    private float _guardCooldown, _guardHold, _dodgeCooldown, _strafeClock;
+    private int _defenseCounter, _blockCountAtGuardStart, _parryCountAtGuardStart;
+    private bool _rearEpisode, _rearPending, _pendingDodgeCounter;
 
-    // 混战以吕布为主要目标，也可转向近身士卒，原有招式仍遵循武将的冷却和动作。
-    public void Simulate(CharacterActor actor, Node3D target, float delta, float rate, bool enabled, HorseMount horse=null, HorseMount otherHorse=null)
+    // 重置 AI 计时器、背后反击标记与主动防反统计。
+    public void Reset()
+    {
+        _wait = C.InitialDelay;
+        _ultimateWait = WeiYanUltimateSettings.AiInitialDelay;
+        _guardCooldown = _guardHold = _dodgeCooldown = _strafeClock = 0f;
+        _defenseCounter = _blockCountAtGuardStart = _parryCountAtGuardStart = 0;
+        _rearEpisode = _rearPending = _pendingDodgeCounter = false;
+        ActiveGuardCount = ActiveParryAttemptCount = ActiveDodgeCount = CounterAttackCount = 0;
+    }
+
+    // 按当前武将性格档案推进追击、站位游走、主动防御/弹反/闪避反击、残血狂暴节奏与原有技能决策。
+    public void Simulate(CharacterActor actor, Node3D target, float delta, float rate, bool enabled, HorseMount horse = null, HorseMount otherHorse = null)
     {
         if (delta <= 0 || rate <= 0) return;
         float elapsed = Mathf.Max(0, delta * rate - actor.HitStopRemaining);
         Vector3 direction = Vector3.Zero;
         bool running = false;
-        // Disabled AI and impact freeze retain recovery.
-        if (enabled) { _wait = Mathf.Max(0, _wait - elapsed); _ultimateWait = Mathf.Max(0, _ultimateWait - elapsed); }
-        var opponent = target as CharacterActor;
-        if (enabled && !actor.IsDefeated && actor.Battle?.Over != true &&
-            target is not SoldierCombatant { IsDefeated:true } && opponent is not ({ IsDefeated:true } or { IsRecoveringFromFall:true }))
+        var profile = actor.AiProfile;
+
+        if (!enabled)
         {
-            Vector3 offset = AttackResolver.TargetOrigin(target) - actor.CombatOrigin;
-            offset.Y = 0;
-            float distance = offset.Length();
-            float reach = opponent?.Mount?.BodyReach(-offset) ?? ((IAttackTarget)target).HitRadius;
-            float spacing = Mathf.Max(C.MeleeDistance, actor.HitRadius + reach + C.MeleeBodyGap);
-            if (distance > C.ArrivalTolerance && distance <= (actor.Battle == null ? C.DetectionRange : ArmySettings.ChaseRange))
+            if (actor.IsGuarding) actor.EndGuard();
+            actor.Simulate(delta, direction, running, rate);
+            return;
+        }
+
+        _wait = Mathf.Max(0, _wait - elapsed);
+        _ultimateWait = Mathf.Max(0, _ultimateWait - elapsed);
+        _guardCooldown = Mathf.Max(0, _guardCooldown - elapsed);
+        _dodgeCooldown = Mathf.Max(0, _dodgeCooldown - elapsed);
+        _strafeClock += elapsed;
+
+        var opponent = target as CharacterActor;
+        bool validTarget = !actor.IsDefeated && actor.Battle?.Over != true &&
+            target is not SoldierCombatant { IsDefeated: true } &&
+            opponent is not ({ IsDefeated: true } or { IsRecoveringFromFall: true });
+
+        if (!validTarget)
+        {
+            if (actor.IsGuarding) actor.EndGuard();
+            actor.Simulate(delta, direction, running, rate);
+            return;
+        }
+
+        Vector3 offset = AttackResolver.TargetOrigin(target) - actor.CombatOrigin;
+        offset.Y = 0;
+        float distance = offset.Length();
+        float reach = opponent?.Mount?.BodyReach(-offset) ?? ((IAttackTarget)target).HitRadius;
+        float spacing = Mathf.Max(C.MeleeDistance, actor.HitRadius + reach + C.MeleeBodyGap);
+
+        // 闪避尾段缓存反击输入（如赵云主动侧闪后无缝衔接反击）。
+        if (actor.IsDodging)
+        {
+            if (_pendingDodgeCounter && actor.DodgeTime >= DodgeSettings.FollowUpBufferStart)
             {
-                float heading = Mathf.Atan2(offset.X, offset.Z);
-                float angle = Mathf.AngleDifference(actor.Heading, heading);
-                bool rearThreat = Mathf.Abs(angle) >= Mathf.DegToRad(A.RearAngleDegrees);
-                if (Mathf.Abs(angle) < Mathf.DegToRad(A.RearRearmAngleDegrees)) _rearEpisode = _rearPending = false;
-                else if (rearThreat && !_rearEpisode) { _rearEpisode = true; _rearPending = true; }
-                // Keep every committed attack and its recovery intact, including a missed cleave.
-                if (actor.IsActing || actor.IsCombatLocked) { actor.Simulate(delta, direction, running, rate); return; }
-                Vector3 detour = HorseDetour(actor,target,horse);
-                if(detour==Vector3.Zero)detour=HorseDetour(actor,target,otherHorse);
-                bool clear = detour == Vector3.Zero && HasLineOfSight(actor, target);
-                // A passing rider may already be well beyond the counter's reach.
-                bool inCounterRange = opponent?.IsMounted != true ||
-                    (actor.GetSkill(WeiYanSkillSettings.TurnSlashId) is { } counter && distance <= counter.HitRange + reach);
-                if (_rearPending && rearThreat && clear && inCounterRange && actor.TryUseSkill(WeiYanSkillSettings.TurnSlashId))
+                bool buffered = opponent is { IsPostureBroken: true }
+                    ? actor.BeginHeavyAttack()
+                    : actor.TryUseBasicAttack();
+                if (buffered)
                 {
-                    _rearPending = false;
-                    _wait = actor.GetSkillDuration(WeiYanSkillSettings.TurnSlashId) + A.TurnSlashRecovery;
-                    actor.Simulate(delta, direction, running, rate); return;
-                }
-                actor.SetHeading(actor.Heading + Mathf.Clamp(angle, -A.TurnSpeed * elapsed, A.TurnSpeed * elapsed));
-                bool facing = Mathf.Abs(Mathf.AngleDifference(actor.Heading, heading)) <= C.FacingTolerance;
-                bool canUseWave = distance >= A.WaveMinDistance && distance <= A.WaveMaxDistance &&
-                    actor.GetSkill(actor.Definition.SpecialSkill) != null && actor.GetCooldownRemaining(actor.Definition.SpecialSkill) <= 0;
-                bool canCleave = distance >= A.CleaveMinDistance && distance <= A.CleaveMaxDistance && actor.NextComboStep == 0;
-                // Hold position at close range. Contact must not make the AI yield to the player.
-                // 吕布破防时优先抢占专属重创窗口，不等待普通出招间隔。
-                if (opponent is { IsPostureBroken: true } && clear && actor.TryBeginGrievous())
-                    _wait = actor.GetSkillDuration(actor.Definition.GrievousSkill) + C.AttackInterval;
-                else if (opponent != null && _wait <= 0 && _ultimateWait <= 0 && facing && clear && distance <= WeiYanUltimateSettings.AiRange && actor.NextComboStep == 0 && actor.TryUseUltimate())
-                {
-                    _wait = actor.GetSkillDuration(WeiYanUltimateSettings.SkillId);
-                    _ultimateWait = WeiYanUltimateSettings.AiInterval;
-                }
-                else if (_wait <= 0 && facing && clear && canCleave && actor.TryUseSkill(WeiYanSkillSettings.GroundCleaveId))
-                {
-                    _wait = actor.GetSkillDuration(WeiYanSkillSettings.GroundCleaveId) + A.CleaveRecovery;
-                }
-                else if (_wait <= 0 && facing && clear && distance <= spacing + C.ArrivalTolerance && actor.TryUseBasicAttack())
-                    _wait = actor.GetSkillDuration(actor.ActiveSkill.Id) +
-                        (actor.NextComboStep == 0 ? C.ComboRecovery : C.AttackInterval);
-                else if (_wait <= 0 && facing && clear && canUseWave && actor.TryUseSkill(actor.Definition.SpecialSkill))
-                    _wait = actor.GetSkillDuration(actor.Definition.SpecialSkill) + A.WaveRecovery;
-                else if (_wait <= 0 && (distance > spacing || detour != Vector3.Zero) && elapsed > 0)
-                {
-                    running = distance > C.RunDistance;
-                    float speed = actor.GetMovementSpeed(running);
-                    // Stop at melee distance even when movement is fast or the frame is long.
-                    if(detour != Vector3.Zero){offset=detour;distance=offset.Length();spacing=0;}
-                    direction = offset.Normalized() * Mathf.Min(CharacterDefaults.Unit,
-                        (distance - spacing) / (speed * elapsed));
+                    _pendingDodgeCounter = false;
+                    CounterAttackCount++;
                 }
             }
-            else _rearEpisode = _rearPending = false;
+            actor.Simulate(delta, direction, running, rate);
+            return;
         }
+
+        if (distance <= C.ArrivalTolerance || distance > (actor.Battle == null ? C.DetectionRange : ArmySettings.ChaseRange))
+        {
+            if (actor.IsGuarding) actor.EndGuard();
+            _rearEpisode = _rearPending = false;
+            actor.Simulate(delta, direction, running, rate);
+            return;
+        }
+
+        float heading = Mathf.Atan2(offset.X, offset.Z);
+        float angle = Mathf.AngleDifference(actor.Heading, heading);
+        bool rearThreat = Mathf.Abs(angle) >= Mathf.DegToRad(A.RearAngleDegrees);
+        if (Mathf.Abs(angle) < Mathf.DegToRad(A.RearRearmAngleDegrees)) _rearEpisode = _rearPending = false;
+        else if (rearThreat && !_rearEpisode) { _rearEpisode = true; _rearPending = true; }
+
+        Vector3 detour = HorseDetour(actor, target, horse);
+        if (detour == Vector3.Zero) detour = HorseDetour(actor, target, otherHorse);
+        bool clear = detour == Vector3.Zero && HasLineOfSight(actor, target);
+
+        // 防御架势中的维持、弹反反击与格挡反击结算。
+        if (actor.IsGuarding)
+        {
+            HandleActiveGuard(actor, opponent, profile, elapsed, heading, distance, spacing, clear);
+            actor.Simulate(delta, direction, running, rate);
+            return;
+        }
+
+        // 保持已出手的招式与收招完整，不中途取消。
+        if (actor.IsActing || actor.IsCombatLocked) { actor.Simulate(delta, direction, running, rate); return; }
+
+        // 背后进入回身斩优先逻辑（保留原有无冷却即刻响应规则）。
+        bool inCounterRange = opponent?.IsMounted != true ||
+            (actor.GetSkill(WeiYanSkillSettings.TurnSlashId) is { } counter && distance <= counter.HitRange + reach);
+        if (_rearPending && rearThreat && clear && inCounterRange && actor.TryUseSkill(WeiYanSkillSettings.TurnSlashId))
+        {
+            _rearPending = false;
+            _wait = actor.GetSkillDuration(WeiYanSkillSettings.TurnSlashId) + A.TurnSlashRecovery;
+            actor.Simulate(delta, direction, running, rate);
+            return;
+        }
+
+        // 检测敌将正在挥击的正面威胁：按性格档案选择主动闪避或主动防御/完美格挡。
+        if (opponent != null && clear && TryReactToThreat(actor, opponent, profile, offset, heading, distance))
+        {
+            actor.Simulate(delta, direction, running, rate);
+            return;
+        }
+
+        actor.SetHeading(actor.Heading + Mathf.Clamp(angle, -A.TurnSpeed * elapsed, A.TurnSpeed * elapsed));
+        bool facing = Mathf.Abs(Mathf.AngleDifference(actor.Heading, heading)) <= C.FacingTolerance;
+        float cadence = profile.AttackCadenceScale * (actor.IsBerserk ? profile.BerserkCadenceScale : D.Unit);
+        bool canUseWave = distance >= A.WaveMinDistance && distance <= A.WaveMaxDistance &&
+            actor.GetSkill(actor.Definition.SpecialSkill) != null && actor.GetCooldownRemaining(actor.Definition.SpecialSkill) <= 0;
+        bool canCleave = distance >= A.CleaveMinDistance && distance <= A.CleaveMaxDistance && actor.NextComboStep == 0;
+
+        // 敌将破防时优先抢占专属重创窗口，不等待普通出招间隔。
+        if (opponent is { IsPostureBroken: true } && clear && actor.TryBeginGrievous())
+            _wait = actor.GetSkillDuration(actor.Definition.GrievousSkill) + C.AttackInterval * cadence;
+        else if (opponent != null && _wait <= 0 && _ultimateWait <= 0 && facing && clear && distance <= WeiYanUltimateSettings.AiRange && actor.NextComboStep == 0 && actor.TryUseUltimate())
+        {
+            _wait = actor.GetSkillDuration(WeiYanUltimateSettings.SkillId);
+            _ultimateWait = WeiYanUltimateSettings.AiInterval;
+        }
+        else if (_wait <= 0 && facing && clear && canCleave && actor.TryUseSkill(WeiYanSkillSettings.GroundCleaveId))
+        {
+            _wait = actor.GetSkillDuration(WeiYanSkillSettings.GroundCleaveId) + A.CleaveRecovery * (actor.IsBerserk ? profile.BerserkCadenceScale : D.Unit);
+        }
+        else if (profile.Personality == GeneralPersonality.GuanYu && _wait <= 0 && facing && clear &&
+                 distance <= profile.PreferredDistance + profile.SpacingTolerance && !string.IsNullOrEmpty(actor.Definition.HeavySkill) &&
+                 actor.TryUseSkill(actor.Definition.HeavySkill))
+        {
+            _wait = actor.GetSkillDuration(actor.Definition.HeavySkill) + C.ComboRecovery * cadence;
+        }
+        else if (_wait <= 0 && facing && clear && distance <= spacing + C.ArrivalTolerance && actor.TryUseBasicAttack())
+        {
+            float baseGap = actor.NextComboStep == 0 ? C.ComboRecovery : C.AttackInterval;
+            _wait = actor.GetSkillDuration(actor.ActiveSkill.Id) + Mathf.Max(G.MinAttackInterval, baseGap * cadence);
+        }
+        else if (_wait <= 0 && facing && clear && canUseWave && actor.TryUseSkill(actor.Definition.SpecialSkill))
+        {
+            _wait = actor.GetSkillDuration(actor.Definition.SpecialSkill) + A.WaveRecovery * (actor.IsBerserk ? profile.BerserkCadenceScale : D.Unit);
+        }
+        else if (elapsed > 0)
+        {
+            direction = ComputeLocomotion(actor, profile, offset, detour, distance, spacing, elapsed, out running);
+        }
+
         actor.Simulate(delta, direction, running, rate);
     }
 
-    // After an ejection the empty horse may stand between the two fighters.
-    // Follow the shortest visible route around its oriented body until the path clears.
+    // 处理防御架势中的完美格挡反击、普通格挡后反击与威胁解除后的收防时机。
+    private void HandleActiveGuard(CharacterActor actor, CharacterActor opponent, GeneralAiProfile profile,
+        float elapsed, float heading, float distance, float spacing, bool clear)
+    {
+        _guardHold = Mathf.Max(0f, _guardHold - elapsed);
+        actor.SetHeading(heading);
+        float guardCd = profile.GuardCooldown * (actor.IsBerserk ? profile.BerserkGuardCooldownScale : D.Unit);
+        float cadence = profile.AttackCadenceScale * (actor.IsBerserk ? profile.BerserkCadenceScale : D.Unit);
+
+        // 1. 完美格挡成功：在反击窗内立即打出高优先反击（敌将破防则直接专属重创）。
+        if (actor.PerfectParryCount > _parryCountAtGuardStart || actor.IsParryCounterWindow)
+        {
+            if (actor.HitStopRemaining > 0f) return;
+            _guardCooldown = guardCd;
+            bool countered = TryLaunchCounter(actor, opponent, clear, distance, spacing, cadence);
+            actor.EndGuard();
+            if (countered) return;
+            return;
+        }
+
+        // 2. 普通格挡接住攻击后，待敌招越过命中帧立即转入格挡反击。
+        bool blockedHit = actor.GuardBlockedCount > _blockCountAtGuardStart;
+        bool threatPassed = opponent == null || !opponent.IsActing || opponent.ActiveSkill == null ||
+            opponent.ActionPhase >= opponent.ActiveSkill.ImpactPhase + G.GuardReleasePostImpact;
+        if (blockedHit && (threatPassed || _guardHold <= G.BlockCounterDelay))
+        {
+            actor.EndGuard();
+            _guardCooldown = guardCd;
+            if (profile.CounterAfterBlock)
+                TryLaunchCounter(actor, opponent, clear, distance, spacing, cadence);
+            return;
+        }
+
+        // 3. 敌将取消攻击或防御持续时间耗尽时收防，缩短冷却避免白等。
+        if (_guardHold <= 0f || threatPassed)
+        {
+            actor.EndGuard();
+            _guardCooldown = guardCd * D.Half;
+        }
+    }
+
+    // 防御或完美格挡后发起反击：敌将破防优先重创，其次重击/普攻惩罚对手收招。
+    private bool TryLaunchCounter(CharacterActor actor, CharacterActor opponent, bool clear, float distance, float spacing, float cadence)
+    {
+        if (!clear) return false;
+        if (opponent is { IsPostureBroken: true } && actor.TryBeginGrievous())
+        {
+            CounterAttackCount++;
+            _wait = actor.GetSkillDuration(actor.Definition.GrievousSkill) + C.AttackInterval * cadence;
+            return true;
+        }
+        if (distance <= spacing + G.ThreatExtraRange)
+        {
+            bool started = (!string.IsNullOrEmpty(actor.Definition.HeavySkill) && actor.IsParryCounterWindow && actor.TryUseSkill(actor.Definition.HeavySkill))
+                || actor.TryUseBasicAttack();
+            if (started && actor.ActiveSkill != null)
+            {
+                CounterAttackCount++;
+                _wait = actor.GetSkillDuration(actor.ActiveSkill.Id) + Mathf.Max(G.MinAttackInterval, C.AttackInterval * cadence);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // 评估敌将正在进行的近战挥击威胁，按性格档案选择主动侧闪或主动格挡/定时完美格挡。
+    private bool TryReactToThreat(CharacterActor actor, CharacterActor opponent, GeneralAiProfile profile,
+        Vector3 offset, float heading, float distance)
+    {
+        if (!opponent.IsActing || opponent.ActiveSkill == null || !opponent.ActiveSkill.DealsDamage) return false;
+        var skill = opponent.ActiveSkill;
+        if (opponent.ActionPhase < profile.GuardReactMinPhase || opponent.ActionPhase >= skill.ImpactPhase) return false;
+
+        float threatRange = opponent.SkillRange(skill) + actor.HitRadius + G.ThreatExtraRange;
+        if (distance > threatRange) return false;
+
+        Vector3 oppForward = opponent.GlobalBasis * Vector3.Back.Rotated(Vector3.Up, opponent.Heading);
+        oppForward.Y = 0f;
+        Vector3 toSelf = -offset;
+        if (skill.HitArcDegrees < G.WideArcDegrees && oppForward.LengthSquared() > DodgeSettings.DirectionEpsilon && toSelf.LengthSquared() > DodgeSettings.DirectionEpsilon)
+        {
+            if (oppForward.Normalized().AngleTo(toSelf.Normalized()) > Mathf.DegToRad(G.ThreatFacingDegrees))
+                return false;
+        }
+
+        float skillDuration = opponent.GetSkillDuration(skill.Id);
+        float timeToImpact = Mathf.Max(0f, (skill.ImpactPhase - opponent.ActionPhase) * skillDuration);
+        bool lowPostureHeavyThreat = skill.ImpactWeight == ImpactWeight.Heavy && actor.PostureRatio < profile.MinPostureRatioToGuard;
+
+        // 优先闪避型性格（如赵云）或架势危急面对重击时，在无敌帧覆盖命中帧的最佳窗口主动侧闪并预置反击。
+        if ((profile.PreferDodge || lowPostureHeavyThreat) && _dodgeCooldown <= 0f && actor.CanDodge)
+        {
+            actor.SetHeading(heading);
+            if (timeToImpact > DodgeSettings.InvulnerableDuration * G.DodgeInvulnLeadRatio) return true;
+            Vector3 forward = offset.Normalized();
+            float sideSign = (_defenseCounter % 2 == 0) ? D.Unit : -D.Unit;
+            Vector3 lateral = new Vector3(-forward.Z, 0f, forward.X) * sideSign;
+            if (actor.TryDodge(lateral))
+            {
+                _dodgeCooldown = profile.DodgeCooldown;
+                _pendingDodgeCounter = true;
+                ActiveDodgeCount++;
+                _defenseCounter++;
+                return true;
+            }
+        }
+
+        // 主动防御 / 定时完美格挡：按周期交替使用提前普通格挡与命中瞬间弹反，兼具压迫感与可读性。
+        if (_guardCooldown > 0f || actor.MaxPosture <= 0f || actor.PostureRatio < profile.MinPostureRatioToGuard) return false;
+
+        bool parryTurn = profile.ParryCycleInterval > 0 && (_defenseCounter % profile.ParryCycleInterval == profile.ParryCycleInterval - 1);
+        if (parryTurn)
+        {
+            actor.SetHeading(heading);
+            if (timeToImpact > profile.ParryLeadSeconds) return true;
+            if (timeToImpact < G.ParryMinImpactLead) return false;
+            if (!actor.BeginGuard()) return false;
+            _guardHold = profile.GuardHoldDuration;
+            _blockCountAtGuardStart = actor.GuardBlockedCount;
+            _parryCountAtGuardStart = actor.PerfectParryCount;
+            ActiveGuardCount++;
+            ActiveParryAttemptCount++;
+            _defenseCounter++;
+            return true;
+        }
+
+        actor.SetHeading(heading);
+        if (!actor.BeginGuard(allowParry: false)) return false;
+        _guardHold = Mathf.Max(profile.GuardHoldDuration, timeToImpact + G.BlockCounterDelay);
+        _blockCountAtGuardStart = actor.GuardBlockedCount;
+        _parryCountAtGuardStart = actor.PerfectParryCount;
+        ActiveGuardCount++;
+        _defenseCounter++;
+        return true;
+    }
+
+    // 结合性格的期望间距与游走权重计算本帧移动方向，保留无游走性格的停顿站位。
+    private Vector3 ComputeLocomotion(CharacterActor actor, GeneralAiProfile profile, Vector3 offset, Vector3 detour,
+        float distance, float spacing, float elapsed, out bool running)
+    {
+        running = false;
+        float preferred = Mathf.Max(spacing, profile.PreferredDistance);
+        if (detour != Vector3.Zero)
+        {
+            if (_wait > 0f) return Vector3.Zero;
+            running = distance > profile.ChaseRunDistance;
+            float speed = actor.GetMovementSpeed(running);
+            return detour.Normalized() * Mathf.Min(D.Unit, detour.Length() / (speed * elapsed));
+        }
+
+        // 游走/控距型性格（如关羽、赵云、刘备）在攻击间隔中拉扯距离或侧向游走。
+        if (profile.StrafeWeight > 0f)
+        {
+            Vector3 radial = offset.Normalized();
+            Vector3 lateral = new Vector3(-radial.Z, 0f, radial.X) * (Mathf.Sin(_strafeClock * G.DodgeLateralSignSwitch) >= 0f ? D.Unit : -D.Unit);
+            if (distance < preferred - profile.SpacingTolerance && _wait > 0f)
+                return (-radial * D.Half + lateral * profile.StrafeWeight).Normalized();
+            if (_wait > 0f && distance <= preferred + profile.SpacingTolerance)
+                return lateral * profile.StrafeWeight;
+        }
+
+        if (_wait <= 0f && distance > spacing)
+        {
+            running = distance > profile.ChaseRunDistance;
+            float speed = actor.GetMovementSpeed(running);
+            return offset.Normalized() * Mathf.Min(D.Unit, (distance - spacing) / (speed * elapsed));
+        }
+        return Vector3.Zero;
+    }
+
+    // 落马后若空马挡在双方之间，沿马身外扩包围盒角点选择最短可见绕行路线。
     internal static Vector3 HorseDetour(CharacterActor actor, Node3D target, HorseMount horse)
     {
         if (horse == null || !horse.Visible || horse.Rider != null) return Vector3.Zero;

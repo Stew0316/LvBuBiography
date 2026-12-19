@@ -1,0 +1,130 @@
+{
+  "enabled": true,
+  "spear": {
+    "name": "ZhaoYun_Spear",
+    "shaft_point": [-0.6660, -0.4540, 1.0000],
+    "shaft_axis": [0.0000, 0.0000, 1.0000],
+    "shaft_radius": 0.0414,
+    "shaft_bridge_z": [0.28, 1.32],
+    "shaft_sides": 36,
+    "shaft_rings": 24,
+    "upper_cut_z": 1.275,
+    "upper_max_x": -0.520,
+    "lower_cut_z": 0.320,
+    "lower_max_axis_dist": 0.085,
+    "lower_max_y": -0.320,
+    "shaft_color": [0.055, 0.062, 0.078, 1.0],
+    "shaft_metallic": 0.35,
+    "shaft_roughness": 0.44
+  },
+  "right_hand_trim": {
+    "bisect_plane_co": [-0.562, -0.395, 1.005],
+    "bisect_plane_no": [-0.97, -0.18, -0.12],
+    "max_x": -0.520,
+    "z_range": [0.300, 1.290],
+    "max_y": -0.220
+  },
+  "left_hand_trim": {
+    "apose_wrist_only": true,
+    "cuff_plane_co": [0.656, -0.285, 0.968],
+    "cuff_plane_no": [0.64, -0.46, -0.61],
+    "x_range": [0.550, 0.950],
+    "z_range": [0.680, 1.060],
+    "waist_x_knots": [0.140, 0.430],
+    "waist_y_cut": [-0.405, -0.265],
+    "waist_patch_smooth_passes": 0,
+    "waist_patch_smooth_strength": 0.0
+  },
+  "skin": {
+    "base": [0.890, 0.460, 0.225],
+    "light": [0.960, 0.585, 0.330],
+    "blush": [0.840, 0.355, 0.170],
+    "crease": [0.610, 0.260, 0.130],
+    "nail": [0.975, 0.700, 0.495],
+    "roughness": 0.60
+  },
+  "anatomy": {
+    "wrist_inset": -0.056,
+    "wrist_radius_y": 0.044,
+    "wrist_radius_z": 0.054,
+    "palm_length": 0.088,
+    "palm_half_width": 0.074,
+    "palm_half_thick": 0.038,
+    "thenar_bulge": 0.038,
+    "hypo_bulge": 0.022,
+    "palm_knuckle_bump": 0.008,
+    "palm_rings": 18,
+    "palm_segs": 32,
+    "finger_rings": 32,
+    "finger_dome_rings": 5,
+    "finger_segs": 20,
+    "joint_style": {
+      "joint_sharpness": 0.014,
+      "finger_squircle_p": 3.4,
+      "knuckle_dorsal_boost": 0.06,
+      "knuckle_side_boost": 0.02,
+      "inter_joint_waist": 0.015,
+      "finger_side_ao": 0.36
+    },
+    "fingers": [
+      {"name": "index",  "z_off":  0.054, "x_off":  0.006, "length": 0.104, "r_base": 0.0205, "r_tip": 0.0182},
+      {"name": "middle", "z_off":  0.018, "x_off":  0.008, "length": 0.110, "r_base": 0.0212, "r_tip": 0.0188},
+      {"name": "ring",   "z_off": -0.018, "x_off":  0.003, "length": 0.104, "r_base": 0.0202, "r_tip": 0.0180},
+      {"name": "pinky",  "z_off": -0.052, "x_off": -0.004, "length": 0.094, "r_base": 0.0186, "r_tip": 0.0164}
+    ],
+    "thumb": {
+      "root": [0.022, 0.018, 0.044],
+      "length": 0.082,
+      "r_base": 0.0235,
+      "r_tip": 0.0192
+    }
+  },
+  "right_hand": {
+    "name": "ZhaoYun_Hand_R",
+    "scale": 1.18,
+    "wrist_pos": [-0.606, -0.402, 0.992],
+    "forward_dir": [-0.94, -0.34, -0.02],
+    "up_axis": [0.0000, 0.0000, 1.0000],
+    "finger_length_scale": 1.25,
+    "finger_radius_scale": 1.05,
+    "finger_z_tilt_per_x": -0.10,
+    "finger_angles_deg": [
+      [58.0, 66.0, 62.0,  2.5],
+      [60.0, 66.0, 62.0,  0.5],
+      [60.0, 68.0, 62.0, -1.5],
+      [58.0, 64.0, 58.0, -3.5]
+    ],
+    "thumb_root": [0.008, 0.042, 0.066],
+    "thumb_dir": [0.22, 0.90, 0.36],
+    "thumb_bend": [0.14, -0.32, -0.94],
+    "thumb_length": 0.082,
+    "thumb_radius_scale": 1.04,
+    "thumb_flex_deg": [68.0, 30.0]
+  },
+  "left_hand": {
+    "name": "ZhaoYun_Hand_L",
+    "scale": 0.96,
+    "wrist_pos": [0.664, -0.292, 0.960],
+    "forward_dir": [0.58, -0.42, -0.70],
+    "up_axis": [-0.88, -0.45, -0.15],
+    "finger_length_scale": 0.95,
+    "finger_radius_scale": 0.98,
+    "finger_angles_deg": [
+      [10.0, 22.0, 16.0,  11.0],
+      [14.0, 26.0, 18.0,   3.5],
+      [20.0, 30.0, 20.0,  -4.0],
+      [26.0, 34.0, 22.0, -11.5]
+    ],
+    "thumb_root": [0.036, 0.018, 0.034],
+    "thumb_length": 0.082,
+    "thumb_radius_scale": 0.96,
+    "thumb_yaw_deg": 44.0,
+    "thumb_pitch_deg": 18.0,
+    "thumb_flex_deg": [16.0, 22.0]
+  },
+  "render_hand_views": [
+    {"name": "Hand_R", "focus": [-0.666, -0.454, 0.992], "direction": [0.15, -1.0, 0.08], "camera_scale": 0.42},
+    {"name": "Hand_L", "focus": [0.735, -0.365, 0.865], "direction": [-0.15, -1.0, 0.12], "camera_scale": 0.44},
+    {"name": "LeftWaistGap", "focus": [0.540, -0.250, 0.920], "direction": [0.25, -1.0, 0.08], "camera_scale": 0.85}
+  ]
+}

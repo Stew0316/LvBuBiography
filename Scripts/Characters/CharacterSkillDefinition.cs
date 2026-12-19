@@ -11,6 +11,8 @@ public partial class CharacterSkillDefinition : Resource
     [Export] public float Damage { get; set; }
     [Export] public float PostureDamage { get; set; }
     [Export] public ImpactWeight ImpactWeight { get; set; }
+    // 招式霸体区间内生效的霸体等级（默认重霸体，大招与专属重创可设为绝对霸体）。
+    [Export] public ArmorTier ArmorTier { get; set; } = ArmorTier.HeavyArmor;
     [Export] public float ArmorStartPhase { get; set; }
     [Export] public float ArmorEndPhase { get; set; }
     [Export] public string Id { get; set; } = string.Empty;

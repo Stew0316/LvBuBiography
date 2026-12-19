@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "zhaoyun_whirl_sweep"
+DisplayName = "回风扫月"
+Animation = &"ZhaoYunWhirlSweep"
+CooldownSeconds = 8.0
+Damage = 120.0
+PostureDamage = 68.0
+ImpactWeight = 2
+ArmorTier = 2
+ArmorStartPhase = 0.14
+ArmorEndPhase = 0.76
+TrailStartPhase = 0.18
+TrailEndPhase = 0.78
+ImpactPhase = 0.46
+HitKind = 1
+HitRange = 3.55
+HitArcDegrees = 360.0
+HitHeight = 3.0
+AdvanceDistance = 0.25
+AdvanceStartPhase = 0.20
+AdvanceEndPhase = 0.55
+ShowImpactRing = true
+BladeWave = false

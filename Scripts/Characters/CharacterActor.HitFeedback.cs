@@ -11,9 +11,8 @@ public partial class CharacterActor
     public float HitStopRemaining { get; private set; }
     public float HitStunRemaining => _hitStunRemaining;
     public bool IsCombatLocked => IsMounted || IsPostureBroken || IsRecoveringFromFall || IsDrinking || IsDodging || IsChargingHeavy || IsCapturedByCombo || HitStopRemaining > 0 || _hitStunRemaining > 0;
-    public bool HasImpactArmor => IsGrievousStriking || (Definition.HasWarGodUltimate && IsUltimateSequence) || (ActiveSkill != null &&
-        ActiveSkill.ArmorEndPhase > ActiveSkill.ArmorStartPhase &&
-        ActionPhase >= ActiveSkill.ArmorStartPhase && ActionPhase <= ActiveSkill.ArmorEndPhase);
+    // 返回是否具备重霸体或以上抗打断等级，兼容旧有霸体查询逻辑。
+    public bool HasImpactArmor => CurrentArmorTier >= ArmorTier.HeavyArmor;
     public event Action<DamageInfo> HitLanded;
     public int ReceivedHitCount { get; private set; }
     private CharacterHitFeedback _hitFeedback;
@@ -22,15 +21,17 @@ public partial class CharacterActor
     private Vector3 _nudgeRemaining;
     private float _knockDistance = C.KnockbackDistance, _knockDuration = C.KnockbackDuration;
 
-    // 同步暂停或恢复受击、技能、闪避与重击蓄力音效。
+    // 同步暂停或恢复受击、技能、闪避、狂暴与重击蓄力音效。
     public void PauseCombatAudio(bool paused)
     {
         _hitFeedback?.SetAudioPaused(paused);
         _groundCleaveFx?.SetAudioPaused(paused);
         _wolfFx?.SetAudioPaused(paused);
+        _zhaoYunUltimateFx?.SetAudioPaused(paused);
         _dodgeFx?.SetAudioPaused(paused);
         _heavyChargeFx?.SetAudioPaused(paused);
         _guardClashFx?.SetAudioPaused(paused);
+        _berserkAura?.SetAudioPaused(paused);
     }
 
     // 命中后按有效目标恢复架势，并播放已有的命中停顿和反馈。
@@ -59,16 +60,18 @@ public partial class CharacterActor
             return;
         }
         bool unseat = IsDefeated;
+        ArmorTier armorTier = CurrentArmorTier;
+        bool armorResisted = !IsDefeated && ArmorResists(hit);
         HitStopRemaining = Mathf.Max(HitStopRemaining, hit.Weight == ImpactWeight.Heavy ? C.HeavyStop : C.LightStop);
-        if (!IsDefeated && !IsGrievousStriking && hit.Reaction == HitReaction.ComboHold && hit.Attacker is CharacterActor captor && GodotObject.IsInstanceValid(captor))
+        if (!IsDefeated && !IsGrievousStriking && armorTier < ArmorTier.Unbreakable && hit.Reaction == HitReaction.ComboHold && hit.Attacker is CharacterActor captor && GodotObject.IsInstanceValid(captor))
         {
             InterruptAction(); _comboCaptor = captor;
             _hitStunRemaining = _knockRemaining = 0;
         }
-        else if (!IsDefeated && ((hit.Reaction == HitReaction.ComboFinish && !IsGrievousStriking) ||
-            (hit.Weight == ImpactWeight.Heavy && !IsCapturedByCombo && !HasImpactArmor && _staggerGrace <= 0 && _hitStunRemaining <= 0)))
+        else if (!IsDefeated && !armorResisted && ((hit.Reaction == HitReaction.ComboFinish && !IsGrievousStriking) ||
+            (hit.Weight == ImpactWeight.Heavy && !IsCapturedByCombo && _staggerGrace <= 0 && _hitStunRemaining <= 0)))
         {
-            unseat = IsMounted && hit.Weight == ImpactWeight.Heavy && hit.Damage >= Mount.Profile.Stability && !HasImpactArmor;
+            unseat = IsMounted && hit.Weight == ImpactWeight.Heavy && hit.Damage >= Mount.Profile.Stability && !armorResisted;
             InterruptAction();
             var push = hit.Knockback ?? (hit.Reaction == HitReaction.ComboFinish
                 ? new HitKnockback(hit.Direction, WeiYanUltimateSettings.FinalKnockback, WeiYanUltimateSettings.FinalKnockDuration, WeiYanUltimateSettings.FinalStun)
@@ -81,9 +84,10 @@ public partial class CharacterActor
             _knockRemaining = _knockDuration;
             _knockDirection = new Vector3(push.Direction.X, 0, push.Direction.Z).Normalized();
         }
+        if (armorResisted) NotifyArmoredHit(armorTier, hit.Position);
         Mount?.ReactToRiderHit(MountedMovementLocked);
         if (unseat) Mount?.TryUnseat(hit.Direction);
-        _hitFeedback?.Receive(hit);
+        _hitFeedback?.Receive(hit, armorResisted ? ArmorRecoilScale(armorTier) : D.Unit);
     }
 
     // 攻击被敌方完美格挡时触发短暂失衡与后退，霸体或已破防状态不覆盖当前动作。
@@ -111,6 +115,7 @@ public partial class CharacterActor
         CancelGuard(clearHeld: false);
         _hitFeedback?.RestorePose();
         CancelWolfUltimate();
+        CancelZhaoYunUltimate();
         CancelDodge();
         ClearGrievous();
         ActiveSkill = null; _basicAttackQueued = false; _nextComboIndex = 0; _lastComboStep = 0; _deriveWindow = 0f;
@@ -185,5 +190,6 @@ public partial class CharacterActor
         _hitFeedback?.Clear();
         _groundCleaveFx?.Cancel();
         _wolfFx?.Clear();
+        _zhaoYunUltimateFx?.Clear();
     }
 }

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "zhaoyun_combo_finisher"
+DisplayName = "四式 · 龙胆穿心"
+Animation = &"ZhaoYunComboFinisher"
+PlaybackSpeed = 1.0
+TrailStartPhase = 0.28
+TrailEndPhase = 0.70
+ImpactPhase = 0.50
+HitKind = 0
+Damage = 68.0
+PostureDamage = 42.0
+ImpactWeight = 2
+HitRange = 3.10
+HitArcDegrees = 88.0
+ShowImpactRing = true
+BladeWave = false
+AdvanceDistance = 0.55
+AdvanceStartPhase = 0.28
+AdvanceEndPhase = 0.56

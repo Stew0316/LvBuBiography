@@ -1,0 +1,12 @@
+{
+  "model": "res://Resource/Characters/WeiYan/WeiYan.glb",
+  "output": "res://Resource/Animations/WeiYanSkills.tres",
+  "clip": "WeiYanGuard",
+  "duration": 0.72,
+  "sample_fps": 60,
+  "keys": [
+    [0.00, "WeiYanDiagonal", 0.24],
+    [0.36, "WeiYanDiagonal", 0.29],
+    [0.72, "WeiYanDiagonal", 0.24]
+  ]
+}

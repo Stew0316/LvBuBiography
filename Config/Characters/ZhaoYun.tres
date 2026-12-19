@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="CharacterDefinition" load_steps=17 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterDefinition.cs" id="1"]
+[ext_resource type="PackedScene" path="res://Resource/Characters/ZhaoYun/ZhaoYun.glb" id="2"]
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="3"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunThrust.tres" id="4"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunUppercut.tres" id="5"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunSweep.tres" id="6"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunComboFinisher.tres" id="7"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunHeavyStrike.tres" id="8"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunChargedHeavy.tres" id="9"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunDeriveSweep.tres" id="10"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunFourThrust.tres" id="11"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunDragonCharge.tres" id="12"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunWhirlSweep.tres" id="13"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunTornado.tres" id="14"]
+[ext_resource type="Resource" path="res://Config/Characters/Skills/ZhaoYunSkySlam.tres" id="15"]
+[ext_resource type="Resource" path="res://Config/Mounts/Profiles/ZhaoYeYuShiZi.tres" id="16_mount"]
+
+[resource]
+script = ExtResource("1")
+DefaultMount = ExtResource("16_mount")
+DisplayName = "赵云"
+MaxHealth = 920.0
+Might = 95.0
+Defense = 78.0
+MaxPosture = 240.0
+Tenacity = 72.0
+BreakPower = 82.0
+PostureRecovery = 15.0
+AiPersonality = 0
+Defeat = 0
+Model = ExtResource("2")
+ModelScale = 1.0
+SourceFoot = Vector3(0, 0, 0)
+SourceForward = Vector3(0, 0, 1)
+WeaponBone = &"Weapon"
+SourceBladeTip = Vector3(-0.666, 2.79, 0.454)
+UseRightHand = false
+BladeInnerRatio = 0.78
+IdleAnimation = &"Idle"
+WalkAnimation = &"Walk"
+RunAnimation = &"Run"
+ChargeAnimation = &"ZhaoYunChargeHold"
+GuardAnimation = &"ZhaoYunGuard"
+SourceWalkSpeed = 1.72
+SourceRunSpeed = 3.4
+WalkAnimationMaxSpeed = 1.4
+RunAnimationMaxSpeed = 1.3
+ColliderRadius = 0.7
+ColliderHeight = 2.2
+BasicCombo = Array[String](["zhaoyun_thrust", "zhaoyun_uppercut", "zhaoyun_sweep", "zhaoyun_combo_finisher"])
+HeavySkill = "zhaoyun_heavy_strike"
+ChargedHeavySkill = "zhaoyun_charged_heavy"
+DeriveSweepSkill = "zhaoyun_derive_sweep"
+DeriveSlamSkill = "zhaoyun_four_thrust"
+SpecialSkill = "zhaoyun_tornado"
+UltimateSkill = "zhaoyun_sky_slam"
+Skills = Array[ExtResource("3")]([ExtResource("4"), ExtResource("5"), ExtResource("6"), ExtResource("7"), ExtResource("8"), ExtResource("9"), ExtResource("10"), ExtResource("11"), ExtResource("12"), ExtResource("13"), ExtResource("14"), ExtResource("15")])

@@ -34,41 +34,47 @@ public partial class LvBu3DPreview
         _weiYan.HitLanded+=OnCombatHit;
         _weiYan.PostureBroken+=OnPostureBreak;
         _weiYan.GrievousLanded+=OnGrievousLanded;
+        _weiYan.BerserkEntered+=()=>TriggerCombatKick(BerserkFxSettings.TriggerShake);
     }
 
     private CharacterActor Companion=>_weiYan==null?null:(_actor==_weiYan?_lvBu:_weiYan);
 
-    // 混战和双骑中固定操控吕布，其他模式仍可换将。
+    // 混战和双骑中固定操控吕布，其他模式按吕布、魏延、赵云轮换换将。
     private void SwitchCharacter()
     {
         if(_armyMode || _duel || _weiYan==null || _actor.IsActing || _actor.IsCombatLocked)return;
         _actor.Velocity=Vector3.Zero;
-        _actor=Companion;
+        _actor=NextPlayableActor();
+        if(_actor==_zhaoYun && _zhaoYun!=null)_zhaoYun.Visible=true;
         _demo=false;_demoTime=0;_demoAttack=-1;
-        _fx?.Clear();_bladeFx?.Clear();UpdateCamera();UpdateCharacterControls();
+        _fx?.Clear();_bladeFx?.Clear();_zhaoYunFx?.Clear();UpdateCamera();UpdateCharacterControls();
     }
 
-    // 群战与双骑对练各自保留魏延的开关状态。
+    // 群战与双骑对练各自保留魏延的开关状态，并同步演武场赵云的自动演练。
     private void SimulateCompanion(float delta,float rate)
     {
         if(_duel && _weiYan.IsMounted)
         {
             _cavalryAi.Simulate(_enemyHorse,_lvBu,_horse,delta,rate,OpponentEnabled && !_demo);
+            SimulateZhaoYun(delta,rate);
             return;
         }
         if(_duel)_enemyHorse.Simulate(delta,Vector3.Zero,false,false,rate);
-        if(Companion==_weiYan && _weiYan!=null)
-            _weiYanAi.Simulate(_weiYan,_soldiers?.Battle?.WeiTarget() ?? _lvBu,delta,rate,OpponentEnabled && !_demo,_horse,_duel?_enemyHorse:null);
-        else Companion?.Simulate(delta,Vector3.Zero,false,rate);
+        if(_actor!=_weiYan && _weiYan!=null)
+            _weiYanAi.Simulate(_weiYan,_soldiers?.Battle?.WeiTarget() ?? _actor,delta,rate,OpponentEnabled && !_demo,_horse,_duel?_enemyHorse:null);
+        if(_actor!=_lvBu && _lvBu!=null)
+            _lvBu.Simulate(delta,Vector3.Zero,false,rate);
+        SimulateZhaoYun(delta,rate);
     }
 
-    // 重置两位武将并按当前演武模式选择魏延的站位。
+    // 重置演武场各武将并按当前演武模式选择站位。
     private void ResetCompanion()
     {
         if(_weiYan==null)return;
         _weiYanAi.Reset();
         _lvBu.ResetActor(_armyMode?ArmySettings.GeneralStart:C.Start,_armyMode?Mathf.Pi*C.Half:C.Heading);
         _weiYan.ResetActor(CompanionStart,_armyMode?-Mathf.Pi*C.Half:C.Heading);
+        ResetZhaoYun();
         UpdateCamera();
     }
 
@@ -88,21 +94,25 @@ public partial class LvBu3DPreview
         _dodgeButton.Disabled=_paused || !_actor.CanDodge;
         _dodgeButton.Text=_actor.DodgeCooldownRemaining>0?Localization.Format(L.DodgeCooldown,_actor.DodgeCooldownRemaining):Localization.Tr(L.DodgeLabel);
         bool isWeiYan=_actor==_weiYan;
+        bool isZhaoYun=_actor==_zhaoYun;
         bool hasNewSkills=_actor.GetSkill(LvBuSkillSettings.SweepId)!=null;
-        _attackButton.Text=isWeiYan?Localization.Tr(L.WeiYanAttackButton):Localization.TrText(SlashLabel);
-        _thunderButton.Text=isWeiYan?Localization.Tr(L.WeiYanSkillButton):Localization.Tr(hasNewSkills?L.LvBuThunderButton:L.CourtyardThunder);
+        _attackButton.Text=isZhaoYun?Localization.Tr(L.ZhaoYunAttackButton):isWeiYan?Localization.Tr(L.WeiYanAttackButton):Localization.TrText(SlashLabel);
+        _thunderButton.Text=isZhaoYun?Localization.Tr(L.ZhaoYunTornadoButton):isWeiYan?Localization.Tr(L.WeiYanSkillButton):Localization.Tr(hasNewSkills?L.LvBuThunderButton:L.CourtyardThunder);
         UpdateOrdinarySkillButton(_sweepButton,LvBuSkillSettings.SweepId,L.LvBuSweepButton);
         UpdateOrdinarySkillButton(_dashButton,LvBuSkillSettings.DashId,L.LvBuDashButton);
         UpdateOrdinarySkillButton(_turnSlashButton,WeiYanSkillSettings.TurnSlashId,L.WeiYanTurnSlashButton);
         UpdateOrdinarySkillButton(_groundCleaveButton,WeiYanSkillSettings.GroundCleaveId,L.WeiYanGroundCleaveButton);
-        _helpLabel.Text=_armyMode?Localization.Tr(L.ArmyActions):isWeiYan?Localization.Tr(L.WeiYanHelp):hasNewSkills?Localization.Tr(L.LvBuHelp):Localization.TrText(HelpText);
+        UpdateOrdinarySkillButton(_zyChargeButton,ZhaoYunUltimateSettings.DragonChargeId,L.ZhaoYunDragonChargeButton);
+        UpdateOrdinarySkillButton(_zyWhirlButton,ZhaoYunUltimateSettings.WhirlSweepId,L.ZhaoYunWhirlSweepButton);
+        _helpLabel.Text=_armyMode?Localization.Tr(L.ArmyActions):isZhaoYun?Localization.Tr(L.ZhaoYunHelp):isWeiYan?Localization.Tr(L.WeiYanHelp):hasNewSkills?Localization.Tr(L.LvBuHelp):Localization.TrText(HelpText);
         _ultimateButton.Visible=_rageBar.Visible=_actor.SupportsUltimate;
         _ultimateButton.Disabled=_paused || !_actor.CanUseUltimate;
-        _ultimateButton.Text=isWeiYan ? (_actor.Rage>=WarGodSettings.MaxRage?Localization.Tr(L.WeiYanUltReady):Localization.Format(L.WeiYanUltRageFormat,_actor.Rage,WarGodSettings.MaxRage)) :
+        _ultimateButton.Text=isZhaoYun ? (_actor.Rage>=WarGodSettings.MaxRage?Localization.Tr(L.ZhaoYunUltReady):Localization.Format(L.ZhaoYunUltRageFormat,_actor.Rage,WarGodSettings.MaxRage)) :
+            isWeiYan ? (_actor.Rage>=WarGodSettings.MaxRage?Localization.Tr(L.WeiYanUltReady):Localization.Format(L.WeiYanUltRageFormat,_actor.Rage,WarGodSettings.MaxRage)) :
             _actor.IsUltimateActive?Localization.Format(L.WarGodDurationFormat,_actor.UltimateRemaining):
             _actor.Rage>=WarGodSettings.MaxRage?Localization.Tr(L.WarGodReady):Localization.Format(L.WarGodRageFormat,_actor.Rage,WarGodSettings.MaxRage);
         if(_rageBar.GetThemeStylebox(WarGodSettings.FillStyle) is StyleBoxFlat rageFill)
-            rageFill.BgColor=isWeiYan?WeiYanUltimateSettings.RageColor:WarGodAuraSettings.Accent;
+            rageFill.BgColor=isZhaoYun?ZhaoYunUltimateSettings.RageColor:isWeiYan?WeiYanUltimateSettings.RageColor:WarGodAuraSettings.Accent;
         _rageBar.Value=_actor.IsUltimateActive?_actor.UltimateRemaining/WarGodSettings.Duration*WarGodSettings.MaxRage:_actor.Rage;
         float cooldown=_actor.GetCooldownRemaining(_actor.Definition.SpecialSkill);
         if(cooldown>0)_thunderButton.Text=Localization.Format(L.BattleCooldownFormat,_thunderButton.Text,cooldown);
@@ -120,7 +130,7 @@ public partial class LvBu3DPreview
             _aiHelp.Text=Localization.Tr(_armyMode?L.ArmyHelp:_actor.IsMounted?L.MountedCombatHelp:L.BattleHelp);
         }
         _skinButton.Disabled=_actor.Definition.DefaultSkin==null;
-        _characterSubtitle.Text=isWeiYan?Localization.Tr(L.WeiYanSubtitle):Localization.TrText(PreviewSubtitle);
+        _characterSubtitle.Text=isZhaoYun?Localization.Tr(L.ZhaoYunSubtitle):isWeiYan?Localization.Tr(L.WeiYanSubtitle):Localization.TrText(PreviewSubtitle);
         _status.Text+=Localization.Tr(L.CourtyardStatusSeparator)+Localization.Format(L.BattleHealthFormat,Localization.TrText(_actor.Definition.DisplayName),Mathf.Ceil(_actor.Health),_actor.Definition.MaxHealth);
         if(_actor.IsDefeated)_status.Text+=Localization.Tr(L.CourtyardStatusSeparator)+Localization.Tr(L.BattleDefeated);
         UpdateRidingControls();UpdateHorseStats();

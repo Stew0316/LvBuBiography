@@ -47,12 +47,13 @@ public partial class CharacterHitFeedback : Node3D
         RebuildShells();
     }
 
-    // 普通命中、破防与重创音效一起随战斗暂停。
+    // 普通命中、破防、重创与霸体音效一起随战斗暂停。
     public void SetAudioPaused(bool paused)
     {
         if (_sound != null) _sound.StreamPaused = paused;
         if (_breakSound != null) _breakSound.StreamPaused = paused;
         PauseGrievousAudio(paused);
+        PauseArmorAudio(paused);
     }
 
     public void RebuildShells()
@@ -70,12 +71,13 @@ public partial class CharacterHitFeedback : Node3D
         }
     }
 
-    public void Receive(DamageInfo hit)
+    // 应用受击闪白、方向性上身受挫与火花，支持按霸体等级缩放受挫幅度。
+    public void Receive(DamageInfo hit, float recoilScale = D.Unit)
     {
         bool heavy = hit.Weight == ImpactWeight.Heavy;
         _flashLife = heavy ? C.HeavyFlash : C.LightFlash; _flash = _flashLife;
         _recoilLife = heavy ? C.HeavyRecoil : C.LightRecoil; _recoil = _recoilLife;
-        _lean = Mathf.DegToRad(heavy ? C.HeavyLeanDegrees : C.LightLeanDegrees);
+        _lean = Mathf.DegToRad(heavy ? C.HeavyLeanDegrees : C.LightLeanDegrees) * recoilScale;
         _recoilDirection = hit.Direction;
         ShowContact(hit); UpdateFlash();
         if(Actor.IsMounted)Actor.RefreshMountedCombatPose();
@@ -108,6 +110,7 @@ public partial class CharacterHitFeedback : Node3D
             DrawPostureBreakMesh();
         }
         AdvanceGrievous(elapsed);
+        AdvanceArmor(elapsed);
         _flash = Mathf.Max(0, _flash - elapsed); _recoil = Mathf.Max(0, _recoil - elapsed);
         foreach (var burst in _bursts) burst.Age += elapsed;
         _bursts.RemoveAll(b => b.Age >= C.BurstLife);
@@ -154,6 +157,7 @@ public partial class CharacterHitFeedback : Node3D
     {
         ClearPostureBreak();
         ClearGrievous();
+        ClearArmor();
         RestorePose(); _flash = _recoil = 0; _bursts.Clear(); _mesh.ClearSurfaces();
         _sound?.Stop(); if (_flashMaterial != null) UpdateFlash();
     }

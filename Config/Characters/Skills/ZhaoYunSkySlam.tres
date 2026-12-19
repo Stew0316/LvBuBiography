@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "zhaoyun_sky_slam"
+DisplayName = "惊龙坠"
+Animation = &"ZhaoYunSkySlam"
+CooldownSeconds = 0.0
+Damage = 340.0
+PostureDamage = 210.0
+ImpactWeight = 2
+ArmorTier = 3
+ArmorStartPhase = 0.0
+ArmorEndPhase = 0.86
+TrailStartPhase = 0.45
+TrailEndPhase = 0.62
+ImpactPhase = 1.0
+HitKind = 1
+HitRange = 4.80
+HitArcDegrees = 360.0
+HitHeight = 4.5
+StopAdvanceOnCollision = false
+ShowImpactRing = false
+BladeWave = false

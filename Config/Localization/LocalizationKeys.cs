@@ -48,6 +48,7 @@ public static class LocalizationKeys
     public const string CharacterLvBu = "character.lvbu";
     public const string CharacterLvBuFarmer = "character.lvbu_farmer";
     public const string CharacterWeiYan = "character.weiyan";
+    public const string CharacterZhaoYun = "character.zhaoyun";
     public const string SkinLvBuClassic = "skin.lvbu_classic";
     public const string SkinLvBuFarmer = "skin.lvbu_farmer";
 
@@ -99,6 +100,17 @@ public static class LocalizationKeys
     public const string WeiYanUltReady = "weiyan.ult_ready";
     public const string WeiYanUltRageFormat = "weiyan.ult_rage_format";
 
+    public const string ZhaoYunHelp = "zhaoyun.help";
+    public const string ZhaoYunWalkStatus = "zhaoyun.walk_status";
+    public const string ZhaoYunAppearance = "zhaoyun.appearance";
+    public const string ZhaoYunSubtitle = "zhaoyun.subtitle";
+    public const string ZhaoYunAttackButton = "zhaoyun.attack_button";
+    public const string ZhaoYunDragonChargeButton = "zhaoyun.dragon_charge_button";
+    public const string ZhaoYunWhirlSweepButton = "zhaoyun.whirl_sweep_button";
+    public const string ZhaoYunTornadoButton = "zhaoyun.tornado_button";
+    public const string ZhaoYunUltReady = "zhaoyun.ult_ready";
+    public const string ZhaoYunUltRageFormat = "zhaoyun.ult_rage_format";
+
     public const string GourdLabel = "gourd.label";
     public const string GourdCount = "gourd.count";
     public const string GourdHealth = "gourd.health";
@@ -112,6 +124,8 @@ public static class LocalizationKeys
     public const string PostureBreakSeal = "posture.break_seal";
     public const string PostureBrokenStatus = "posture.broken_status";
     public const string GrievousReadyLabel = "grievous.ready_label";
+    public const string BerserkBadge = "ai.berserk_badge";
+    public const string BerserkNameFormat = "ai.berserk_name_format";
     public const string PostureValueFormat = "posture.value_format";
     public const string PostureMeter = "posture.meter";
 

@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "zhaoyun_four_thrust"
+DisplayName = "派生 · 龙胆四连刺"
+Animation = &"ZhaoYunFourThrust"
+CooldownSeconds = 0.0
+Damage = 155.0
+PostureDamage = 88.0
+ImpactWeight = 2
+ArmorTier = 2
+ArmorStartPhase = 0.05
+ArmorEndPhase = 0.82
+TrailStartPhase = 1.0
+TrailEndPhase = 1.0
+ImpactPhase = 1.0
+HitKind = 0
+HitRange = 4.4
+HitArcDegrees = 115.0
+HitHeight = 3.0
+StopAdvanceOnCollision = true
+ShowImpactRing = false

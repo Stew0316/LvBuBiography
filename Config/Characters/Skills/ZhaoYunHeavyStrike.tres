@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "zhaoyun_heavy_strike"
+DisplayName = "重击 · 裂云重刺"
+Animation = &"ZhaoYunHeavyStrike"
+PlaybackSpeed = 1.0
+TrailStartPhase = 0.30
+TrailEndPhase = 0.70
+ImpactPhase = 0.52
+HitKind = 0
+Damage = 78.0
+PostureDamage = 56.0
+ImpactWeight = 2
+ArmorTier = 1
+ArmorStartPhase = 0.20
+ArmorEndPhase = 0.65
+HitRange = 3.15
+HitArcDegrees = 90.0
+ShowImpactRing = true
+BladeWave = false
+AdvanceDistance = 0.52
+AdvanceStartPhase = 0.30
+AdvanceEndPhase = 0.58

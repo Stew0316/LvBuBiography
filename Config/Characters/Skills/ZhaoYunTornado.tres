@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "zhaoyun_tornado"
+DisplayName = "盘龙卷云"
+Animation = &"ZhaoYunTornado"
+CooldownSeconds = 10.0
+Damage = 150.0
+PostureDamage = 65.0
+ImpactWeight = 1
+ArmorTier = 2
+ArmorStartPhase = 0.12
+ArmorEndPhase = 0.70
+TrailStartPhase = 0.18
+TrailEndPhase = 0.72
+ImpactPhase = 1.0
+HitKind = 1
+HitRange = 4.60
+HitArcDegrees = 360.0
+HitHeight = 4.5
+AdvanceDistance = 0.25
+AdvanceStartPhase = 0.20
+AdvanceEndPhase = 0.52
+ShowImpactRing = false
+BladeWave = false

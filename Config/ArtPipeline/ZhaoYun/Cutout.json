@@ -1,0 +1,13 @@
+{
+  "input": "G:/GitProgram/LvBuBiography/Build/ZhaoYun/ThreeViews/ZhaoYun_APose_Front_Raw.jpg",
+  "output": "Source/ZhaoYun.png",
+  "preview": "Build/ZhaoYun/CutoutCheck.png",
+  "white_min_channel": 236,
+  "white_max_saturation": 16,
+  "extra_background_seeds": [],
+  "fringe_dilation_pixels": 2,
+  "outline_luminance": 40.0,
+  "alpha_hard_cutoff": 16,
+  "alpha_opaque_cutoff": 240,
+  "preview_background_rgb": [24, 96, 112]
+}

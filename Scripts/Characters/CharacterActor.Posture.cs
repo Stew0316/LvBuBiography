@@ -78,6 +78,9 @@ public partial class CharacterActor
             if (hit.Attacker is CharacterActor attacker)
                 amount *= (P.StatOffset + attacker.Definition.BreakPower) / (P.StatOffset + Definition.Tenacity);
         }
+        // 轻霸体及以上状态硬抗轻击时小幅减免架势损失，体现典韦/狂暴换招优势。
+        if (hit.Weight == ImpactWeight.Light && CurrentArmorTier >= ArmorTier.LightArmor)
+            amount *= ArmorTierSettings.LightArmorPostureScale;
         // 专属重创期间架势损失同样减免，且不会被打至破防。
         if (IsGrievousStriking) { Posture = Mathf.Max(GrievousSettings.PostureFloor, Posture - amount * GrievousSettings.DamageTakenRatio); return; }
         Posture = Mathf.Max(0, Posture - amount);

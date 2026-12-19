@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="CharacterSkillDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Characters/CharacterSkillDefinition.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "zhaoyun_seven_thrust"
+DisplayName = "七探盘龙刺"
+Animation = &"ZhaoYunSevenThrust"
+Damage = 300.0
+PostureDamage = 155.0
+ImpactWeight = 2
+ArmorTier = 3
+ArmorStartPhase = 0.0
+ArmorEndPhase = 0.88
+TrailStartPhase = 1.0
+TrailEndPhase = 1.0
+ImpactPhase = 1.0
+HitKind = 1
+HitRange = 4.6
+HitArcDegrees = 120.0
+HitHeight = 3.0
+StopAdvanceOnCollision = true
+ShowImpactRing = false

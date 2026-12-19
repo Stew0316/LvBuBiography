@@ -45,8 +45,8 @@ public partial class CharacterActor
         ? Definition.GuardAnimation
         : Definition.IdleAnimation;
 
-    // 按下防御键（L）时进入防御架势；若正在蓄力则立即取消蓄力转防，并在冷却就绪时开启完美格挡窗口。
-    public bool BeginGuard()
+    // 按下防御键（L）或 AI 主动举防时进入防御架势；支持指定本次是否开启完美格挡判定窗。
+    public bool BeginGuard(bool allowParry = true)
     {
         if (IsMounted || IsDefeated) return false;
         _guardHeld = true;
@@ -57,7 +57,7 @@ public partial class CharacterActor
         }
         if (IsChargingHeavy || IsHoldingHeavy) CancelHeavyCharge(stopAudio: true);
         if (IsActing || IsCombatLocked) return false;
-        EnterGuardState(armParry: true);
+        EnterGuardState(armParry: allowParry);
         return true;
     }
 
@@ -199,6 +199,7 @@ public partial class CharacterActor
         {
             Health = Mathf.Max(0f, Health - chipDamage);
             Battle?.Record(hit.Attacker, chipDamage, beforeHealth);
+            if (!IsDefeated) CheckBerserkActivation();
             if (SupportsUltimate && !IsUltimateSequence)
                 Rage = Mathf.Min(WarGodSettings.MaxRage, Rage + WarGodSettings.HurtRage * G.HeavyChipHealthRatio);
         }

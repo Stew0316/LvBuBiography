@@ -7,7 +7,7 @@ public partial class CharacterActor
     public float UltimateRemaining {get;private set;}
     public bool SupportsUltimate=>Definition.HasWarGodUltimate || !string.IsNullOrEmpty(Definition.UltimateSkill);
     public bool IsUltimateActive=>UltimateRemaining>0;
-    public bool IsUltimateSequence=>IsWolfUltimate || IsUltimateActive || ActiveSkill?.Id==U.AwakenId || ActiveSkill?.Id==U.FinishId;
+    public bool IsUltimateSequence=>IsWolfUltimate || IsZhaoYunUltimate || IsUltimateActive || ActiveSkill?.Id==U.AwakenId || ActiveSkill?.Id==U.FinishId;
     public bool CanUseUltimate=>SupportsUltimate && !IsDefeated && !IsActing && (IsUltimateActive || Rage>=U.MaxRage) &&
         (IsMounted?Definition.HasWarGodUltimate && CanUseMountedSkill(IsUltimateActive?U.FinishId:U.AwakenId):!IsCombatLocked);
     private float _rageFromAttack;
@@ -28,9 +28,11 @@ public partial class CharacterActor
         else Rage=0;
         return true;
     }
+    // 重置武神、狂狼破阵与赵云七探盘龙刺的大招怒气与特效状态。
     private void ResetUltimate()
     {
         CancelWolfUltimate();
+        CancelZhaoYunUltimate();
         Rage=0;UltimateRemaining=0;_rageFromAttack=0;
         _warGodAura?.Clear();
     }
@@ -68,9 +70,10 @@ public partial class CharacterActor
         Rage=Mathf.Min(U.MaxRage,Rage+GuardSettings.ParryRageGain);
     }
     public float SkillRange(CharacterSkillDefinition skill)=>skill.HitRange*(IsUltimateActive && skill.HitKind==AttackKind.BasicAttack?U.BasicRangeMultiplier:CharacterDefaults.Unit);
+    // 结合武神普攻强化与残血狂暴增伤，返回招式基础伤害。
     public float SkillDamage(CharacterSkillDefinition skill)
     {
         float damage=skill.Damage>0?skill.Damage:skill.HitKind==AttackKind.BasicAttack?BattleSettings.BasicDamage:BattleSettings.SkillDamage;
-        return damage*(IsUltimateActive && skill.HitKind==AttackKind.BasicAttack?U.BasicDamageMultiplier:CharacterDefaults.Unit);
+        return damage*(IsUltimateActive && skill.HitKind==AttackKind.BasicAttack?U.BasicDamageMultiplier:CharacterDefaults.Unit)*BerserkDamageMultiplier;
     }
 }

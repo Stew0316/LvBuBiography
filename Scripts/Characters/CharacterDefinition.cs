@@ -16,6 +16,9 @@ public partial class CharacterDefinition : Resource
     [Export] public float Tenacity { get; set; }
     [Export] public float BreakPower { get; set; }
     [Export] public float PostureRecovery { get; set; }
+    // 武将 AI 性格档案与常态进攻自带的基础霸体等级（如典韦自带轻霸体）。
+    [Export] public GeneralPersonality AiPersonality { get; set; } = GeneralPersonality.Default;
+    [Export] public ArmorTier BaseAttackArmor { get; set; } = ArmorTier.None;
     [Export] public DefeatStyle Defeat { get; set; }
     public bool HasDefeatEffect => Defeat != DefeatStyle.None;
     [Export] public bool HasWarGodUltimate { get; set; }

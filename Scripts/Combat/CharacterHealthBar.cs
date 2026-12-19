@@ -156,13 +156,18 @@ public partial class CharacterHealthBar : Control
         int baseOrder = Mathf.Clamp(F.MaxBarZIndex - Mathf.RoundToInt(depth * F.DepthZScale), 0, F.MaxBarZIndex);
         ZIndex = baseOrder + (Actor.IsPostureBroken ? F.BreakZBoost : 0);
 
-        _nameLabel.Text = Localization.TrText(Actor.Definition.DisplayName);
-        _nameLabel.Modulate = Actor.Battle?.SideOf(Actor) switch
-        {
-            ArmySide.Blue => ArmySettings.Blue,
-            ArmySide.Red => ArmySettings.Red,
-            _ => Colors.White
-        };
+        string displayName = Localization.TrText(Actor.Definition.DisplayName);
+        _nameLabel.Text = Actor.IsBerserk
+            ? Localization.Format(L.BerserkNameFormat, displayName, Localization.Tr(L.BerserkBadge))
+            : displayName;
+        _nameLabel.Modulate = Actor.IsBerserk
+            ? BerserkFxSettings.BadgeColor
+            : Actor.Battle?.SideOf(Actor) switch
+            {
+                ArmySide.Blue => ArmySettings.Blue,
+                ArmySide.Red => ArmySettings.Red,
+                _ => Colors.White
+            };
         _healthValue.Text = Localization.Format(L.PostureValueFormat, Mathf.Ceil(Actor.Health), Actor.Definition.MaxHealth);
 
         _postureValue.Visible = hasPosture;
