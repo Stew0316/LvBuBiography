@@ -32,6 +32,7 @@ public partial class SoldierCombatant : CharacterBody3D, IAttackTarget
     private Vector3 _axis, _push;
     private float _age, _duration, _stun, _height, _tilt;
     private bool _fall;
+    public bool VisionHidden { get; private set; }
     public bool Staggered => _age < _stun;
     public bool Airborne => _fall && _age < G.LaunchTime;
     public bool Down => _fall && !Airborne && _age < G.LaunchTime + G.FallHold;
@@ -183,13 +184,22 @@ public partial class SoldierCombatant : CharacterBody3D, IAttackTarget
         ShowReaction();
     }
 
+    // 供方案 A 战争阴影系统控制视野外未惊动士卒的显隐，不影响碰撞与逻辑状态。
+    internal void SetVisionHidden(bool hidden)
+    {
+        if (VisionHidden == hidden) return;
+        VisionHidden = hidden;
+        if (_unit != null && _active && !IsDefeated)
+            _unit.Visible = !hidden;
+    }
+
     // 以躯干中心控制翻倒、落地回弹和起身，马背只允许上半身后仰。
     private void ShowReaction()
     {
         bool flash = _active && _hitAge < _flashTime;
         if (flash) _flash.SetShaderParameter(F.FlashParameter, F.FlashOpacity * (D.Unit - _hitAge / _flashTime));
         float fade = _active && IsDefeated ? Mathf.SmoothStep(FadeStart, FadeStart + S.FadeTime, _age) : 0;
-        _unit.Visible = fade < D.Unit;
+        _unit.Visible = !VisionHidden && fade < D.Unit;
         foreach (var part in _parts)
         {
             part.MaterialOverlay = flash ? _flash : null;

@@ -77,7 +77,7 @@ public partial class CharacterActor
         if (!IsDodging) return false;
         float next = Mathf.Min(C.Duration, _dodgeTime + delta * rate);
         float Progress(float time) => Mathf.Sin(Mathf.Clamp(time / C.TravelDuration, 0, D.Unit) * Mathf.Pi * D.Half);
-        float distance = _dodgeBlocked ? 0 : C.Distance * (Progress(next) - Progress(_dodgeTime));
+        float distance = _dodgeBlocked ? 0 : C.Distance * (EnvironmentDirector.Active?.DodgeDistanceScale() ?? D.Unit) * (Progress(next) - Progress(_dodgeTime));
         Vector3 movement = DodgeDirection * distance / movementDelta;
         Velocity = new(movement.X, IsOnFloor() ? D.FloorVelocity : Velocity.Y - Definition.Gravity * delta, movement.Z);
         Vector3 from = GlobalPosition;

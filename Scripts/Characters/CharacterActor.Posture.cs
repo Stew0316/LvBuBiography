@@ -140,7 +140,7 @@ public partial class CharacterActor
         float scale = health >= P.High ? D.Unit : health >= P.Middle ? P.Wounded :
             health >= P.Low ? P.Hurt : P.Critical;
         if (IsGuarding) scale *= GuardSettings.GuardRecoveryScale;
-        return EffectivePostureRecovery * EffectivePostureRecoveryMultiplier * scale;
+        return EffectivePostureRecovery * EffectivePostureRecoveryMultiplier * (EnvironmentDirector.Active?.PostureRecoveryScale() ?? D.Unit) * scale;
     }
 
     // 步战和骑乘共用战斗时钟；破防期间不因再次受击延长窗口，起身后短暂免于再次破防。

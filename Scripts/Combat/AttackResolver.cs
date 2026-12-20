@@ -135,6 +135,29 @@ public static class AttackResolver
         var battle = ArmyBattle.Of(source);
         var actor = node as CharacterActor;
         float before = actor?.Health ?? (node as SoldierCombatant)?.Health ?? 0;
+        if (EnvironmentDirector.Active is { } env)
+        {
+            var (hgDmg, hgPosture) = env.HighGroundMultipliers(source.GlobalPosition, TargetOrigin(node));
+            damage *= hgDmg;
+            if (hgPosture > CharacterDefaults.Unit)
+            {
+                float baseP = postureDamage > 0f ? postureDamage
+                    : kind == AttackKind.Skill ? (weight == ImpactWeight.Heavy ? PostureSettings.HeavySkill : PostureSettings.Skill)
+                    : (weight == ImpactWeight.Heavy ? PostureSettings.Heavy : PostureSettings.Light);
+                postureDamage = baseP * hgPosture;
+            }
+            if (source is CharacterActor { ActiveSkill.Lightning: true })
+            {
+                var (tDmg, tPosture) = env.ThunderSkillMultipliers(true);
+                damage *= tDmg;
+                if (tPosture > CharacterDefaults.Unit)
+                {
+                    float baseP = postureDamage > 0f ? postureDamage
+                        : (weight == ImpactWeight.Heavy ? PostureSettings.HeavySkill : PostureSettings.Skill);
+                    postureDamage = baseP * tPosture;
+                }
+            }
+        }
         if (battle != null) damage = ArmyBattle.Scale(source, node, damage);
         damage = CharacterActor.CombatDamage(source, node, kind, damage);
         float height = actor?.ContactHeight ?? HitFeedbackSettings.DefaultContactHeight;

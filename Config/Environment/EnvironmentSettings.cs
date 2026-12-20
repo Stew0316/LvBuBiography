@@ -1,0 +1,543 @@
+using Godot;
+
+namespace LvBuBiography;
+
+// 战场时段预设枚举：白天、黄昏、黑夜。
+public enum TimeOfDayPreset
+{
+    Day = 0,
+    Dusk = 1,
+    Night = 2
+}
+
+// 地表地形生态枚举：演武石砖、草地、沙漠、雪地。
+public enum TerrainBiome
+{
+    Stone = 0,
+    Grassland = 1,
+    Desert = 2,
+    Snowfield = 3
+}
+
+// 战场天气类型枚举：晴朗、雨天、大雾、下雪天。
+public enum WeatherType
+{
+    Clear = 0,
+    Rain = 1,
+    HeavyFog = 2,
+    Snowfall = 3
+}
+
+// 角色当前所处的地形高度带：平地、北侧高地、南侧山谷。
+public enum ElevationZone
+{
+    Flat = 0,
+    Highland = 1,
+    Valley = 2
+}
+
+// 单个时段的光照、天空与阴影基础配置。
+public readonly record struct TimeOfDayLightingSpec(
+    TimeOfDayPreset Preset,
+    string NameKey,
+    Color BackgroundColor,
+    Color AmbientColor,
+    float AmbientEnergy,
+    Color SunColor,
+    float SunEnergy,
+    Vector3 SunRotation,
+    Color FillColor,
+    float FillEnergy,
+    Color FogColor,
+    float FogDensity,
+    bool EnableVisionShadow,
+    float BaseVisionRadius,
+    float ShadowStrength,
+    Color ShadowColor,
+    float BrazierLightScale);
+
+// 单个地表的配色与双向战斗数值修正配置。
+public readonly record struct TerrainBiomeSpec(
+    TerrainBiome Biome,
+    string NameKey,
+    Color FlatColor,
+    Color SlopeColor,
+    Color ValleyColor,
+    Color CourtyardTint,
+    float FootMoveScale,
+    bool MountImmuneToSlow,
+    float KnockbackScale,
+    float PostureRecoveryScale,
+    float FireDurationScale,
+    float FireRadiusScale,
+    bool ShowTallGrass);
+
+// 单种天气的雾效、粒子与战斗联动配置。
+public readonly record struct WeatherSpec(
+    WeatherType Weather,
+    string NameKey,
+    float ExtraFogDensity,
+    Color FogTint,
+    bool EnableVisionShadow,
+    float VisionRadiusCap,
+    float ShadowStrength,
+    Color ShadowColor,
+    float ThunderDamageMultiplier,
+    float ThunderPostureMultiplier,
+    float DodgeDistanceScale,
+    float FireDurationScale,
+    float PostureRecoveryScale,
+    float ArcherRangeScale,
+    float ArcherCooldownScale,
+    float EnemySightScale,
+    int ParticleCount,
+    Color ParticleColor);
+
+// 第八阶段：特殊地形（山坡/高台/山谷）、战争阴影视野、昼夜、地表、天气与互动机关的全部静态配置。
+public static class EnvironmentSettings
+{
+    public const Key TogglePanelKey = Key.U;
+    public const Key TeleportFieldKey = Key.F7;
+
+    // 节点与着色器路径常量。
+    public const string DirectorNodeName = "EnvironmentDirector";
+    public const string FieldNodeName = "EastTerrainField";
+    public const string WeatherNodeName = "WeatherFx";
+    public const string VisionNodeName = "BattlefieldVision";
+    public const string VisionQuadNodeName = "VisionOverlayQuad";
+    public const string PanelNodeName = "EnvironmentPanel";
+    public const string VisionShaderPath = "res://Config/Environment/VisionOverlay.gdshader";
+    public const string TerrainShaderPath = "res://Config/Environment/TerrainField.gdshader";
+
+    // 着色器参数名。
+    public const string ParamVisibilityTex = "visibility_tex";
+    public const string ParamWorldBounds = "world_bounds";
+    public const string ParamShadowColor = "shadow_color";
+    public const string ParamShadowStrength = "shadow_strength";
+    public const string ParamValleyMistStrength = "valley_mist_strength";
+    public const string ParamValleyMistColor = "valley_mist_color";
+    public const string ParamValleyMistHeight = "valley_mist_height";
+    public const string ParamFlatColor = "flat_color";
+    public const string ParamSlopeColor = "slope_color";
+    public const string ParamValleyColor = "valley_color";
+    public const string ParamSnowAmount = "snow_amount";
+
+    // 演武场东侧野外地形区空间坐标与网格分辨率（X: 17~47, Z: -15~15）。
+    public const float FieldMinX = 17.0f;
+    public const float FieldMaxX = 47.0f;
+    public const float FieldMinZ = -15.0f;
+    public const float FieldMaxZ = 15.0f;
+    public const int TerrainGridX = 60;
+    public const int TerrainGridZ = 60;
+    public const float FieldBoundaryWallHeight = 2.4f;
+    public const float FieldBoundaryWallThickness = 0.6f;
+
+    // 演武院东墙中段隘口范围（Z ∈ [-3.0, +3.0]），连接演武院与东侧地形区。
+    public const float EastWallX = 16.8f;
+    public const float EastWallTolerance = 0.5f;
+    public const float EastGateHalfWidth = 3.0f;
+    public const float EastWallHalfSpan = 13.0f;
+    public const float EastGatePostHeight = 2.2f;
+    public const float EastGatePostWidth = 0.48f;
+    public const float EastGateBeamHeight = 2.15f;
+    public const float EastGateBeamThickness = 0.24f;
+    public static readonly Color GateWoodColor = new("56432e");
+    public static readonly Color GateStoneColor = new("63675d");
+
+    // 快捷传送落点（野外地形中央古道与演武院默认原点）。
+    public static readonly Vector3 FieldSpawnPoint = new(21.5f, 0.08f, 0.0f);
+    public const float FieldSpawnHeading = Mathf.Pi * 0.5f;
+    public static readonly Vector3 FieldEnemySpawnA = new(29.5f, 0.08f, -1.2f);
+    public static readonly Vector3 FieldEnemySpawnB = new(34.5f, 0.08f, 4.8f);
+
+    // 北侧山坡与高台几何参数（海拔 +2.4m，缓坡约 18°~20° 步战与骑马皆可通行）。
+    public static readonly Vector2 HighlandCenter = new(33.0f, -8.2f);
+    public const float HighlandPlateauRadiusX = 4.2f;
+    public const float HighlandPlateauRadiusZ = 2.5f;
+    public const float HighlandSlopeWidth = 6.2f;
+    public const float HighlandHeight = 2.4f;
+
+    // 南侧山谷几何参数（下凹至 -1.6m，谷底宽阔且两侧有可上下缓坡）。
+    public static readonly Vector2 ValleyCenter = new(33.0f, 8.2f);
+    public const float ValleyFloorRadiusX = 4.5f;
+    public const float ValleyFloorRadiusZ = 2.2f;
+    public const float ValleySlopeWidth = 5.4f;
+    public const float ValleyDepth = 1.6f;
+
+    // 高度带判定阈值与高地/谷底战斗及视野加成。
+    public const float HighlandThresholdY = 1.0f;
+    public const float ValleyThresholdY = -0.6f;
+    public const float HighGroundAdvantageMinDiff = 0.85f;
+    public const float HighGroundDamageBonus = 1.12f;
+    public const float HighGroundPostureBonus = 1.15f;
+    public const float HighlandVisionBonus = 3.5f;
+    public const float ValleyVisionPenalty = 2.2f;
+    public const float ValleyShadowBoost = 0.22f;
+    public const float ValleyMistHeight = -0.35f;
+    public const float MinEffectiveVisionRadius = 4.5f;
+    public const float FullSightRadius = 48.0f;
+
+    // 霸气破雾（横扫千军 / 震天戟 / 武神降临 触发短时吹散浓雾）。
+    public const float FogDispelRadiusBonus = 12.0f;
+    public const float FogDispelDuration = 3.5f;
+
+    // 战争阴影视野网格与采样参数（覆盖整个演武院 [-20, 17] + 东侧地形区 [17, 50]）。
+    public const int VisionGridSize = 96;
+    public const float VisionWorldMinX = -20.0f;
+    public const float VisionWorldMaxX = 50.0f;
+    public const float VisionWorldMinZ = -20.0f;
+    public const float VisionWorldMaxZ = 20.0f;
+    public const float VisionUpdateInterval = 0.08f;
+    public const int VisionRayCount = 72;
+    public const float VisionRayEyeHeight = 1.35f;
+    public const float VisionEdgeSoftness = 2.4f;
+    public const float VisionExploredFloor = 0.22f;
+    public const float VisionEnemyHideThreshold = 0.26f;
+    public const float VisionQuadCullMargin = 16384.0f;
+    public const float VisionOverlayRenderPriority = 10f;
+    public const float EnemyAlertRevealRange = 4.2f;
+    public const float NightEnemySightScale = 0.65f;
+    public const float ValleyEnemySightScale = 0.78f;
+
+    // 照明火盆位置与光照参数。
+    public static readonly Vector2[] BrazierCoords =
+    {
+        new(18.2f, -3.2f),
+        new(18.2f, 3.2f),
+        new(29.8f, -8.8f),
+        new(27.5f, 1.8f),
+        new(38.5f, 5.2f)
+    };
+    public const float BrazierVisionRadius = 7.0f;
+    public const float BrazierLightBaseEnergy = 1.2f;
+    public const float BrazierLightRange = 8.5f;
+    public const float BrazierFlickerSpeed = 7.5f;
+    public const float BrazierFlickerAmp = 0.14f;
+
+    // 可引爆火油桶位置与火域灼烧/照明参数。
+    public static readonly Vector2[] OilBarrelCoords =
+    {
+        new(25.2f, -1.6f),
+        new(32.5f, 8.2f),
+        new(36.2f, -2.5f)
+    };
+    public const float OilBarrelRadius = 0.42f;
+    public const float OilBarrelHeight = 0.92f;
+    public const float OilBarrelHitPoints = 15.0f;
+    public const float OilBlastRadius = 3.4f;
+    public const float OilBlastDamage = 42.0f;
+    public const float OilBlastPostureDamage = 26.0f;
+    public const float OilFireBaseDuration = 4.5f;
+    public const float OilFireBaseRadius = 3.2f;
+    public const float OilFireTickInterval = 0.45f;
+    public const float OilFireTickDamage = 9.0f;
+    public const float OilFireVisionRadius = 9.0f;
+    public const float OilFireLightEnergy = 2.6f;
+    public const float OilFireLightRange = 11.0f;
+    public static readonly Color OilBarrelColor = new("6c281c");
+    public static readonly Color OilBandColor = new("c28f3d");
+    public static readonly Color OilFireCoreColor = new("ff7a1f");
+    public static readonly Color OilFireRimColor = new("ff3b14");
+
+    // 可破坏拒马位置与耐久参数（重击、技能、骑马冲撞高效破拆）。
+    public static readonly (Vector2 Pos, float YawDegrees)[] BarricadeConfigs =
+    {
+        (new Vector2(26.5f, -5.0f), 28f),
+        (new Vector2(26.8f, 6.4f), -24f)
+    };
+    public const float BarricadeWidth = 2.6f;
+    public const float BarricadeHeight = 1.15f;
+    public const float BarricadeDepth = 0.85f;
+    public const float BarricadeHitPoints = 60.0f;
+    public const float BarricadeLightDamage = 18.0f;
+    public const float BarricadeHeavyDamage = 45.0f;
+    public const float BarricadeHorseImpactDamage = 65.0f;
+    public static readonly Color BarricadeWoodColor = new("6b4f34");
+    public static readonly Color BarricadeSpikeColor = new("a8a39a");
+
+    // 高草/芦苇丛位置与尺寸（草地生态时显示）。
+    public static readonly Vector2[] TallGrassCoords =
+    {
+        new(23.5f, 3.8f),
+        new(29.8f, 4.4f),
+        new(35.8f, 4.6f),
+        new(40.2f, 2.2f),
+        new(24.0f, -4.4f),
+        new(38.8f, -3.8f)
+    };
+    public const float TallGrassPatchRadius = 1.9f;
+    public const int TallGrassBladesPerPatch = 18;
+    public const float TallGrassBladeHeight = 0.82f;
+    public const float TallGrassBladeWidth = 0.14f;
+    public static readonly Color TallGrassColor = new("4d7238");
+    public static readonly Color TallGrassTipColor = new("7ca04e");
+
+    // 东侧野外地形外围松岩与界石装饰。
+    public static readonly Vector2[] RidgeBoulderCoords =
+    {
+        new(45.2f, -12.0f), new(45.8f, -5.5f), new(45.6f, 2.0f),
+        new(45.2f, 10.5f), new(33.5f, -13.6f), new(22.5f, -13.2f),
+        new(23.2f, 13.4f), new(38.2f, 13.2f)
+    };
+    public const float RidgeBoulderRadius = 1.35f;
+    public static readonly Color BoulderColor = new("5a5f58");
+
+    // 镜头随动天气粒子系统参数。
+    public const float WeatherAreaWidth = 28.0f;
+    public const float WeatherAreaDepth = 24.0f;
+    public const float WeatherSpawnHeight = 14.0f;
+    public const float RainFallSpeed = 24.0f;
+    public const float RainWindX = -3.8f;
+    public const float RainStreakLength = 0.72f;
+    public const float RainStreakRadius = 0.015f;
+    public const float SnowFallSpeed = 2.6f;
+    public const float SnowDriftAmp = 1.1f;
+    public const float SnowFlakeSize = 0.085f;
+    public const float FogWispSpeed = 1.25f;
+    public const float FogWispRadius = 2.6f;
+    public const float FogWispHeight = 1.1f;
+    public const float FogWispAlpha = 0.07f;
+
+    // 顶部环境调控面板布局与样式常量。
+    public const float EnvPanelTop = 18f;
+    public const float EnvPanelWidth = 420f;
+    public const int EnvPanelPadX = 12;
+    public const int EnvPanelPadY = 8;
+    public const int EnvPanelGap = 6;
+    public const int EnvTitleFont = 13;
+    public const int EnvBodyFont = 12;
+    public static readonly Color EnvPanelBg = new(0.06f, 0.08f, 0.09f, 0.88f);
+    public static readonly Color EnvPanelBorder = new("7c6b49");
+    public static readonly Color EnvAccent = new("e8c474");
+    public static readonly Color EnvHighlandColor = new("7be495");
+    public static readonly Color EnvValleyColor = new("74b9ff");
+    public static readonly Color EnvFlatColor = new("c9d1cb");
+
+    // 三套时段光照与基础视野配置表（白天基线 100% 还原 CourtyardBuildSettings 原始灯光）。
+    public static readonly TimeOfDayLightingSpec[] TimePresets =
+    {
+        new(TimeOfDayPreset.Day, LocalizationKeys.EnvTimeDay,
+            BackgroundColor: new Color(CourtyardBuildSettings.Background),
+            AmbientColor: new Color(CourtyardBuildSettings.AmbientColor),
+            AmbientEnergy: CourtyardBuildSettings.AmbientEnergy,
+            SunColor: new Color(CourtyardBuildSettings.SunColor),
+            SunEnergy: CourtyardBuildSettings.SunEnergy,
+            SunRotation: CourtyardBuildSettings.SunRotation,
+            FillColor: new Color(CourtyardBuildSettings.FillColor),
+            FillEnergy: CourtyardBuildSettings.FillEnergy,
+            FogColor: new Color(CourtyardBuildSettings.FogColor),
+            FogDensity: CourtyardBuildSettings.FogDensity,
+            EnableVisionShadow: false,
+            BaseVisionRadius: FullSightRadius,
+            ShadowStrength: 0f,
+            ShadowColor: new Color(0.04f, 0.06f, 0.10f, 1f),
+            BrazierLightScale: 0.7f),
+
+        new(TimeOfDayPreset.Dusk, LocalizationKeys.EnvTimeDusk,
+            BackgroundColor: new Color("3d2922"),
+            AmbientColor: new Color("d69d78"),
+            AmbientEnergy: 0.44f,
+            SunColor: new Color("ff9e59"),
+            SunEnergy: 1.35f,
+            SunRotation: new Vector3(-22f, -55f, 0f),
+            FillColor: new Color("745b7d"),
+            FillEnergy: 0.28f,
+            FogColor: new Color("8c5e4b"),
+            FogDensity: 0.012f,
+            EnableVisionShadow: false,
+            BaseVisionRadius: FullSightRadius,
+            ShadowStrength: 0f,
+            ShadowColor: new Color(0.10f, 0.06f, 0.06f, 1f),
+            BrazierLightScale: 1.35f),
+
+        new(TimeOfDayPreset.Night, LocalizationKeys.EnvTimeNight,
+            BackgroundColor: new Color("0b121c"),
+            AmbientColor: new Color("4d6487"),
+            AmbientEnergy: 0.26f,
+            SunColor: new Color("8db4e8"),
+            SunEnergy: 0.55f,
+            SunRotation: new Vector3(-56f, 34f, 0f),
+            FillColor: new Color("2e3f5c"),
+            FillEnergy: 0.16f,
+            FogColor: new Color("141f2e"),
+            FogDensity: 0.015f,
+            EnableVisionShadow: true,
+            BaseVisionRadius: 11.0f,
+            ShadowStrength: 0.66f,
+            ShadowColor: new Color(0.02f, 0.04f, 0.08f, 1f),
+            BrazierLightScale: 2.35f)
+    };
+
+    // 四种地表生态配色与战斗影响配置表（石砖 1.0× 为原版基线）。
+    public static readonly TerrainBiomeSpec[] BiomePresets =
+    {
+        new(TerrainBiome.Stone, LocalizationKeys.EnvBiomeStone,
+            FlatColor: new Color("666457"),
+            SlopeColor: new Color("53564f"),
+            ValleyColor: new Color("434a46"),
+            CourtyardTint: new Color(CourtyardBuildSettings.OuterGroundColor),
+            FootMoveScale: 1.0f,
+            MountImmuneToSlow: true,
+            KnockbackScale: 1.0f,
+            PostureRecoveryScale: 1.0f,
+            FireDurationScale: 1.0f,
+            FireRadiusScale: 1.0f,
+            ShowTallGrass: false),
+
+        new(TerrainBiome.Grassland, LocalizationKeys.EnvBiomeGrassland,
+            FlatColor: new Color("4f6e3c"),
+            SlopeColor: new Color("5d5d44"),
+            ValleyColor: new Color("355031"),
+            CourtyardTint: new Color("425e36"),
+            FootMoveScale: 1.0f,
+            MountImmuneToSlow: true,
+            KnockbackScale: 1.0f,
+            PostureRecoveryScale: 1.0f,
+            FireDurationScale: 1.35f,
+            FireRadiusScale: 1.20f,
+            ShowTallGrass: true),
+
+        new(TerrainBiome.Desert, LocalizationKeys.EnvBiomeDesert,
+            FlatColor: new Color("b8965d"),
+            SlopeColor: new Color("966e44"),
+            ValleyColor: new Color("876942"),
+            CourtyardTint: new Color("9b8052"),
+            FootMoveScale: 0.92f,
+            MountImmuneToSlow: true,
+            KnockbackScale: 0.92f,
+            PostureRecoveryScale: 1.0f,
+            FireDurationScale: 1.0f,
+            FireRadiusScale: 1.0f,
+            ShowTallGrass: false),
+
+        new(TerrainBiome.Snowfield, LocalizationKeys.EnvBiomeSnowfield,
+            FlatColor: new Color("d5e2eb"),
+            SlopeColor: new Color("8c9aa8"),
+            ValleyColor: new Color("9cb6cc"),
+            CourtyardTint: new Color("b8cad6"),
+            FootMoveScale: 1.0f,
+            MountImmuneToSlow: true,
+            KnockbackScale: 1.18f,
+            PostureRecoveryScale: 0.88f,
+            FireDurationScale: 0.85f,
+            FireRadiusScale: 1.0f,
+            ShowTallGrass: false)
+    };
+
+    // 四种天气粒子、视野与战斗联动配置表（晴朗 1.0× 为原版基线）。
+    public static readonly WeatherSpec[] WeatherPresets =
+    {
+        new(WeatherType.Clear, LocalizationKeys.EnvWeatherClear,
+            ExtraFogDensity: 0f,
+            FogTint: Colors.White,
+            EnableVisionShadow: false,
+            VisionRadiusCap: FullSightRadius,
+            ShadowStrength: 0f,
+            ShadowColor: Colors.Black,
+            ThunderDamageMultiplier: 1.0f,
+            ThunderPostureMultiplier: 1.0f,
+            DodgeDistanceScale: 1.0f,
+            FireDurationScale: 1.0f,
+            PostureRecoveryScale: 1.0f,
+            ArcherRangeScale: 1.0f,
+            ArcherCooldownScale: 1.0f,
+            EnemySightScale: 1.0f,
+            ParticleCount: 0,
+            ParticleColor: Colors.White),
+
+        new(WeatherType.Rain, LocalizationKeys.EnvWeatherRain,
+            ExtraFogDensity: 0.011f,
+            FogTint: new Color("6e889e"),
+            EnableVisionShadow: false,
+            VisionRadiusCap: 15.0f,
+            ShadowStrength: 0.18f,
+            ShadowColor: new Color(0.08f, 0.13f, 0.20f, 1f),
+            ThunderDamageMultiplier: 1.22f,
+            ThunderPostureMultiplier: 1.25f,
+            DodgeDistanceScale: 1.08f,
+            FireDurationScale: 0.50f,
+            PostureRecoveryScale: 1.0f,
+            ArcherRangeScale: 0.82f,
+            ArcherCooldownScale: 1.22f,
+            EnemySightScale: 0.90f,
+            ParticleCount: 160,
+            ParticleColor: new Color(0.76f, 0.88f, 0.98f, 0.62f)),
+
+        new(WeatherType.HeavyFog, LocalizationKeys.EnvWeatherFog,
+            ExtraFogDensity: 0.028f,
+            FogTint: new Color("9aa9ad"),
+            EnableVisionShadow: true,
+            VisionRadiusCap: 8.0f,
+            ShadowStrength: 0.72f,
+            ShadowColor: new Color(0.32f, 0.37f, 0.40f, 1f),
+            ThunderDamageMultiplier: 1.0f,
+            ThunderPostureMultiplier: 1.0f,
+            DodgeDistanceScale: 1.0f,
+            FireDurationScale: 1.0f,
+            PostureRecoveryScale: 1.0f,
+            ArcherRangeScale: 0.72f,
+            ArcherCooldownScale: 1.15f,
+            EnemySightScale: 0.52f,
+            ParticleCount: 38,
+            ParticleColor: new Color(0.84f, 0.89f, 0.91f, 0.24f)),
+
+        new(WeatherType.Snowfall, LocalizationKeys.EnvWeatherSnow,
+            ExtraFogDensity: 0.016f,
+            FogTint: new Color("b9cbd9"),
+            EnableVisionShadow: true,
+            VisionRadiusCap: 10.5f,
+            ShadowStrength: 0.44f,
+            ShadowColor: new Color(0.24f, 0.31f, 0.40f, 1f),
+            ThunderDamageMultiplier: 1.0f,
+            ThunderPostureMultiplier: 1.0f,
+            DodgeDistanceScale: 1.0f,
+            FireDurationScale: 0.75f,
+            PostureRecoveryScale: 0.90f,
+            ArcherRangeScale: 0.88f,
+            ArcherCooldownScale: 1.12f,
+            EnemySightScale: 0.74f,
+            ParticleCount: 150,
+            ParticleColor: new Color(0.95f, 0.98f, 1.0f, 0.88f))
+    };
+
+    // 按枚举获取对应时段光照配置。
+    public static TimeOfDayLightingSpec GetTime(TimeOfDayPreset preset) => TimePresets[(int)preset];
+
+    // 按枚举获取对应地表生态配置。
+    public static TerrainBiomeSpec GetBiome(TerrainBiome biome) => BiomePresets[(int)biome];
+
+    // 按枚举获取对应天气配置。
+    public static WeatherSpec GetWeather(WeatherType weather) => WeatherPresets[(int)weather];
+
+    // 计算东侧野外地形区任意世界 XZ 坐标处的平滑地表高度（北侧高坡 +2.4m，南侧山谷 -1.6m，边缘顺接平地）。
+    public static float SampleFieldHeight(float x, float z)
+    {
+        if (x <= FieldMinX + 0.5f || x >= FieldMaxX - 0.5f || z <= FieldMinZ + 0.5f || z >= FieldMaxZ - 0.5f)
+            return 0f;
+
+        // 边界柔顺衰减，确保东隘口与场地边缘与演武院 0 高度完全齐平。
+        float edgeX = Mathf.SmoothStep(0f, 1f, Mathf.Min((x - FieldMinX) / 2.2f, (FieldMaxX - x) / 2.2f));
+        float edgeZ = Mathf.SmoothStep(0f, 1f, Mathf.Min((z - FieldMinZ) / 2.0f, (FieldMaxZ - z) / 2.0f));
+        float edgeMask = edgeX * edgeZ;
+
+        // 北侧山坡与瞭望高台（椭圆平顶 + 平滑缓坡）。
+        float hx = Mathf.Max(0f, Mathf.Abs(x - HighlandCenter.X) - HighlandPlateauRadiusX);
+        float hz = Mathf.Max(0f, Mathf.Abs(z - HighlandCenter.Y) - HighlandPlateauRadiusZ);
+        float hDist = Mathf.Sqrt(hx * hx + hz * hz);
+        float hill = (1f - Mathf.SmoothStep(0f, HighlandSlopeWidth, hDist)) * HighlandHeight;
+
+        // 南侧幽深山谷（平缓谷底 + 可上下斜坡）。
+        float vx = Mathf.Max(0f, Mathf.Abs(x - ValleyCenter.X) - ValleyFloorRadiusX);
+        float vz = Mathf.Max(0f, Mathf.Abs(z - ValleyCenter.Y) - ValleyFloorRadiusZ);
+        float vDist = Mathf.Sqrt(vx * vx + vz * vz);
+        float valley = (1f - Mathf.SmoothStep(0f, ValleySlopeWidth, vDist)) * ValleyDepth;
+
+        return (hill - valley) * edgeMask;
+    }
+
+    // 按世界高度判定角色当前位于平地、高地还是山谷。
+    public static ElevationZone ClassifyElevation(float worldY)
+        => worldY >= HighlandThresholdY ? ElevationZone.Highland
+            : worldY <= ValleyThresholdY ? ElevationZone.Valley
+            : ElevationZone.Flat;
+}

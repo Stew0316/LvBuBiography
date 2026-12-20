@@ -383,4 +383,34 @@ public static class LocalizationKeys
     public const string CompDianWeiSource = "comp.dianwei.source";
     public const string CompDianWeiCondition = "comp.dianwei.condition";
     public const string CompDianWeiDesc = "comp.dianwei.desc";
+
+    public const string EnvTimeDay = "env.time_day";
+    public const string EnvTimeDusk = "env.time_dusk";
+    public const string EnvTimeNight = "env.time_night";
+    public const string EnvBiomeStone = "env.biome_stone";
+    public const string EnvBiomeGrassland = "env.biome_grassland";
+    public const string EnvBiomeDesert = "env.biome_desert";
+    public const string EnvBiomeSnowfield = "env.biome_snowfield";
+    public const string EnvWeatherClear = "env.weather_clear";
+    public const string EnvWeatherRain = "env.weather_rain";
+    public const string EnvWeatherFog = "env.weather_fog";
+    public const string EnvWeatherSnow = "env.weather_snow";
+    public const string EnvElevationFlat = "env.elevation_flat";
+    public const string EnvElevationHighland = "env.elevation_highland";
+    public const string EnvElevationValley = "env.elevation_valley";
+    public const string EnvExpandButton = "env.expand_button";
+    public const string EnvCollapseButton = "env.collapse_button";
+    public const string EnvGoTerrainField = "env.go_terrain_field";
+    public const string EnvReturnCourtyard = "env.return_courtyard";
+    public const string EnvSummaryFormat = "env.summary_format";
+    public const string EnvEffectVision = "env.effect_vision";
+    public const string EnvEffectVisionFull = "env.effect_vision_full";
+    public const string EnvEffectHighland = "env.effect_highland";
+    public const string EnvEffectValley = "env.effect_valley";
+    public const string EnvEffectRain = "env.effect_rain";
+    public const string EnvEffectFog = "env.effect_fog";
+    public const string EnvEffectSnowfall = "env.effect_snowfall";
+    public const string EnvEffectDesert = "env.effect_desert";
+    public const string EnvEffectSnowfield = "env.effect_snowfield";
+    public const string EnvEffectGrassland = "env.effect_grassland";
 }

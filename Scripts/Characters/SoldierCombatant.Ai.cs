@@ -108,7 +108,8 @@ public partial class SoldierCombatant
         if (before < _profile.Windup && _swing >= _profile.Windup)
         {
             Attacks++;
-            _wait = _profile.Recovery + _profile.Interval;
+            float archerCdScale = Ranged ? (EnvironmentDirector.Active?.ArcherCooldownScale() ?? S.Full) : S.Full;
+            _wait = (_profile.Recovery + _profile.Interval) * archerCdScale;
             if (Ranged)
             {
                 _shot ??= SoldierShot.Create(this);
@@ -122,7 +123,8 @@ public partial class SoldierCombatant
         if (_swing >= _profile.Windup + _profile.Recovery)
         {
             _striking = false;
-            _wait = _profile.Interval;
+            float archerCdScale = Ranged ? (EnvironmentDirector.Active?.ArcherCooldownScale() ?? S.Full) : S.Full;
+            _wait = _profile.Interval * archerCdScale;
         }
     }
 
@@ -232,7 +234,8 @@ public partial class SoldierCombatant
         if (loop) bearing += G.RiderArc;
         var offset = PostOffset(radius, bearing);
         float distance = offset.Length();
-        bool inReach = gap <= _profile.Reach - A.StopTolerance;
+        float effectiveReach = Ranged ? _profile.Reach * (EnvironmentDirector.Active?.ArcherRangeScale() ?? S.Full) : _profile.Reach;
+        bool inReach = gap <= effectiveReach - A.StopTolerance;
         bool onSide = (-toward).AngleTo(Vector3.Back.Rotated(Vector3.Up, bearing)) < G.AimSlack;
         bool ready = !waiting && inReach && _wait <= 0 && (!retreat || _retreatTime >= A.RetreatTime);
         bool flanking = !Ranged && !onSide && distance > G.PostMargin && !inReach;
@@ -279,7 +282,7 @@ public partial class SoldierCombatant
         {
             Vector3 aside = _group.PlayerHorse?.PassageFor(GlobalPosition, HitRadius) ?? Vector3.Zero;
             if (!aside.IsZeroApprox()) distance = Walk(aside, dt);
-            else if (_opening <= 0 && toward.Length() <= A.AggroRange && !toward.IsZeroApprox())
+            else if (_opening <= 0 && toward.Length() <= A.AggroRange * (EnvironmentDirector.Active?.EnemySightMultiplier(GlobalPosition) ?? S.Full) && !toward.IsZeroApprox())
                 distance = Pursue(dt, toward);
         }
         AnimateMotion(dt, distance);

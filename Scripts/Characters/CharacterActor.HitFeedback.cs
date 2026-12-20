@@ -84,7 +84,8 @@ public partial class CharacterActor
                     (PostureSettings.StatOffset + EffectiveTenacity)));
             _hitStunRemaining = push.Stun;
             _knockDuration = push.Duration;
-            _knockDistance = IsMounted ? push.Distance * MountedFallSettings.ReferenceStability / Mount.Profile.Stability : push.Distance;
+            float envKnockScale = EnvironmentDirector.Active?.KnockbackScale() ?? D.Unit;
+            _knockDistance = (IsMounted ? push.Distance * MountedFallSettings.ReferenceStability / Mount.Profile.Stability : push.Distance) * envKnockScale;
             _knockRemaining = _knockDuration;
             _knockDirection = new Vector3(push.Direction.X, 0, push.Direction.Z).Normalized();
         }

@@ -236,7 +236,7 @@ public partial class CharacterHealthBar : Control
     // 严格跟随自身头顶三维投影，按镜头深度排序层叠，近身移动不偏移跳动。
     public override void _Process(double delta)
     {
-        if (!IsInstanceValid(Actor) || Actor.IsDefeated || !Actor.IsVisibleInTree() || !IsInstanceValid(Camera))
+        if (!IsInstanceValid(Actor) || Actor.IsDefeated || !Actor.IsVisibleInTree() || Actor.VisionHidden || !IsInstanceValid(Camera))
         {
             SyncActorBinding();
             Hide();

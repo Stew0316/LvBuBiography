@@ -95,7 +95,9 @@ public sealed class WeiYanCombatAi
             return;
         }
 
-        if (distance <= C.ArrivalTolerance || distance > (actor.Battle == null ? C.DetectionRange : ArmySettings.ChaseRange))
+        float detectRange = (actor.Battle == null ? C.DetectionRange : ArmySettings.ChaseRange) *
+            (EnvironmentDirector.Active?.EnemySightMultiplier(actor.CombatOrigin) ?? D.Unit);
+        if (distance <= C.ArrivalTolerance || distance > detectRange)
         {
             if (actor.IsGuarding) actor.EndGuard();
             _rearEpisode = _rearPending = false;

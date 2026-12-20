@@ -19,6 +19,7 @@ public partial class LvBu3DPreview : Node3D
     [Export] public string LightningStatus { get; set; } = C.ThunderStatus;
     [Export] public string HelpText { get; set; } = CharacterAppearance.Help;
     [Export] public bool StartNear { get; set; }
+    private Node3D _courtyardStage;
     private CharacterActor _actor;
     private Camera3D _camera;
     private LightningSlash _fx;
@@ -52,6 +53,7 @@ public partial class LvBu3DPreview : Node3D
         GetWindow().Title=Localization.Tr(L.WindowTitle);
         GetWindow().ContentScaleSize=C.Window;GetWindow().Size=C.Window;
         var stage=GD.Load<PackedScene>(C.StagePath).Instantiate<Node3D>();AddChild(stage);
+        _courtyardStage=stage;
         foreach(var mesh in Descendants(stage).OfType<MeshInstance3D>())
             if(mesh.MaterialOverride is ShaderMaterial material && material.Shader.Code.Contains(C.WindParameter))_flags.Add(material);
         var world=Descendants(stage).OfType<WorldEnvironment>().First();
@@ -97,6 +99,7 @@ public partial class LvBu3DPreview : Node3D
         SetupPhase5Validation();
         SetupPhase6Validation();
         SetupPhase7Validation();
+        SetupPhase8Validation();
         SetupLvBuKitValidation();
         SetupLocalizationValidation();
     }
@@ -120,6 +123,7 @@ public partial class LvBu3DPreview : Node3D
         RefreshLocalizedCavalry();
         RefreshLocalizedGourd();
         RefreshLocalizedProgression();
+        RefreshLocalizedEnvironment();
         UpdateStatusAndButtons();
     }
 
@@ -174,6 +178,7 @@ public partial class LvBu3DPreview : Node3D
     }
     partial void SetupLocalizationValidation();
     partial void SetupLvBuKitValidation();
+    partial void SetupPhase8Validation();
     partial void SetupPhase7Validation();
     partial void SetupPhase6Validation();
     partial void SetupPhase5Validation();
@@ -304,6 +309,7 @@ public partial class LvBu3DPreview : Node3D
         _soldiers?.SetBattle(_lvBu,_multiGeneralMode && _zhaoYun!=null ? _zhaoYun : _weiYan,_armyMode);
         _soldiers?.ResetPatrol(_duel);
         SetupMultiGeneralEncounter();
+        ResetEnvironmentProps();
         ResetArmyHud();
         _actor.FillArenaRage();_lvBu?.FillArenaRage();_weiYan?.FillArenaRage();_zhaoYun?.FillArenaRage();
         _ultimateShake=0;
@@ -375,6 +381,7 @@ public partial class LvBu3DPreview : Node3D
 
             _stageClock+=dt*rate;
             foreach(var flag in _flags)flag.SetShaderParameter(C.WindParameter,_stageClock);
+            AdvanceEnvironment(dt*rate);
         }
         if(!_paused)_ultimateShake=Mathf.Max(0,_ultimateShake-dt*rate);
         UpdateCamera();
@@ -425,6 +432,8 @@ public partial class LvBu3DPreview : Node3D
             if(key.PhysicalKeycode==CavalrySettings.DuelKey){ToggleDuel();return;}
             if(key.PhysicalKeycode==MultiGeneralSettings.ToggleKey){ToggleMultiGeneralMode();return;}
             if(key.PhysicalKeycode==ProgressionSettings.ToggleKey){ToggleProgressionPanel();return;}
+            if(key.PhysicalKeycode==EnvironmentSettings.TogglePanelKey){ToggleEnvironmentPanel();return;}
+            if(key.PhysicalKeycode==EnvironmentSettings.TeleportFieldKey){ToggleTerrainFieldTeleport();return;}
             if(key.PhysicalKeycode==WeiYanSettings.SwitchKey){SwitchCharacter();return;}
             if(key.PhysicalKeycode==WeiYanSkillSettings.TurnSlashKey && _actor.GetSkill(WeiYanSkillSettings.TurnSlashId)!=null){UseOrdinarySkill(WeiYanSkillSettings.TurnSlashId);return;}
             if(key.PhysicalKeycode==WeiYanSkillSettings.GroundCleaveKey && _actor.GetSkill(WeiYanSkillSettings.GroundCleaveId)!=null){UseOrdinarySkill(WeiYanSkillSettings.GroundCleaveId);return;}
@@ -540,6 +549,7 @@ public partial class LvBu3DPreview : Node3D
         BuildMultiGeneralHud(root,buttons);
         if(_soldiers!=null){BuildSoldierControls(canvas,buttons);BuildScore(root);BuildArmyHud(root,buttons);}
         BuildProgression(root);
+        BuildEnvironment(_courtyardStage,root);
         _status=new Label {Theme=ChineseTheme(C.BodySize),Modulate=C.StatusColor};rows.AddChild(_status);
         _helpLabel=new Label {Text=Localization.Tr(L.LvBuHelp),Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};rows.AddChild(_helpLabel);
         BuildGourdHud(root);

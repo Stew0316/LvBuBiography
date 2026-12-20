@@ -137,4 +137,14 @@ public partial class CharacterActor
 
     // 返回成长档案对韧性提供的加成增量，供士兵干扰与架势系统统一叠加。
     private float ProgressionTenacityBonus => ActiveBonus.Tenacity;
+
+    public bool VisionHidden { get; private set; }
+
+    // 供方案 A 战争阴影系统控制视野外未交战敌将模型与血条的显隐，不影响增援入场显隐逻辑。
+    internal void SetVisionHidden(bool hidden)
+    {
+        if (VisionHidden == hidden) return;
+        VisionHidden = hidden;
+        if (Visual != null) Visual.Visible = !hidden;
+    }
 }

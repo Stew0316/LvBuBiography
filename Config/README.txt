@@ -314,6 +314,13 @@ AI 主动防御、定时完美格挡与反击（ArtPipeline/WeiYan/WeiYanGuard.j
 界面与持久化（Scripts/LvBu/LvBu3DPreview.Progression.cs）：演武院按 I 或点击右上角成长卡片打开独立层级成长模态面板（自动暂停战斗、完整支持五国语言即时切换），正常游玩自动读写 user://progression.json，自动化验证会话隔离不污染用户存档。
 第七阶段验证：--validate-phase7；实机渲染截图：--capture-phase7。脚本位于 Build/Validation/LvBu3DPreview.Phase7Validation.cs 与 Config/Validation/Phase7ValidationSettings.cs，报告与截图位于 Build/Combat/Phase7。
 
+第八阶段：特殊地形（山坡/高台/山谷）、战争阴影视野与昼夜天气系统
+
+三层正交环境预设（Environment/EnvironmentSettings.cs、Scripts/Environment/EnvironmentDirector.cs）：提供时段（白天/黄昏/黑夜）× 地表（石砖/草地/沙漠/雪地）× 天气（晴朗/雨天/大雾/下雪天）独立组合，默认白昼+石砖+晴朗 100% 保持第一至第七阶段基线；顶部环境条支持按 U 展开下拉框实时热切。
+演武院东侧野外地形区与关卡机关（Scripts/Environment/TerrainFieldBuilder.cs、Scripts/Environment/TerrainProps.cs、Environment/TerrainField.gdshader）：在演武院东墙中段开启 6 米隘口通道，向东无缝拓展 X∈[17,47], Z∈[-15,15] 的三维山坡高台（+2.4m）与南侧山谷（-1.6m），步战与骑马皆可穿行，按 F7 可在演武院与东侧地形区一键往返；内置 5 座照明火盆、3 个可引爆火油桶（爆燃+持续火域+破雾照明，草地延长时间、雨天缩短）、2 组可破坏拒马与草地高草丛。
+方案 A 局部战争阴影与双向战斗联动（Scripts/Environment/BattlefieldVision.cs、Environment/VisionOverlay.gdshader、Scripts/Environment/WeatherFx.cs）：黑夜/大雾/下雪天/谷底自动启用柔边世界空间战争阴影（72 射线墙体与山脊遮挡 + 火盆/火油亮圈 + 敌我同盲 + 危招显形），登高台视野 +3.5m 且高打低伤害 +12%/破势 +15%，谷底视野 -2.2m，横扫/震天戟/武神降临可破雾 3.5 秒；雨天雷霆斩导电伤害 +22%/破势 +25% 且闪避 +8%、弓手射程缩减；沙漠步战 -8% 而骑马免疫；雪地击退 +18% 且与下雪天共同放缓架势自然恢复。
+第八阶段验证：--validate-phase8；实机渲染截图：--capture-phase8。脚本位于 Build/Validation/LvBu3DPreview.Phase8Validation.cs 与 Config/Validation/Phase8ValidationSettings.cs，报告与四场景截图位于 Build/Combat/Phase8。
+
 多语言支持（Lang/）
 
 根目录 Lang/ 存放全部语言配置与译文：languages.json 定义受支持语言清单、默认语言、区域别名及各语言字体回退链；zh-CN.json（简体中文）、zh-TW.json（繁体中文）、ja.json（日语）、ko.json（韩语）、en.json（英语）按统一键名存放所有玩家可见文本。

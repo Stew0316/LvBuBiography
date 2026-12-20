@@ -25,9 +25,11 @@ public partial class CharacterActor : CharacterBody3D
     public bool IsWalking => IsMoving && !IsRunning;
     public bool IsSprinting { get; private set; }
     private SprintWind _sprintWind;
-    // 返回角色当前步战移速，综合成长移速、残血狂暴、武神形态提速与近身士兵围堵减速。
+    // 返回角色当前步战移速，综合成长移速、地表修正、残血狂暴、武神形态提速与近身士兵围堵减速。
     public float GetMovementSpeed(bool sprinting) => Definition.WalkSpeed * Definition.RunMultiplier *
-        (sprinting ? Definition.SprintMultiplier : D.Unit) * EffectiveMoveSpeedMultiplier * BerserkMoveSpeedMultiplier * WarGodMoveSpeedMultiplier * CrowdMoveScale;
+        (sprinting ? Definition.SprintMultiplier : D.Unit) * EffectiveMoveSpeedMultiplier *
+        (EnvironmentDirector.Active?.FootMoveSpeedScale() ?? D.Unit) *
+        BerserkMoveSpeedMultiplier * WarGodMoveSpeedMultiplier * CrowdMoveScale;
     public float ActualSpeed { get; private set; }
     public float Heading { get; private set; }
     public float ActionPhase { get; private set; }
@@ -346,7 +348,7 @@ public partial class CharacterActor : CharacterBody3D
         _rageFromAttack=0;
         _actionLength=(float)Animator.GetAnimation(_clips[skill.Animation]).Length;
         _hitFeedback?.RestorePose();
-        Play(skill.Animation,true);SetDashPierceCollision(id==LvBuSkillSettings.DashId);if(IsWolfUltimate)BeginWolfUltimate();if(HasZhaoYunFxSkill)BeginZhaoYunUltimate();_groundCleaveFx?.Start(this,skill);_earthshakerFx?.Start(this,skill);SkillStarted?.Invoke(skill);return true;
+        Play(skill.Animation,true);SetDashPierceCollision(id==LvBuSkillSettings.DashId);if(IsWolfUltimate)BeginWolfUltimate();if(HasZhaoYunFxSkill)BeginZhaoYunUltimate();_groundCleaveFx?.Start(this,skill);_earthshakerFx?.Start(this,skill);EnvironmentDirector.Active?.NotifySkillDispel(id);SkillStarted?.Invoke(skill);return true;
     }
     // 发起普攻连击；闪避收招窗内可缓存普攻衔接，普攻中只缓存下一段输入。
     public bool TryUseBasicAttack()
