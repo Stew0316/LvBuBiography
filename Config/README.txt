@@ -316,9 +316,9 @@ AI 主动防御、定时完美格挡与反击（ArtPipeline/WeiYan/WeiYanGuard.j
 
 第八阶段：特殊地形（山坡/高台/山谷）、战争阴影视野与昼夜天气系统
 
-三层正交环境预设（Environment/EnvironmentSettings.cs、Scripts/Environment/EnvironmentDirector.cs）：提供时段（白天/黄昏/黑夜）× 地表（石砖/草地/沙漠/雪地）× 天气（晴朗/雨天/大雾/下雪天）独立组合，默认白昼+石砖+晴朗 100% 保持第一至第七阶段基线；顶部环境条支持按 U 展开下拉框实时热切。
+三层正交环境预设（Environment/EnvironmentSettings.cs、Scripts/Environment/EnvironmentDirector.cs）：提供时段（白天/黄昏/黑夜）× 地表（石砖/草地/沙漠/雪地）× 天气（晴朗/雨天/大雾/下雪天）独立组合，默认白昼+石砖+晴朗 100% 保持第一至第七阶段基线；顶部环境条支持按 U 展开下拉框实时热切，并为有效果天气提供独立强度参数滑块（25%～200%，晴天自动隐藏不用参数；雨天=雨滴密度、大雾=雾气浓度、下雪天=雪花密度，各天气独立记忆）。
 演武院东侧野外地形区与关卡机关（Scripts/Environment/TerrainFieldBuilder.cs、Scripts/Environment/TerrainProps.cs、Environment/TerrainField.gdshader）：在演武院东墙中段开启 6 米隘口通道，向东无缝拓展 X∈[17,47], Z∈[-15,15] 的三维山坡高台（+2.4m）与南侧山谷（-1.6m），步战与骑马皆可穿行，按 F7 可在演武院与东侧地形区一键往返；内置 5 座照明火盆、3 个可引爆火油桶（爆燃+持续火域+破雾照明，草地延长时间、雨天缩短）、2 组可破坏拒马与草地高草丛。
-方案 A 局部战争阴影与双向战斗联动（Scripts/Environment/BattlefieldVision.cs、Environment/VisionOverlay.gdshader、Scripts/Environment/WeatherFx.cs）：黑夜/大雾/下雪天/谷底自动启用柔边世界空间战争阴影（72 射线墙体与山脊遮挡 + 火盆/火油亮圈 + 敌我同盲 + 危招显形），登高台视野 +3.5m 且高打低伤害 +12%/破势 +15%，谷底视野 -2.2m，横扫/震天戟/武神降临可破雾 3.5 秒；雨天雷霆斩导电伤害 +22%/破势 +25% 且闪避 +8%、弓手射程缩减；沙漠步战 -8% 而骑马免疫；雪地击退 +18% 且与下雪天共同放缓架势自然恢复。
+方案 A 局部战争阴影与双向战斗联动（Scripts/Environment/BattlefieldVision.cs、Environment/VisionOverlay.gdshader、Scripts/Environment/WeatherFx.cs）：黑夜/大雾/下雪天/谷底自动启用带世界空间领域扭曲噪波与柔边的战争阴影（72 射线墙体与山脊遮挡 + 火盆/火油亮圈 + 敌我同盲 + 危招显形），大雾通过双层世界空间射线分层棉花糖云团（多团蓬松圆瓣平滑融合、迎光柔白顶面与柔影云腹、随风独立飘动且无面片穿插硬边）营造云雾氛围，雨天（斜落雨丝 + 地面水花涟漪）与下雪天（多尺寸柔边阵风飘雪）同样采用纯世界坐标下落与屏外无缝回绕，绝不随角色平移；登高台视野 +3.5m 且高打低伤害 +12%/破势 +15%，谷底视野 -2.2m，横扫/震天戟/武神降临可破雾 3.5 秒；雨天雷霆斩导电伤害 +22%/破势 +25% 且闪避 +8%、弓手射程缩减；沙漠步战 -8% 而骑马免疫；雪地击退 +18% 且与下雪天共同放缓架势自然恢复。
 第八阶段验证：--validate-phase8；实机渲染截图：--capture-phase8。脚本位于 Build/Validation/LvBu3DPreview.Phase8Validation.cs 与 Config/Validation/Phase8ValidationSettings.cs，报告与四场景截图位于 Build/Combat/Phase8。
 
 多语言支持（Lang/）

@@ -467,5 +467,9 @@
   "env.effect_snowfall": "강설 혹한: 시야 축소, 자세 자연 회복 -10%",
   "env.effect_desert": "사막 지형: 도보 이속 -8%, 기마 감속 면역",
   "env.effect_snowfield": "설원 지형: 강공격 넉백 +18%, 자세 자연 회복 -12%",
-  "env.effect_grassland": "초원 지형: 화유 화염 지속 +35%, 범위 확대"
+  "env.effect_grassland": "초원 지형: 화유 화염 지속 +35%, 범위 확대",
+  "env.param_rain_density": "빗방울 밀도",
+  "env.param_fog_density": "안개 농도",
+  "env.param_snow_density": "눈송이 밀도",
+  "env.intensity_percent_format": "{0}%"
 }

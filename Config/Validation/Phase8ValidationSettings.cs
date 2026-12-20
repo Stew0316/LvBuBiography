@@ -11,6 +11,7 @@ public static class Phase8ValidationSettings
     public const string NightFogFireShot = "02_NightFogBrazierFire.png";
     public const string SnowShot = "03_SnowfieldSnowfall.png";
     public const string RainThunderShot = "04_RainThunderConduct.png";
+    public const string DayFogShot = "05_DayHeavyFog.png";
 
     public static readonly Vector3 HighlandPoint = new(33.0f, 2.6f, -8.2f);
     public static readonly Vector3 ValleyPoint = new(33.0f, -1.4f, 8.2f);

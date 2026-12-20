@@ -11,6 +11,7 @@ public partial class BattlefieldVision : Node
     public bool IsShadowActive { get; private set; }
     public float EffectiveVisionRadius { get; private set; } = E.FullSightRadius;
     public float DispelRemaining { get; private set; }
+    public float FogDensityScale { get; private set; } = E.WeatherIntensityDefault;
     public ElevationZone ObserverElevation { get; private set; } = ElevationZone.Flat;
 
     private Camera3D _camera;
@@ -22,6 +23,7 @@ public partial class BattlefieldVision : Node
     private readonly byte[] _current = new byte[E.VisionGridSize * E.VisionGridSize];
     private readonly float[] _rayDistances = new float[E.VisionRayCount];
     private float _updateTimer;
+    private float _clock;
 
     // 将全屏深度重建阴影遮罩挂接到当前镜头，并初始化动态视野遮罩纹理。
     public void Setup(Camera3D camera)
@@ -65,16 +67,18 @@ public partial class BattlefieldVision : Node
         _updateTimer = 0f;
     }
 
-    // 推进破雾计时、重算有效视野半径，并周期刷新战争阴影贴图与遮罩参数。
+    // 推进破雾计时、重算有效视野半径，并周期刷新战争阴影贴图与遮罩参数（含雾气浓度调节）。
     public void Advance(
         float elapsed,
         Node3D observer,
         TimeOfDayLightingSpec time,
         WeatherSpec weather,
         TerrainFieldBuilder field,
-        PhysicsDirectSpaceState3D spaceState)
+        PhysicsDirectSpaceState3D spaceState,
+        float weatherIntensity = E.WeatherIntensityDefault)
     {
         if (DispelRemaining > 0f) DispelRemaining = Mathf.Max(0f, DispelRemaining - elapsed);
+        _clock += elapsed;
 
         Vector3 origin = observer?.GlobalPosition ?? Vector3.Zero;
         ObserverElevation = E.ClassifyElevation(origin.Y);
@@ -82,6 +86,14 @@ public partial class BattlefieldVision : Node
         bool inValley = ObserverElevation == ElevationZone.Valley;
         bool active = time.EnableVisionShadow || weather.EnableVisionShadow || inValley;
         IsShadowActive = active;
+
+        float intensity = weather.HasIntensityParam
+            ? Mathf.Clamp(weatherIntensity, E.WeatherIntensityMin, E.WeatherIntensityMax)
+            : E.WeatherIntensityDefault;
+        float intensityShadowScale = intensity <= E.WeatherIntensityDefault
+            ? Mathf.Lerp(0.45f, D.Unit, (intensity - E.WeatherIntensityMin) / (E.WeatherIntensityDefault - E.WeatherIntensityMin))
+            : Mathf.Lerp(D.Unit, 1.24f, (intensity - E.WeatherIntensityDefault) / (E.WeatherIntensityMax - E.WeatherIntensityDefault));
+        float weatherShadow = Mathf.Min(E.WeatherShadowStrengthCap, weather.ShadowStrength * intensityShadowScale);
 
         float baseRadius = Mathf.Min(time.BaseVisionRadius, weather.VisionRadiusCap);
         if (inValley && !time.EnableVisionShadow && !weather.EnableVisionShadow)
@@ -101,17 +113,37 @@ public partial class BattlefieldVision : Node
             ? Mathf.Max(E.MinEffectiveVisionRadius, baseRadius + elevationMod + dispelBonus)
             : E.FullSightRadius;
 
-        float strength = Mathf.Max(time.ShadowStrength, weather.ShadowStrength);
+        float strength = Mathf.Max(time.ShadowStrength, weatherShadow);
         if (inValley) strength = Mathf.Max(strength, E.ValleyShadowBoost);
         if (DispelRemaining > 0f) strength *= 0.55f;
 
-        Color shadowColor = weather.EnableVisionShadow && (!time.EnableVisionShadow || weather.ShadowStrength >= time.ShadowStrength)
+        Color shadowColor = weather.EnableVisionShadow && (!time.EnableVisionShadow || weatherShadow >= time.ShadowStrength)
             ? weather.ShadowColor
             : time.ShadowColor;
 
-        float valleyMist = weather.Weather == WeatherType.HeavyFog ? 0.55f
-            : weather.Weather == WeatherType.Snowfall ? 0.32f
+        float valleyMist = weather.Weather == WeatherType.HeavyFog ? Mathf.Min(0.85f, 0.55f * Mathf.Clamp(intensity, 0.40f, 1.45f))
+            : weather.Weather == WeatherType.Snowfall ? Mathf.Min(0.65f, 0.32f * Mathf.Clamp(intensity, 0.45f, 1.40f))
             : time.Preset == TimeOfDayPreset.Night ? 0.28f : 0.16f;
+
+        float noiseStrength = weather.Weather == WeatherType.HeavyFog ? E.HeavyFogNoiseStrength
+            : weather.Weather == WeatherType.Snowfall ? E.SnowfallFogNoiseStrength
+            : inValley ? E.ValleyFogNoiseStrength
+            : time.EnableVisionShadow ? E.NightFogNoiseStrength : 0f;
+        float edgeWarp = weather.Weather == WeatherType.HeavyFog ? E.HeavyFogEdgeWarp
+            : weather.Weather == WeatherType.Snowfall ? E.SnowfallFogEdgeWarp
+            : inValley ? E.ValleyFogEdgeWarp
+            : time.EnableVisionShadow ? E.NightFogEdgeWarp : 0f;
+        Color fogHighlight = (weather.Weather == WeatherType.HeavyFog ? weather.ParticleColor : time.FogColor)
+            .Lerp(time.SunColor, E.FogCrestHighlightBoost * 0.35f)
+            .Lerp(Colors.White, E.FogCrestHighlightBoost * 0.55f);
+        float fogWispStrength = weather.Weather == WeatherType.HeavyFog ? E.HeavyFogWispStrength : 0f;
+        FogDensityScale = weather.Weather == WeatherType.HeavyFog ? intensity : E.WeatherIntensityDefault;
+        (Color fogBelly, Color fogBody, Color fogCrest) = time.Preset switch
+        {
+            TimeOfDayPreset.Night => (E.NightCloudBelly, E.NightCloudBody, E.NightCloudCrest),
+            TimeOfDayPreset.Dusk => (E.DuskCloudBelly, E.DuskCloudBody, E.DuskCloudCrest),
+            _ => (E.DayCloudBelly, E.DayCloudBody, E.DayCloudCrest)
+        };
 
         if (_overlayQuad != null)
         {
@@ -121,6 +153,15 @@ public partial class BattlefieldVision : Node
             _overlayMat.SetShaderParameter(E.ParamShadowColor, shadowColor);
             _overlayMat.SetShaderParameter(E.ParamValleyMistStrength, valleyMist);
             _overlayMat.SetShaderParameter(E.ParamValleyMistColor, weather.Weather == WeatherType.HeavyFog ? weather.ShadowColor : time.FogColor);
+            _overlayMat.SetShaderParameter(E.ParamFogTime, _clock);
+            _overlayMat.SetShaderParameter(E.ParamFogNoiseStrength, noiseStrength);
+            _overlayMat.SetShaderParameter(E.ParamFogEdgeWarp, edgeWarp);
+            _overlayMat.SetShaderParameter(E.ParamFogHighlightColor, new Color(fogHighlight.R, fogHighlight.G, fogHighlight.B, D.Unit));
+            _overlayMat.SetShaderParameter(E.ParamFogWispStrength, fogWispStrength);
+            _overlayMat.SetShaderParameter(E.ParamFogBellyColor, fogBelly);
+            _overlayMat.SetShaderParameter(E.ParamFogBodyColor, fogBody);
+            _overlayMat.SetShaderParameter(E.ParamFogCrestColor, fogCrest);
+            _overlayMat.SetShaderParameter(E.ParamFogDensityScale, FogDensityScale);
         }
 
         if (!active) return;

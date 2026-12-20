@@ -4,158 +4,364 @@ using D = LvBuBiography.CharacterDefaults;
 
 namespace LvBuBiography;
 
-// 镜头随动轻量三维天气粒子（雨丝、飘雪、低空流雾），支持暂停、慢放且不铺满全图浪费性能。
+// 世界空间三维降水粒子（斜落雨丝、地面水花涟漪、多层次飘雪）：完全锁定世界坐标下落与随风飘动，仅在屏外边界无缝回绕，不随角色移动。
 public partial class WeatherFx : Node3D
 {
-    private MultiMeshInstance3D _rainMesh, _snowMesh, _fogMesh;
-    private Vector3[] _rainOffsets, _snowOffsets, _fogOffsets;
-    private float[] _snowPhases, _fogPhases;
+    public int ActiveRainCount { get; private set; }
+    public int ActiveSplashCount { get; private set; }
+    public int ActiveSnowCount { get; private set; }
+
+    private MultiMeshInstance3D _rainMesh, _splashMesh, _snowMesh;
+    private Vector3[] _rainPos, _splashPos, _snowPos;
+    private float[] _rainScales, _splashAges, _snowScales, _snowSpeeds, _snowPhases;
     private WeatherType _weather = WeatherType.Clear;
+    private int _baseRainCount, _baseSnowCount;
+    private float _intensity = E.WeatherIntensityDefault;
+    private Vector3 _lastAnchor;
+    private RandomNumberGenerator _rng;
     private float _clock;
 
-    // 初始化雨丝、雪片与低空流雾三套 MultiMesh 粒子缓冲，默认晴朗隐藏。
+    // 初始化世界空间雨丝、雨滴落地水花与柔边雪片三套最大容量 MultiMesh 粒子缓冲，默认晴朗隐藏。
     public override void _Ready()
     {
         Name = E.WeatherNodeName;
-        var rng = new RandomNumberGenerator { Seed = 8848 };
+        _rng = new RandomNumberGenerator { Seed = E.WeatherRngSeed };
 
-        // 1. 雨丝。
+        // 1. 雨丝（按最大密度上限预分配，运行时通过 VisibleInstanceCount 零分配实时调密）。
         var rainSpec = E.GetWeather(WeatherType.Rain);
-        _rainOffsets = CreateOffsets(rainSpec.ParticleCount, rng);
-        _rainMesh = BuildParticleLayer(
-            new CylinderMesh { TopRadius = E.RainStreakRadius, BottomRadius = E.RainStreakRadius, Height = E.RainStreakLength, RadialSegments = 4 },
-            rainSpec.ParticleColor, rainSpec.ParticleCount);
+        _baseRainCount = rainSpec.ParticleCount;
+        int maxRain = Mathf.Max(1, Mathf.RoundToInt(_baseRainCount * E.WeatherIntensityMax));
+        _rainPos = CreateWorldPositions(maxRain, _rng);
+        _rainScales = CreateRangeArray(maxRain, _rng, E.RainScaleMin, E.RainScaleMax);
+        var rainCyl = new CylinderMesh
+        {
+            TopRadius = E.RainStreakRadius * E.RainStreakTopScale,
+            BottomRadius = E.RainStreakRadius,
+            Height = E.RainStreakLength,
+            RadialSegments = E.RainStreakRadialSegments
+        };
+        _rainMesh = BuildParticleLayer(rainCyl, Colors.White, maxRain, useInstanceColors: true);
+        SeedLayerAlpha(_rainMesh.Multimesh, rainSpec.ParticleColor, _rng, E.RainAlphaMin, E.RainAlphaMax);
 
-        // 2. 飘雪。
+        // 2. 雨滴落地水花涟漪（参考 effect/src/fx/weather/rain.js，贴合地表高度在世界坐标展开消散）。
+        int maxSplash = Mathf.Max(1, Mathf.RoundToInt(E.RainSplashCount * E.WeatherIntensityMax));
+        _splashPos = CreateGroundPositions(maxSplash, _rng);
+        _splashAges = CreateRangeArray(maxSplash, _rng, 0f, E.RainSplashDuration);
+        var splashQuad = new QuadMesh { Size = Vector2.One };
+        _splashMesh = BuildParticleLayer(splashQuad, Colors.White, maxSplash, useInstanceColors: true, texture: BuildSplashRingTexture());
+
+        // 3. 柔边飘雪（参考 effect/src/fx/weather/snow.js，多尺寸柔光雪粒与阵风飘摇）。
         var snowSpec = E.GetWeather(WeatherType.Snowfall);
-        _snowOffsets = CreateOffsets(snowSpec.ParticleCount, rng);
-        _snowPhases = CreatePhases(snowSpec.ParticleCount, rng);
-        _snowMesh = BuildParticleLayer(
-            new BoxMesh { Size = Vector3.One * E.SnowFlakeSize },
-            snowSpec.ParticleColor, snowSpec.ParticleCount);
+        _baseSnowCount = snowSpec.ParticleCount;
+        int maxSnow = Mathf.Max(1, Mathf.RoundToInt(_baseSnowCount * E.WeatherIntensityMax));
+        _snowPos = CreateWorldPositions(maxSnow, _rng);
+        _snowScales = CreateRangeArray(maxSnow, _rng, E.SnowScaleMin, E.SnowScaleMax);
+        _snowSpeeds = CreateRangeArray(maxSnow, _rng, E.SnowSpeedMin, E.SnowSpeedMax);
+        _snowPhases = CreateRangeArray(maxSnow, _rng, 0f, Mathf.Tau);
+        var snowQuad = new QuadMesh { Size = Vector2.One * E.SnowFlakeSize };
+        _snowMesh = BuildParticleLayer(snowQuad, Colors.White, maxSnow, useInstanceColors: true, texture: BuildSnowflakeTexture(), billboard: true);
+        SeedLayerAlpha(_snowMesh.Multimesh, snowSpec.ParticleColor, _rng, E.SnowAlphaMin, E.SnowAlphaMax);
 
-        // 3. 低空流雾。
-        var fogSpec = E.GetWeather(WeatherType.HeavyFog);
-        _fogOffsets = CreateOffsets(fogSpec.ParticleCount, rng, maxHeight: 3.2f);
-        _fogPhases = CreatePhases(fogSpec.ParticleCount, rng);
-        _fogMesh = BuildParticleLayer(
-            new SphereMesh { Radius = E.FogWispRadius, Height = E.FogWispHeight, RadialSegments = 16, Rings = 8 },
-            new Color(fogSpec.ParticleColor.R, fogSpec.ParticleColor.G, fogSpec.ParticleColor.B, E.FogWispAlpha),
-            fogSpec.ParticleCount);
-
+        ApplyDensityCounts(E.WeatherIntensityDefault);
         SetWeather(WeatherType.Clear);
     }
 
-    // 切换当前激活的天气粒子层。
+    // 切换当前激活的降水粒子层（大雾改由 VisionOverlay 世界空间棉花糖云层渲染）。
     public void SetWeather(WeatherType weather)
     {
         _weather = weather;
-        if (_rainMesh != null) _rainMesh.Visible = weather == WeatherType.Rain;
+        bool rain = weather == WeatherType.Rain;
+        if (_rainMesh != null) _rainMesh.Visible = rain;
+        if (_splashMesh != null) _splashMesh.Visible = rain;
         if (_snowMesh != null) _snowMesh.Visible = weather == WeatherType.Snowfall;
-        if (_fogMesh != null) _fogMesh.Visible = weather == WeatherType.HeavyFog;
     }
 
-    // 围绕当前关注点（玩家位置）推进雨丝、飞雪或流雾运动，自动循环复用粒子。
+    // 同步当前环境天气状态与雨雪密集程度，并立即刷新活跃粒子数与世界坐标分布。
+    public void ApplyEnvironment(TimeOfDayLightingSpec time, WeatherSpec weather, float intensity = E.WeatherIntensityDefault)
+    {
+        SetWeather(weather.Weather);
+        if (weather.HasIntensityParam)
+            ApplyDensityCounts(intensity);
+        if (_weather == WeatherType.Rain)
+        {
+            AdvanceRain(0f, _lastAnchor);
+            AdvanceSplashes(0f, _lastAnchor);
+        }
+        else if (_weather == WeatherType.Snowfall)
+        {
+            AdvanceSnow(0f, _lastAnchor);
+        }
+    }
+
+    // 按当前天气密度倍率更新雨丝、水花与雪花的可见实例数（零内存分配）。
+    private void ApplyDensityCounts(float intensity)
+    {
+        _intensity = Mathf.Clamp(intensity, E.WeatherIntensityMin, E.WeatherIntensityMax);
+        if (_rainMesh != null)
+        {
+            ActiveRainCount = Mathf.Clamp(Mathf.RoundToInt(_baseRainCount * _intensity), 1, _rainPos.Length);
+            _rainMesh.Multimesh.VisibleInstanceCount = ActiveRainCount;
+        }
+        if (_splashMesh != null)
+        {
+            ActiveSplashCount = Mathf.Clamp(Mathf.RoundToInt(E.RainSplashCount * _intensity), 1, _splashPos.Length);
+            _splashMesh.Multimesh.VisibleInstanceCount = ActiveSplashCount;
+        }
+        if (_snowMesh != null)
+        {
+            ActiveSnowCount = Mathf.Clamp(Mathf.RoundToInt(_baseSnowCount * _intensity), 1, _snowPos.Length);
+            _snowMesh.Multimesh.VisibleInstanceCount = ActiveSnowCount;
+        }
+    }
+
+    // 在纯世界空间推进雨丝、水花涟漪与飘雪运动；仅将越出屏外大盒子的粒子回绕至对侧边缘，绝不随吕布平移。
     public void Advance(float elapsed, Vector3 anchor)
     {
-        if (_weather == WeatherType.Clear) return;
+        _lastAnchor = anchor;
+        if (_weather != WeatherType.Rain && _weather != WeatherType.Snowfall) return;
         _clock += elapsed;
-        float halfW = E.WeatherAreaWidth * D.Half;
-        float halfD = E.WeatherAreaDepth * D.Half;
 
-        if (_weather == WeatherType.Rain && _rainMesh != null)
+        if (_weather == WeatherType.Rain)
         {
-            var mm = _rainMesh.Multimesh;
-            var tilt = Basis.FromEuler(new Vector3(0f, 0f, -0.16f));
-            for (int i = 0; i < _rainOffsets.Length; i++)
-            {
-                var p = _rainOffsets[i];
-                p.X += E.RainWindX * elapsed;
-                p.Y -= E.RainFallSpeed * elapsed;
-                if (p.Y < -2.0f) p.Y += E.WeatherSpawnHeight + 2.0f;
-                p.X = WrapCoord(p.X, halfW);
-                p.Z = WrapCoord(p.Z, halfD);
-                _rainOffsets[i] = p;
-                mm.SetInstanceTransform(i, new Transform3D(tilt, anchor + p));
-            }
+            AdvanceRain(elapsed, anchor);
+            AdvanceSplashes(elapsed, anchor);
         }
-        else if (_weather == WeatherType.Snowfall && _snowMesh != null)
+        else if (_weather == WeatherType.Snowfall)
         {
-            var mm = _snowMesh.Multimesh;
-            for (int i = 0; i < _snowOffsets.Length; i++)
-            {
-                var p = _snowOffsets[i];
-                float phase = _snowPhases[i];
-                p.X += Mathf.Sin(_clock * 1.4f + phase) * E.SnowDriftAmp * elapsed;
-                p.Z += Mathf.Cos(_clock * 1.1f + phase) * (E.SnowDriftAmp * 0.65f) * elapsed;
-                p.Y -= E.SnowFallSpeed * elapsed;
-                if (p.Y < -1.8f) p.Y += E.WeatherSpawnHeight + 1.8f;
-                p.X = WrapCoord(p.X, halfW);
-                p.Z = WrapCoord(p.Z, halfD);
-                _snowOffsets[i] = p;
-                var rot = Basis.FromEuler(new Vector3(_clock + phase, _clock * 0.7f, phase));
-                mm.SetInstanceTransform(i, new Transform3D(rot, anchor + p));
-            }
-        }
-        else if (_weather == WeatherType.HeavyFog && _fogMesh != null)
-        {
-            var mm = _fogMesh.Multimesh;
-            for (int i = 0; i < _fogOffsets.Length; i++)
-            {
-                var p = _fogOffsets[i];
-                p.X += E.FogWispSpeed * elapsed;
-                p.X = WrapCoord(p.X, halfW);
-                _fogOffsets[i] = p;
-                float scale = 0.85f + 0.35f * Mathf.Sin(_clock * 0.6f + _fogPhases[i]);
-                var basis = Basis.Identity.Scaled(new Vector3(scale, 0.45f, scale));
-                mm.SetInstanceTransform(i, new Transform3D(basis, new Vector3(anchor.X + p.X, anchor.Y + p.Y, anchor.Z + p.Z)));
-            }
+            AdvanceSnow(elapsed, anchor);
         }
     }
 
-    // 创建单层无光照半透明 MultiMesh 粒子节点。
-    private MultiMeshInstance3D BuildParticleLayer(Mesh mesh, Color color, int count)
+    // 推进纯世界坐标雨丝下落、风偏、地形触地重生与屏外水平回绕。
+    private void AdvanceRain(float elapsed, Vector3 anchor)
     {
-        var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = count };
+        if (_rainMesh == null) return;
+        var mm = _rainMesh.Multimesh;
+        float heightSpan = E.WeatherSpawnHeight - E.WeatherFloorY;
+
+        for (int i = 0; i < ActiveRainCount; i++)
+        {
+            float sc = _rainScales[i];
+            Vector3 vel = new(E.RainWindX, -E.RainFallSpeed * sc, E.RainWindZ);
+            Vector3 p = _rainPos[i] + vel * elapsed;
+            p.X = WrapAroundCenter(p.X, anchor.X, E.WeatherAreaWidth);
+            p.Z = WrapAroundCenter(p.Z, anchor.Z, E.WeatherAreaDepth);
+
+            float groundY = SampleGroundHeight(p.X, p.Z);
+            if (p.Y < groundY)
+                p.Y = E.WeatherSpawnHeight - Mathf.PosMod(groundY - p.Y, heightSpan);
+
+            _rainPos[i] = p;
+            Basis basis = AlignYToDirection((-vel).Normalized()).ScaledLocal(new Vector3(D.Unit, sc, D.Unit));
+            mm.SetInstanceTransform(i, new Transform3D(basis, p));
+        }
+    }
+
+    // 推进固定在落点世界坐标展开消散的地面水花涟漪，播完后在视野大盒内随机新落点重生。
+    private void AdvanceSplashes(float elapsed, Vector3 anchor)
+    {
+        if (_splashMesh == null) return;
+        var mm = _splashMesh.Multimesh;
+        Basis flat = Basis.FromEuler(new Vector3(-Mathf.Pi * D.Half, 0f, 0f));
+        Color baseCol = E.RainSplashColor;
+
+        for (int i = 0; i < ActiveSplashCount; i++)
+        {
+            float age = _splashAges[i] + elapsed;
+            Vector3 p = _splashPos[i];
+            if (age >= E.RainSplashDuration)
+            {
+                age -= E.RainSplashDuration;
+                float wx = anchor.X + _rng.RandfRange(-E.WeatherAreaWidth * D.Half, E.WeatherAreaWidth * D.Half);
+                float wz = anchor.Z + _rng.RandfRange(-E.WeatherAreaDepth * D.Half, E.WeatherAreaDepth * D.Half);
+                p = new Vector3(wx, SampleGroundHeight(wx, wz) + E.RainSplashGroundOffset, wz);
+            }
+            else
+            {
+                float wrappedX = WrapAroundCenter(p.X, anchor.X, E.WeatherAreaWidth);
+                float wrappedZ = WrapAroundCenter(p.Z, anchor.Z, E.WeatherAreaDepth);
+                if (!Mathf.IsEqualApprox(wrappedX, p.X) || !Mathf.IsEqualApprox(wrappedZ, p.Z))
+                    p = new Vector3(wrappedX, SampleGroundHeight(wrappedX, wrappedZ) + E.RainSplashGroundOffset, wrappedZ);
+            }
+
+            _splashAges[i] = age;
+            _splashPos[i] = p;
+
+            float t = Mathf.Clamp(age / E.RainSplashDuration, 0f, D.Unit);
+            float scale = Mathf.Lerp(E.RainSplashMinScale, E.RainSplashMaxScale, Mathf.Sqrt(t));
+            float fade = (D.Unit - t) * (D.Unit - t * D.Half);
+            mm.SetInstanceTransform(i, new Transform3D(flat.ScaledLocal(new Vector3(scale, scale, D.Unit)), p));
+            mm.SetInstanceColor(i, new Color(baseCol.R, baseCol.G, baseCol.B, baseCol.A * fade));
+        }
+    }
+
+    // 推进纯世界坐标飘雪（阵风 + 独立相位轻晃 + 地形触地重生 + 屏外水平回绕）。
+    private void AdvanceSnow(float elapsed, Vector3 anchor)
+    {
+        if (_snowMesh == null) return;
+        var mm = _snowMesh.Multimesh;
+        float heightSpan = E.WeatherSpawnHeight - E.WeatherFloorY;
+        float gust = (Mathf.Sin(_clock * E.SnowGustFreqA) + Mathf.Sin(_clock * E.SnowGustFreqB) * E.SnowGustSecondaryScale) * E.SnowGustAmp;
+
+        for (int i = 0; i < ActiveSnowCount; i++)
+        {
+            Vector3 p = _snowPos[i];
+            float phase = _snowPhases[i];
+            float speedScale = _snowSpeeds[i];
+            float sizeScale = _snowScales[i];
+
+            p.X += (E.SnowWindX + gust * speedScale + Mathf.Sin(_clock * E.SnowDriftFreqX + phase) * E.SnowDriftAmp) * elapsed;
+            p.Z += (E.SnowWindZ + Mathf.Cos(_clock * E.SnowDriftFreqZ + phase) * (E.SnowDriftAmp * E.SnowDriftZRatio)) * elapsed;
+            p.Y -= E.SnowFallSpeed * speedScale * elapsed;
+
+            p.X = WrapAroundCenter(p.X, anchor.X, E.WeatherAreaWidth);
+            p.Z = WrapAroundCenter(p.Z, anchor.Z, E.WeatherAreaDepth);
+
+            float groundY = SampleGroundHeight(p.X, p.Z);
+            if (p.Y < groundY)
+                p.Y = E.WeatherSpawnHeight - Mathf.PosMod(groundY - p.Y, heightSpan);
+
+            _snowPos[i] = p;
+            mm.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(Vector3.One * sizeScale), p));
+        }
+    }
+
+    // 创建单层无光照半透明 MultiMesh 粒子节点，并关闭窄包围盒剔除以支持全场世界坐标粒子。
+    private MultiMeshInstance3D BuildParticleLayer(
+        Mesh mesh,
+        Color color,
+        int count,
+        bool useInstanceColors = false,
+        Texture2D texture = null,
+        bool billboard = false)
+    {
+        var mm = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseColors = useInstanceColors,
+            Mesh = mesh,
+            InstanceCount = count
+        };
         var mat = new StandardMaterial3D
         {
             AlbedoColor = color,
+            AlbedoTexture = texture,
+            VertexColorUseAsAlbedo = useInstanceColors,
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BillboardMode = billboard ? BaseMaterial3D.BillboardModeEnum.Enabled : BaseMaterial3D.BillboardModeEnum.Disabled,
+            BillboardKeepScale = billboard,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
             NoDepthTest = false
         };
-        var inst = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        var inst = new MultiMeshInstance3D
+        {
+            Multimesh = mm,
+            MaterialOverride = mat,
+            ExtraCullMargin = E.VisionQuadCullMargin,
+            Visible = false,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
         AddChild(inst);
         return inst;
     }
 
-    // 在局部包围盒内生成均匀分布的初始相对坐标。
-    private static Vector3[] CreateOffsets(int count, RandomNumberGenerator rng, float maxHeight = E.WeatherSpawnHeight)
+    // 为每颗粒子写入带随机透明度层次的实例颜色，增强远近纵深感。
+    private static void SeedLayerAlpha(MultiMesh mm, Color baseColor, RandomNumberGenerator rng, float minAlpha, float maxAlpha)
+    {
+        for (int i = 0; i < mm.InstanceCount; i++)
+        {
+            float a = baseColor.A * rng.RandfRange(minAlpha, maxAlpha);
+            mm.SetInstanceColor(i, new Color(baseColor.R, baseColor.G, baseColor.B, a));
+        }
+    }
+
+    // 生成柔边雪粒径向渐变纹理（雪白柔核向边缘羽化透明）。
+    private static GradientTexture2D BuildSnowflakeTexture()
+    {
+        var grad = new Gradient { Offsets = E.SnowSpriteGradOffsets, Colors = E.SnowSpriteGradColors };
+        return new GradientTexture2D
+        {
+            Gradient = grad,
+            Width = E.WeatherSpriteTexSize,
+            Height = E.WeatherSpriteTexSize,
+            Fill = GradientTexture2D.FillEnum.Radial,
+            FillFrom = new Vector2(D.Half, D.Half),
+            FillTo = new Vector2(D.Half, 0f)
+        };
+    }
+
+    // 生成地面水花涟漪环形径向渐变纹理（中空水圈向内外柔化透明）。
+    private static GradientTexture2D BuildSplashRingTexture()
+    {
+        var grad = new Gradient { Offsets = E.SplashRingGradOffsets, Colors = E.SplashRingGradColors };
+        return new GradientTexture2D
+        {
+            Gradient = grad,
+            Width = E.WeatherSpriteTexSize,
+            Height = E.WeatherSpriteTexSize,
+            Fill = GradientTexture2D.FillEnum.Radial,
+            FillFrom = new Vector2(D.Half, D.Half),
+            FillTo = new Vector2(D.Half, 0f)
+        };
+    }
+
+    // 在初始世界包围盒内生成均匀分布的世界坐标。
+    private static Vector3[] CreateWorldPositions(int count, RandomNumberGenerator rng)
     {
         var arr = new Vector3[count];
         for (int i = 0; i < count; i++)
         {
             arr[i] = new Vector3(
                 rng.RandfRange(-E.WeatherAreaWidth * D.Half, E.WeatherAreaWidth * D.Half),
-                rng.RandfRange(0.2f, maxHeight),
+                rng.RandfRange(E.WeatherFloorY, E.WeatherSpawnHeight),
                 rng.RandfRange(-E.WeatherAreaDepth * D.Half, E.WeatherAreaDepth * D.Half));
         }
         return arr;
     }
 
-    // 为每颗粒子生成独立的相位偏移，避免同步飘动。
-    private static float[] CreatePhases(int count, RandomNumberGenerator rng)
+    // 在初始世界包围盒内生成贴合地表高度的地面水花坐标。
+    private static Vector3[] CreateGroundPositions(int count, RandomNumberGenerator rng)
     {
-        var arr = new float[count];
-        for (int i = 0; i < count; i++) arr[i] = rng.RandfRange(0f, Mathf.Tau);
+        var arr = new Vector3[count];
+        for (int i = 0; i < count; i++)
+        {
+            float wx = rng.RandfRange(-E.WeatherAreaWidth * D.Half, E.WeatherAreaWidth * D.Half);
+            float wz = rng.RandfRange(-E.WeatherAreaDepth * D.Half, E.WeatherAreaDepth * D.Half);
+            arr[i] = new Vector3(wx, SampleGroundHeight(wx, wz) + E.RainSplashGroundOffset, wz);
+        }
         return arr;
     }
 
-    // 将越出局部视野盒的坐标回绕至对侧边缘。
-    private static float WrapCoord(float v, float half)
+    // 生成指定区间内的随机浮点属性数组（尺寸、速度或相位）。
+    private static float[] CreateRangeArray(int count, RandomNumberGenerator rng, float minVal, float maxVal)
     {
-        if (v < -half) return v + half * 2f;
-        if (v > half) return v - half * 2f;
-        return v;
+        var arr = new float[count];
+        for (int i = 0; i < count; i++) arr[i] = rng.RandfRange(minVal, maxVal);
+        return arr;
     }
+
+    // 仅当世界坐标越出以中心为基准的大范围屏外边界时回绕到对侧边缘，屏内粒子坐标保持绝对静止不随中心平移。
+    private static float WrapAroundCenter(float worldCoord, float center, float span)
+    {
+        float half = span * D.Half;
+        float delta = worldCoord - center;
+        if (delta < -half || delta > half)
+            return center + Mathf.PosMod(delta + half, span) - half;
+        return worldCoord;
+    }
+
+    // 构造局部 +Y 轴严格对齐指定三维方向的正交基，确保斜落雨丝方向与实际风速完全一致。
+    private static Basis AlignYToDirection(Vector3 upDir)
+    {
+        Vector3 y = upDir.Normalized();
+        Vector3 refAxis = Mathf.Abs(y.Z) < E.WeatherParallelAxisLimit ? Vector3.Back : Vector3.Right;
+        Vector3 x = y.Cross(refAxis).Normalized();
+        Vector3 z = x.Cross(y).Normalized();
+        return new Basis(x, y, z);
+    }
+
+    // 查询任意世界 XZ 坐标处的地表高度（演武院平地为 0，东侧地形区采样真实山坡/高台/山谷高度）。
+    private static float SampleGroundHeight(float x, float z)
+        => x >= E.FieldMinX ? E.SampleFieldHeight(x, z) : 0f;
 }

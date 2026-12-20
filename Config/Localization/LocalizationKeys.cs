@@ -413,4 +413,8 @@ public static class LocalizationKeys
     public const string EnvEffectDesert = "env.effect_desert";
     public const string EnvEffectSnowfield = "env.effect_snowfield";
     public const string EnvEffectGrassland = "env.effect_grassland";
+    public const string EnvParamRainDensity = "env.param_rain_density";
+    public const string EnvParamFogDensity = "env.param_fog_density";
+    public const string EnvParamSnowDensity = "env.param_snow_density";
+    public const string EnvIntensityPercentFormat = "env.intensity_percent_format";
 }

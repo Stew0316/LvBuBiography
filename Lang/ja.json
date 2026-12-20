@@ -467,5 +467,9 @@
   "env.effect_snowfall": "降雪厳寒：視界縮小、体勢自然回復 -10%",
   "env.effect_desert": "砂漠地形：徒歩速度 -8%、騎乗は減速無効",
   "env.effect_snowfield": "雪原地形：強撃吹飛 +18%、体勢自然回復 -12%",
-  "env.effect_grassland": "草原地形：火油炎上時間 +35%・範囲拡大"
+  "env.effect_grassland": "草原地形：火油炎上時間 +35%・範囲拡大",
+  "env.param_rain_density": "雨の密度",
+  "env.param_fog_density": "霧の濃さ",
+  "env.param_snow_density": "雪の密度",
+  "env.intensity_percent_format": "{0}%"
 }

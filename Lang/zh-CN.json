@@ -467,5 +467,9 @@
   "env.effect_snowfall": "飞雪严寒：视野收缩，架势自然恢复 -10%",
   "env.effect_desert": "沙漠地形：步战移速 -8%，骑马免疫减速",
   "env.effect_snowfield": "雪地微滑：重击击退 +18%，架势自然恢复 -12%",
-  "env.effect_grassland": "草地丛生：火油火域时长 +35%、范围扩大"
+  "env.effect_grassland": "草地丛生：火油火域时长 +35%、范围扩大",
+  "env.param_rain_density": "雨滴密度",
+  "env.param_fog_density": "雾气浓度",
+  "env.param_snow_density": "雪花密度",
+  "env.intensity_percent_format": "{0}%"
 }

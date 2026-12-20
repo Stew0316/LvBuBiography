@@ -16,6 +16,8 @@ public partial class EnvironmentDirector : Node3D
     public TimeOfDayPreset TimeOfDay { get; private set; } = TimeOfDayPreset.Day;
     public TerrainBiome Biome { get; private set; } = TerrainBiome.Stone;
     public WeatherType Weather { get; private set; } = WeatherType.Clear;
+    public bool HasWeatherIntensity => E.GetWeather(Weather).HasIntensityParam;
+    public float WeatherIntensity => HasWeatherIntensity ? _weatherIntensities[(int)Weather] : 0f;
 
     public TerrainFieldBuilder TerrainField => _field;
     public WeatherFx WeatherParticles => _weatherFx;
@@ -23,6 +25,7 @@ public partial class EnvironmentDirector : Node3D
 
     public event Action EnvironmentChanged;
 
+    private readonly float[] _weatherIntensities = new float[E.WeatherPresets.Length];
     private WorldEnvironment _worldEnv;
     private DirectionalLight3D _sunLight, _fillLight;
     private ShaderMaterial _outerGroundMat;
@@ -35,6 +38,8 @@ public partial class EnvironmentDirector : Node3D
     {
         Name = E.DirectorNodeName;
         Active = this;
+        for (int i = 0; i < E.WeatherPresets.Length; i++)
+            _weatherIntensities[i] = E.WeatherPresets[i].DefaultIntensity;
 
         _worldEnv = FindDescendants(courtyardStage).OfType<WorldEnvironment>().FirstOrDefault();
         var lights = FindDescendants(courtyardStage).OfType<DirectionalLight3D>().ToArray();
@@ -87,12 +92,33 @@ public partial class EnvironmentDirector : Node3D
         ApplyAllPresets(notify: true);
     }
 
-    // 一次性设定三层环境组合（用于关卡预设或自动化验收）。
-    public void SetEnvironment(TimeOfDayPreset time, TerrainBiome biome, WeatherType weather)
+    // 查询指定天气当前的强度参数（晴天返回 0；雨天/大雾/下雪天返回对应密度或浓度倍率）。
+    public float GetWeatherIntensity(WeatherType weather)
+        => E.GetWeather(weather).HasIntensityParam ? _weatherIntensities[(int)weather] : 0f;
+
+    // 调节当前激活天气的密度/浓度参数（晴天无效果时自动忽略）。
+    public void SetWeatherIntensity(float intensity) => SetWeatherIntensity(Weather, intensity);
+
+    // 调节指定天气的密度/浓度参数（晴天忽略；若为当前激活天气则立即刷新雾效与粒子）。
+    public void SetWeatherIntensity(WeatherType weather, float intensity)
+    {
+        if (!E.GetWeather(weather).HasIntensityParam) return;
+        float clamped = Mathf.Clamp(intensity, E.WeatherIntensityMin, E.WeatherIntensityMax);
+        int idx = (int)weather;
+        if (Mathf.IsEqualApprox(_weatherIntensities[idx], clamped)) return;
+        _weatherIntensities[idx] = clamped;
+        if (Weather == weather)
+            ApplyAllPresets(notify: true, resetExploration: false);
+    }
+
+    // 一次性设定三层环境组合与可选天气强度参数（用于关卡预设或自动化验收）。
+    public void SetEnvironment(TimeOfDayPreset time, TerrainBiome biome, WeatherType weather, float? weatherIntensity = null)
     {
         TimeOfDay = time;
         Biome = biome;
         Weather = weather;
+        if (weatherIntensity.HasValue && E.GetWeather(weather).HasIntensityParam)
+            _weatherIntensities[(int)weather] = Mathf.Clamp(weatherIntensity.Value, E.WeatherIntensityMin, E.WeatherIntensityMax);
         ApplyAllPresets(notify: true);
     }
 
@@ -112,7 +138,7 @@ public partial class EnvironmentDirector : Node3D
         Vector3 anchor = observer?.GlobalPosition ?? Vector3.Zero;
         _weatherFx?.Advance(elapsed, anchor);
         _vision?.Advance(elapsed, observer, E.GetTime(TimeOfDay), E.GetWeather(Weather), _field,
-            IsInsideTree() ? GetWorld3D().DirectSpaceState : null);
+            IsInsideTree() ? GetWorld3D().DirectSpaceState : null, WeatherIntensity);
     }
 
     // 吕布发动强力气浪技（横扫千军 / 震天戟 / 武神降临）时触发 3.5 秒霸气破雾。
@@ -126,22 +152,26 @@ public partial class EnvironmentDirector : Node3D
         }
     }
 
-    // 将三层预设参数同步应用到世界光照、雾效、地面着色器、火盆与天气粒子。
-    private void ApplyAllPresets(bool notify)
+    // 将三层预设参数与当前天气强度同步应用到世界光照、雾效、地面着色器、火盆与天气粒子。
+    private void ApplyAllPresets(bool notify, bool resetExploration = true)
     {
         var time = E.GetTime(TimeOfDay);
         var biome = E.GetBiome(Biome);
         var weather = E.GetWeather(Weather);
+        float intensity = WeatherIntensity;
 
         if (_worldEnv?.Environment != null)
         {
             var env = _worldEnv.Environment;
-            env.BackgroundColor = time.BackgroundColor.Lerp(weather.FogTint, weather.ExtraFogDensity > 0f ? 0.25f : 0f);
-            env.AmbientLightColor = time.AmbientColor.Lerp(weather.FogTint, weather.ExtraFogDensity > 0f ? 0.22f : 0f);
+            float extraFog = weather.ExtraFogDensity;
+            if (weather.HasIntensityParam && extraFog > 0f)
+                extraFog *= Mathf.Clamp(intensity, E.WeatherFogDensityMinScale, E.WeatherFogDensityMaxScale);
+            env.BackgroundColor = time.BackgroundColor.Lerp(weather.FogTint, extraFog > 0f ? 0.25f : 0f);
+            env.AmbientLightColor = time.AmbientColor.Lerp(weather.FogTint, extraFog > 0f ? 0.22f : 0f);
             env.AmbientLightEnergy = time.AmbientEnergy;
             env.FogEnabled = true;
-            env.FogLightColor = weather.ExtraFogDensity > 0f ? time.FogColor.Lerp(weather.FogTint, 0.65f) : time.FogColor;
-            env.FogDensity = time.FogDensity + weather.ExtraFogDensity;
+            env.FogLightColor = extraFog > 0f ? time.FogColor.Lerp(weather.FogTint, 0.65f) : time.FogColor;
+            env.FogDensity = time.FogDensity + extraFog;
         }
         if (_sunLight != null)
         {
@@ -159,8 +189,8 @@ public partial class EnvironmentDirector : Node3D
 
         _field?.ApplyBiomeAndWeather(biome, Weather);
         _field?.ApplyTimeOfDay(time);
-        _weatherFx?.SetWeather(Weather);
-        _vision?.ResetExploration();
+        _weatherFx?.ApplyEnvironment(time, weather, intensity);
+        if (resetExploration) _vision?.ResetExploration();
 
         if (notify) EnvironmentChanged?.Invoke();
     }

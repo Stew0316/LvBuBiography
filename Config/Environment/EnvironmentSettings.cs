@@ -91,7 +91,10 @@ public readonly record struct WeatherSpec(
     float ArcherCooldownScale,
     float EnemySightScale,
     int ParticleCount,
-    Color ParticleColor);
+    Color ParticleColor,
+    bool HasIntensityParam,
+    string IntensityLabelKey,
+    float DefaultIntensity);
 
 // 第八阶段：特殊地形（山坡/高台/山谷）、战争阴影视野、昼夜、地表、天气与互动机关的全部静态配置。
 public static class EnvironmentSettings
@@ -117,6 +120,15 @@ public static class EnvironmentSettings
     public const string ParamValleyMistStrength = "valley_mist_strength";
     public const string ParamValleyMistColor = "valley_mist_color";
     public const string ParamValleyMistHeight = "valley_mist_height";
+    public const string ParamFogTime = "fog_time";
+    public const string ParamFogNoiseStrength = "fog_noise_strength";
+    public const string ParamFogEdgeWarp = "fog_edge_warp";
+    public const string ParamFogHighlightColor = "fog_highlight_color";
+    public const string ParamFogWispStrength = "fog_wisp_strength";
+    public const string ParamFogBellyColor = "fog_belly_color";
+    public const string ParamFogBodyColor = "fog_body_color";
+    public const string ParamFogCrestColor = "fog_crest_color";
+    public const string ParamFogDensityScale = "fog_density_scale";
     public const string ParamFlatColor = "flat_color";
     public const string ParamSlopeColor = "slope_color";
     public const string ParamValleyColor = "valley_color";
@@ -282,21 +294,100 @@ public static class EnvironmentSettings
     public const float RidgeBoulderRadius = 1.35f;
     public static readonly Color BoulderColor = new("5a5f58");
 
-    // 镜头随动天气粒子系统参数。
-    public const float WeatherAreaWidth = 28.0f;
-    public const float WeatherAreaDepth = 24.0f;
-    public const float WeatherSpawnHeight = 14.0f;
+    // 世界空间三维降水粒子参数（纯世界坐标下落与飘风，仅在屏外边界无缝回绕，不随角色移动）。
+    public const float WeatherAreaWidth = 36.0f;
+    public const float WeatherAreaDepth = 32.0f;
+    public const float WeatherFloorY = -2.2f;
+    public const float WeatherSpawnHeight = 14.8f;
+    public const int WeatherSpriteTexSize = 32;
     public const float RainFallSpeed = 24.0f;
-    public const float RainWindX = -3.8f;
-    public const float RainStreakLength = 0.72f;
-    public const float RainStreakRadius = 0.015f;
-    public const float SnowFallSpeed = 2.6f;
-    public const float SnowDriftAmp = 1.1f;
-    public const float SnowFlakeSize = 0.085f;
-    public const float FogWispSpeed = 1.25f;
-    public const float FogWispRadius = 2.6f;
-    public const float FogWispHeight = 1.1f;
-    public const float FogWispAlpha = 0.07f;
+    public const float RainWindX = -4.2f;
+    public const float RainWindZ = 1.1f;
+    public const float RainStreakLength = 0.88f;
+    public const float RainStreakRadius = 0.012f;
+    public const float RainStreakTopScale = 0.45f;
+    public const int RainStreakRadialSegments = 4;
+    public const float WeatherParallelAxisLimit = 0.95f;
+    public const float RainScaleMin = 0.72f;
+    public const float RainScaleMax = 1.35f;
+    public const float RainAlphaMin = 0.42f;
+    public const float RainAlphaMax = 0.82f;
+    public const int RainSplashCount = 56;
+    public const float RainSplashDuration = 0.40f;
+    public const float RainSplashMinScale = 0.10f;
+    public const float RainSplashMaxScale = 0.44f;
+    public const float RainSplashGroundOffset = 0.045f;
+    public static readonly Color RainSplashColor = new(0.84f, 0.92f, 1.0f, 0.42f);
+    public static readonly float[] SnowSpriteGradOffsets = { 0f, 0.38f, 0.74f, 1f };
+    public static readonly Color[] SnowSpriteGradColors =
+    {
+        new(1f, 1f, 1f, 1f),
+        new(0.95f, 0.98f, 1f, 0.86f),
+        new(0.84f, 0.92f, 1f, 0.24f),
+        new(0.84f, 0.92f, 1f, 0f)
+    };
+    public static readonly float[] SplashRingGradOffsets = { 0f, 0.64f, 0.78f, 0.90f, 1f };
+    public static readonly Color[] SplashRingGradColors =
+    {
+        new(1f, 1f, 1f, 0f),
+        new(0.88f, 0.95f, 1f, 0f),
+        new(0.95f, 0.99f, 1f, 0.82f),
+        new(0.82f, 0.92f, 1f, 0.28f),
+        new(0.82f, 0.92f, 1f, 0f)
+    };
+    public const float SnowFallSpeed = 2.45f;
+    public const float SnowWindX = -0.85f;
+    public const float SnowWindZ = 0.25f;
+    public const float SnowGustAmp = 1.15f;
+    public const float SnowGustFreqA = 0.55f;
+    public const float SnowGustFreqB = 1.27f;
+    public const float SnowGustSecondaryScale = 0.40f;
+    public const float SnowDriftAmp = 0.95f;
+    public const float SnowDriftFreqX = 1.35f;
+    public const float SnowDriftFreqZ = 1.05f;
+    public const float SnowDriftZRatio = 0.68f;
+    public const float SnowFlakeSize = 0.15f;
+    public const float SnowScaleMin = 0.55f;
+    public const float SnowScaleMax = 1.48f;
+    public const float SnowSpeedMin = 0.72f;
+    public const float SnowSpeedMax = 1.32f;
+    public const float SnowAlphaMin = 0.52f;
+    public const float SnowAlphaMax = 0.95f;
+    public const uint WeatherRngSeed = 8848u;
+
+    // 天气强度配置参数（晴天无效果不使用；雨天=雨滴密度、大雾=雾气浓度、下雪天=雪花密度，1.0 对应 100% 标准基准）。
+    public const float WeatherIntensityMin = 0.25f;
+    public const float WeatherIntensityMax = 2.00f;
+    public const float WeatherIntensityDefault = 1.00f;
+    public const float WeatherIntensityStep = 0.05f;
+    public const float WeatherFogDensityMinScale = 0.30f;
+    public const float WeatherFogDensityMaxScale = 1.75f;
+    public const float WeatherShadowStrengthCap = 0.88f;
+    public const float EnvIntensityValueWidth = 44f;
+
+    // 全屏世界空间不规则分层体积雾与视野边缘噪波扰动参数（射线分层无缝贴合山坡与山谷，无面片穿插硬边）。
+    public const float HeavyFogWispStrength = 1.0f;
+    public const float HeavyFogNoiseStrength = 0.88f;
+    public const float HeavyFogEdgeWarp = 1.65f;
+    public const float SnowfallFogNoiseStrength = 0.36f;
+    public const float SnowfallFogEdgeWarp = 0.60f;
+    public const float NightFogNoiseStrength = 0.22f;
+    public const float NightFogEdgeWarp = 0.40f;
+    public const float ValleyFogNoiseStrength = 0.52f;
+    public const float ValleyFogEdgeWarp = 0.85f;
+    public const float FogCrestHighlightBoost = 0.34f;
+    public const float FogBodyTimeBlend = 0.46f;
+
+    // 棉花糖云团三层配色（背阴云腹 / 云体 / 迎光柔白顶面），按昼/暮/夜自适应切换。
+    public static readonly Color DayCloudBelly = new("788ea6");
+    public static readonly Color DayCloudBody = new("e1eaf2");
+    public static readonly Color DayCloudCrest = new("f5f9fc");
+    public static readonly Color DuskCloudBelly = new("6c5869");
+    public static readonly Color DuskCloudBody = new("d9b2a2");
+    public static readonly Color DuskCloudCrest = new("ffebd4");
+    public static readonly Color NightCloudBelly = new("27384c");
+    public static readonly Color NightCloudBody = new("6c86a3");
+    public static readonly Color NightCloudCrest = new("c4daf0");
 
     // 顶部环境调控面板布局与样式常量。
     public const float EnvPanelTop = 18f;
@@ -443,7 +534,10 @@ public static class EnvironmentSettings
             ArcherCooldownScale: 1.0f,
             EnemySightScale: 1.0f,
             ParticleCount: 0,
-            ParticleColor: Colors.White),
+            ParticleColor: Colors.White,
+            HasIntensityParam: false,
+            IntensityLabelKey: "",
+            DefaultIntensity: 0f),
 
         new(WeatherType.Rain, LocalizationKeys.EnvWeatherRain,
             ExtraFogDensity: 0.011f,
@@ -460,11 +554,14 @@ public static class EnvironmentSettings
             ArcherRangeScale: 0.82f,
             ArcherCooldownScale: 1.22f,
             EnemySightScale: 0.90f,
-            ParticleCount: 160,
-            ParticleColor: new Color(0.76f, 0.88f, 0.98f, 0.62f)),
+            ParticleCount: 280,
+            ParticleColor: new Color(0.78f, 0.89f, 0.99f, 0.68f),
+            HasIntensityParam: true,
+            IntensityLabelKey: LocalizationKeys.EnvParamRainDensity,
+            DefaultIntensity: WeatherIntensityDefault),
 
         new(WeatherType.HeavyFog, LocalizationKeys.EnvWeatherFog,
-            ExtraFogDensity: 0.028f,
+            ExtraFogDensity: 0.012f,
             FogTint: new Color("9aa9ad"),
             EnableVisionShadow: true,
             VisionRadiusCap: 8.0f,
@@ -478,8 +575,11 @@ public static class EnvironmentSettings
             ArcherRangeScale: 0.72f,
             ArcherCooldownScale: 1.15f,
             EnemySightScale: 0.52f,
-            ParticleCount: 38,
-            ParticleColor: new Color(0.84f, 0.89f, 0.91f, 0.24f)),
+            ParticleCount: 0,
+            ParticleColor: new Color(0.84f, 0.89f, 0.91f, 0.34f),
+            HasIntensityParam: true,
+            IntensityLabelKey: LocalizationKeys.EnvParamFogDensity,
+            DefaultIntensity: WeatherIntensityDefault),
 
         new(WeatherType.Snowfall, LocalizationKeys.EnvWeatherSnow,
             ExtraFogDensity: 0.016f,
@@ -496,8 +596,11 @@ public static class EnvironmentSettings
             ArcherRangeScale: 0.88f,
             ArcherCooldownScale: 1.12f,
             EnemySightScale: 0.74f,
-            ParticleCount: 150,
-            ParticleColor: new Color(0.95f, 0.98f, 1.0f, 0.88f))
+            ParticleCount: 260,
+            ParticleColor: new Color(0.95f, 0.98f, 1.0f, 0.90f),
+            HasIntensityParam: true,
+            IntensityLabelKey: LocalizationKeys.EnvParamSnowDensity,
+            DefaultIntensity: WeatherIntensityDefault)
     };
 
     // 按枚举获取对应时段光照配置。

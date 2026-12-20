@@ -11,11 +11,13 @@ public partial class LvBu3DPreview
 {
     private EnvironmentDirector _environment;
     private PanelContainer _envPanel;
-    private Label _envSummaryLabel, _envEffectLabel;
+    private Label _envSummaryLabel, _envEffectLabel, _envIntensityLabel, _envIntensityValueLabel;
     private Button _envExpandButton, _envFieldButton;
     private VBoxContainer _envControlsBox;
+    private HBoxContainer _envIntensityRow;
+    private HSlider _envIntensitySlider;
     private OptionButton _envTimePicker, _envBiomePicker, _envWeatherPicker;
-    private bool _envExpanded;
+    private bool _envExpanded, _syncingEnvIntensity;
     private bool _inTerrainField;
 
     public EnvironmentDirector Environment => _environment;
@@ -100,6 +102,39 @@ public partial class LvBu3DPreview
         pickerRow.AddChild(_envTimePicker);
         pickerRow.AddChild(_envBiomePicker);
         pickerRow.AddChild(_envWeatherPicker);
+
+        _envIntensityRow = new HBoxContainer { Visible = false };
+        _envIntensityRow.AddThemeConstantOverride(C.Separation, E.EnvPanelGap);
+        _envControlsBox.AddChild(_envIntensityRow);
+
+        _envIntensityLabel = new Label
+        {
+            Theme = ChineseTheme(E.EnvBodyFont),
+            Modulate = E.EnvAccent
+        };
+        _envIntensityRow.AddChild(_envIntensityLabel);
+
+        _envIntensitySlider = new HSlider
+        {
+            MinValue = E.WeatherIntensityMin,
+            MaxValue = E.WeatherIntensityMax,
+            Step = E.WeatherIntensityStep,
+            Value = E.WeatherIntensityDefault,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            FocusMode = Control.FocusModeEnum.None
+        };
+        _envIntensitySlider.ValueChanged += OnEnvIntensityChanged;
+        _envIntensityRow.AddChild(_envIntensitySlider);
+
+        _envIntensityValueLabel = new Label
+        {
+            Theme = ChineseTheme(E.EnvBodyFont),
+            Modulate = E.EnvFlatColor,
+            CustomMinimumSize = new Vector2(E.EnvIntensityValueWidth, 0f),
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        _envIntensityRow.AddChild(_envIntensityValueLabel);
 
         _envEffectLabel = new Label
         {
@@ -236,7 +271,14 @@ public partial class LvBu3DPreview
     // 复位演武时同时还原火油桶与拒马机关状态。
     private void ResetEnvironmentProps() => _environment?.ResetField(resetEnvironment: false);
 
-    // 刷新环境调控条按钮文本、下拉项选中状态与激活效果说明。
+    // 拖动天气参数滑块时实时调节当前天气的雨滴密度、雾气浓度或雪花密度。
+    private void OnEnvIntensityChanged(double value)
+    {
+        if (_syncingEnvIntensity || _environment == null) return;
+        _environment.SetWeatherIntensity((float)value);
+    }
+
+    // 刷新环境调控条按钮文本、下拉项选中状态、天气强度参数栏与激活效果说明。
     private void RefreshEnvironmentUi()
     {
         if (_environment == null || _envPanel == null) return;
@@ -246,6 +288,21 @@ public partial class LvBu3DPreview
             _envBiomePicker.Select((int)_environment.Biome);
         if (_envWeatherPicker != null && _envWeatherPicker.Selected != (int)_environment.Weather)
             _envWeatherPicker.Select((int)_environment.Weather);
+
+        if (_envIntensityRow != null)
+        {
+            var weather = E.GetWeather(_environment.Weather);
+            _envIntensityRow.Visible = weather.HasIntensityParam;
+            if (weather.HasIntensityParam)
+            {
+                float intensity = _environment.WeatherIntensity;
+                _envIntensityLabel.Text = Localization.Tr(weather.IntensityLabelKey);
+                _syncingEnvIntensity = true;
+                _envIntensitySlider.SetValueNoSignal(intensity);
+                _syncingEnvIntensity = false;
+                _envIntensityValueLabel.Text = Localization.Format(L.EnvIntensityPercentFormat, Mathf.RoundToInt(intensity * 100f));
+            }
+        }
 
         if (_envExpandButton != null)
             _envExpandButton.Text = Localization.Tr(_envExpanded ? L.EnvCollapseButton : L.EnvExpandButton);

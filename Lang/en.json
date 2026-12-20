@@ -467,5 +467,9 @@
   "env.effect_snowfall": "Snowfall Chill: Tightened sight, Posture Regen -10%",
   "env.effect_desert": "Desert Sand: Foot Speed -8%, Mounts immune",
   "env.effect_snowfield": "Snowfield: Heavy Knockback +18%, Posture Regen -12%",
-  "env.effect_grassland": "Grassland: Oil Fire duration +35% & wider burn radius"
+  "env.effect_grassland": "Grassland: Oil Fire duration +35% & wider burn radius",
+  "env.param_rain_density": "Rain Density",
+  "env.param_fog_density": "Fog Density",
+  "env.param_snow_density": "Snow Density",
+  "env.intensity_percent_format": "{0}%"
 }
