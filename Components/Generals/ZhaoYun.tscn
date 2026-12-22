@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Components/Generals/GeneralUnit.cs" id="1_script"]
+[ext_resource type="Resource" path="res://Config/Characters/ZhaoYun.tres" id="2_def"]
+
+[node name="ZhaoYunGeneral" type="Node3D"]
+script = ExtResource("1_script")
+Definition = ExtResource("2_def")
+ControlMode = 1
+FxPreset = 3
+FillRageOnReady = true

@@ -1,316 +1,624 @@
 using Godot;
+using System;
 using System.Collections.Generic;
-using System.Linq;
 using E = LvBuBiography.EnvironmentSettings;
-using C = LvBuBiography.CourtyardBuildSettings;
 using D = LvBuBiography.CharacterDefaults;
 
 namespace LvBuBiography;
 
-// 在演武院东侧无缝搭建山坡、高台、山谷、东隘口通道及火盆/火油桶/拒马/高草等地形机关。
+// 可复用的程序化三维地形与生态装饰构建组件：完全由 EnvironmentSceneConfig 驱动，可用于演武院东侧及任意后续野外关卡。
 public partial class TerrainFieldBuilder : Node3D
 {
     public IReadOnlyList<FieldBrazier> Braziers => _braziers;
     public IReadOnlyList<ExplosiveOilBarrel> OilBarrels => _oilBarrels;
     public IReadOnlyList<DestructibleBarricade> Barricades => _barricades;
+    public IReadOnlyList<IVisionLightSource> VisionLightSources => _visionLights;
+    public ShaderMaterial TerrainMaterial => _terrainMaterial;
 
     private readonly List<FieldBrazier> _braziers = new();
     private readonly List<ExplosiveOilBarrel> _oilBarrels = new();
     private readonly List<DestructibleBarricade> _barricades = new();
-    private ShaderMaterial _terrainMaterial;
-    private Node3D _tallGrassRoot;
+    private readonly List<IVisionLightSource> _visionLights = new();
+    private EnvironmentSceneConfig _config;
+    private ShaderMaterial _terrainMaterial, _rockMaterial;
+    private Node3D _tallGrassRoot, _meadowBushRoot, _desertScrubRoot, _snowCrystalRoot;
 
-    // 构造东侧地形网格、碰撞体、隘口门柱、边界围岩与全部可交互机关。
-    public void Build(Node3D courtyardStage)
+    // 按给定的 EnvironmentSceneConfig 构建三维地形网格、碰撞体、空气墙、生态装饰物与互动机关。
+    public void Build(EnvironmentSceneConfig config)
     {
         Name = E.FieldNodeName;
-        OpenEastCourtyardGate(courtyardStage);
-        BuildHeightfieldTerrain();
-        BuildFieldBoundaries();
+        _config = config ?? throw new ArgumentNullException(nameof(config));
+
+        _config.CustomStageSetup?.Invoke(this);
+        _terrainMaterial = CreateTerrainMaterial(_config.DirtPath);
+
+        if (_config.BuildProceduralTerrain)
+        {
+            BuildHeightfieldTerrain();
+            BuildFieldBoundaries();
+        }
         BuildRidgeBoulders();
         BuildTallGrassPatches();
+        BuildMeadowBushes();
+        BuildDesertScrubPatches();
+        BuildSnowCrystalClusters();
         BuildInteractiveProps();
     }
 
-    // 打开演武院东墙中段 6m 通道并裁切外围地面东侧，使山谷下凹不被原外围平地遮挡。
-    private void OpenEastCourtyardGate(Node3D stage)
+    // 创建并初始化多生态世界空间地形材质（按场景配置自动开启或关闭古道土路）。
+    private static ShaderMaterial CreateTerrainMaterial(TerrainPathSpec path)
     {
-        if (stage == null) return;
-        foreach (Node child in stage.GetChildren())
-        {
-            // 将演武院外围底板（原 X∈[-38, +38]）东边界收至 X=+17，避免平底横穿东侧山谷。
-            if (child is MeshInstance3D outerMesh && outerMesh.Mesh is BoxMesh outerBox && outerBox.Size.X > 60f)
-            {
-                float newSizeX = E.FieldMinX - (-outerBox.Size.X * D.Half);
-                float newCenterX = -outerBox.Size.X * D.Half + newSizeX * D.Half;
-                outerMesh.Mesh = new BoxMesh { Size = new Vector3(newSizeX, outerBox.Size.Y, outerBox.Size.Z) };
-                outerMesh.Position = new Vector3(newCenterX, outerMesh.Position.Y, outerMesh.Position.Z);
-                continue;
-            }
-            if (child is StaticBody3D outerBody)
-            {
-                var outerCol = outerBody.GetChildren().OfType<CollisionShape3D>().FirstOrDefault();
-                if (outerCol?.Shape is BoxShape3D ob && ob.Size.X > 60f)
-                {
-                    float newSizeX = E.FieldMinX - (-ob.Size.X * D.Half);
-                    float newCenterX = -ob.Size.X * D.Half + newSizeX * D.Half;
-                    outerCol.Shape = new BoxShape3D { Size = new Vector3(newSizeX, ob.Size.Y, ob.Size.Z) };
-                    outerBody.Position = new Vector3(newCenterX, outerBody.Position.Y, outerBody.Position.Z);
-                    continue;
-                }
-            }
-            if (child is MeshInstance3D mesh &&
-                Mathf.Abs(mesh.Position.X - E.EastWallX) <= E.EastWallTolerance &&
-                Mathf.Abs(mesh.Position.Z) <= E.EastWallTolerance &&
-                mesh.Mesh is BoxMesh box && box.Size.Z > E.EastWallHalfSpan)
-            {
-                mesh.Visible = false;
-                BuildSplitWallVisual(mesh.Position.Y, box.Size.X, box.Size.Y, mesh.MaterialOverride);
-            }
-            else if (child is StaticBody3D body &&
-                Mathf.Abs(body.Position.X - E.EastWallX) <= E.EastWallTolerance &&
-                Mathf.Abs(body.Position.Z) <= E.EastWallTolerance)
-            {
-                var col = body.GetChildren().OfType<CollisionShape3D>().FirstOrDefault();
-                if (col?.Shape is BoxShape3D b && b.Size.Z > E.EastWallHalfSpan)
-                {
-                    col.Disabled = true;
-                    BuildSplitWallCollider(body.Position.Y, b.Size.X, b.Size.Y);
-                }
-            }
-        }
-
-        // 在东隘口两侧修建木石门柱与门楣，清晰标识野外地形入口。
-        var woodMat = new StandardMaterial3D { AlbedoColor = E.GateWoodColor, Roughness = 0.85f };
-        var stoneMat = new StandardMaterial3D { AlbedoColor = E.GateStoneColor, Roughness = 0.9f };
-        foreach (float side in new[] { -D.Unit, D.Unit })
-        {
-            float z = side * (E.EastGateHalfWidth + E.EastGatePostWidth * D.Half);
-            AddChild(new MeshInstance3D
-            {
-                Position = new Vector3(E.EastWallX, 0.25f, z),
-                Mesh = new BoxMesh { Size = new Vector3(0.75f, 0.5f, 0.75f) },
-                MaterialOverride = stoneMat
-            });
-            AddChild(new MeshInstance3D
-            {
-                Position = new Vector3(E.EastWallX, E.EastGatePostHeight * D.Half, z),
-                Mesh = new BoxMesh { Size = new Vector3(E.EastGatePostWidth, E.EastGatePostHeight, E.EastGatePostWidth) },
-                MaterialOverride = woodMat
-            });
-            var postBody = new StaticBody3D { Position = new Vector3(E.EastWallX, E.EastGatePostHeight * D.Half, z), CollisionLayer = C.GroundLayer, CollisionMask = 0 };
-            postBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(0.65f, E.EastGatePostHeight, 0.65f) } });
-            AddChild(postBody);
-        }
-        AddChild(new MeshInstance3D
-        {
-            Position = new Vector3(E.EastWallX, E.EastGateBeamHeight, 0f),
-            Mesh = new BoxMesh { Size = new Vector3(0.36f, E.EastGateBeamThickness, E.EastGateHalfWidth * 2f + 1.2f) },
-            MaterialOverride = woodMat
-        });
+        var mat = new ShaderMaterial { Shader = GD.Load<Shader>(E.TerrainShaderPath) };
+        Vector4 pathVec = path.Enabled
+            ? new Vector4(path.StartX, path.EndX, path.CurveFreq, path.CurveAmp)
+            : Vector4.Zero;
+        mat.SetShaderParameter(E.ParamPathParams, pathVec);
+        mat.SetShaderParameter(E.ParamPathCenterZ, path.CenterZ);
+        return mat;
     }
 
-    // 保留东墙南北两段视觉墙体，仅留出中段 6m 通道。
-    private void BuildSplitWallVisual(float y, float widthX, float heightY, Material mat)
-    {
-        float segLen = E.EastWallHalfSpan - E.EastGateHalfWidth;
-        foreach (float sign in new[] { -D.Unit, D.Unit })
-        {
-            float centerZ = sign * (E.EastGateHalfWidth + segLen * D.Half);
-            AddChild(new MeshInstance3D
-            {
-                Position = new Vector3(E.EastWallX, y, centerZ),
-                Mesh = new BoxMesh { Size = new Vector3(widthX, heightY, segLen) },
-                MaterialOverride = mat
-            });
-        }
-    }
-
-    // 保留东墙南北两段实体碰撞体，中段通道允许步战与骑马自由穿过。
-    private void BuildSplitWallCollider(float y, float widthX, float heightY)
-    {
-        float segLen = E.EastWallHalfSpan - E.EastGateHalfWidth;
-        foreach (float sign in new[] { -D.Unit, D.Unit })
-        {
-            float centerZ = sign * (E.EastGateHalfWidth + segLen * D.Half);
-            var body = new StaticBody3D { Position = new Vector3(E.EastWallX, y, centerZ), CollisionLayer = C.GroundLayer, CollisionMask = 0 };
-            body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(widthX, heightY, segLen) } });
-            AddChild(body);
-        }
-    }
-
-    // 生成连续起伏的三维山坡、瞭望高台与山谷网格及其配套凹多边形地面碰撞体。
+    // 生成覆盖远景地平线的连续视觉地形网格，以及与可玩区网格顶点 100% 重合的物理碰撞体。
     private void BuildHeightfieldTerrain()
     {
-        int nx = E.TerrainGridX;
-        int nz = E.TerrainGridZ;
-        float dx = (E.FieldMaxX - E.FieldMinX) / nx;
-        float dz = (E.FieldMaxZ - E.FieldMinZ) / nz;
+        float step = Mathf.Max(0.25f, _config.TerrainCellSize);
+        int visNx = Mathf.Max(1, Mathf.RoundToInt((_config.VisualMaxX - _config.VisualMinX) / step));
+        int visNz = Mathf.Max(1, Mathf.RoundToInt((_config.VisualMaxZ - _config.VisualMinZ) / step));
+        var visSampler = _config.VisualHeightSampler ?? _config.PlayableHeightSampler;
 
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
-
-        var vertices = new Vector3[nx + 1, nz + 1];
-        for (int ix = 0; ix <= nx; ix++)
+        var visVerts = new Vector3[visNx + 1, visNz + 1];
+        for (int ix = 0; ix <= visNx; ix++)
         {
-            float x = E.FieldMinX + ix * dx;
-            for (int iz = 0; iz <= nz; iz++)
+            float x = _config.VisualMinX + ix * step;
+            for (int iz = 0; iz <= visNz; iz++)
             {
-                float z = E.FieldMinZ + iz * dz;
-                vertices[ix, iz] = new Vector3(x, E.SampleFieldHeight(x, z), z);
+                float z = _config.VisualMinZ + iz * step;
+                visVerts[ix, iz] = new Vector3(x, visSampler(x, z), z);
             }
         }
 
-        var faces = new Vector3[nx * nz * 6];
-        int fi = 0;
-        for (int ix = 0; ix < nx; ix++)
+        // 用索引网格构建平滑共享法线的视觉曲面，消除网格折棱。
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        for (int ix = 0; ix <= visNx; ix++)
         {
-            for (int iz = 0; iz < nz; iz++)
+            for (int iz = 0; iz <= visNz; iz++)
             {
-                Vector3 a = vertices[ix, iz];
-                Vector3 b = vertices[ix + 1, iz];
-                Vector3 c = vertices[ix + 1, iz + 1];
-                Vector3 d = vertices[ix, iz + 1];
+                Vector3 v = visVerts[ix, iz];
+                Vector3 left = visVerts[Mathf.Max(0, ix - 1), iz];
+                Vector3 right = visVerts[Mathf.Min(visNx, ix + 1), iz];
+                Vector3 back = visVerts[ix, Mathf.Max(0, iz - 1)];
+                Vector3 fwd = visVerts[ix, Mathf.Min(visNz, iz + 1)];
+                Vector3 normal = (fwd - back).Cross(right - left).Normalized();
+                if (normal.Y < 0f) normal = -normal;
+                st.SetNormal(normal);
+                st.AddVertex(v);
+            }
+        }
+        int stride = visNz + 1;
+        for (int ix = 0; ix < visNx; ix++)
+        {
+            for (int iz = 0; iz < visNz; iz++)
+            {
+                int i00 = ix * stride + iz;
+                int i10 = (ix + 1) * stride + iz;
+                int i11 = (ix + 1) * stride + iz + 1;
+                int i01 = ix * stride + iz + 1;
+                st.AddIndex(i00); st.AddIndex(i10); st.AddIndex(i11);
+                st.AddIndex(i00); st.AddIndex(i11); st.AddIndex(i01);
+            }
+        }
+        ArrayMesh mesh = st.Commit();
+        AddChild(new MeshInstance3D { Name = "TerrainSurface", Mesh = mesh, MaterialOverride = _terrainMaterial });
 
-                // Godot 正面绕序（自 +Y 俯视顺时针），法线朝上；碰撞体开启双面防穿透。
-                st.AddVertex(a); st.AddVertex(b); st.AddVertex(c);
-                st.AddVertex(a); st.AddVertex(c); st.AddVertex(d);
+        // 仅针对可玩区构建与视觉顶点重合的轻量凹多边形碰撞体。
+        int playNx = Mathf.Max(1, Mathf.RoundToInt((_config.PlayableMaxX - _config.PlayableMinX) / step));
+        int playNz = Mathf.Max(1, Mathf.RoundToInt((_config.PlayableMaxZ - _config.PlayableMinZ) / step));
+        var playSampler = _config.PlayableHeightSampler;
+        var faces = new Vector3[playNx * playNz * 6];
+        int fi = 0;
+        for (int ix = 0; ix < playNx; ix++)
+        {
+            float x0 = _config.PlayableMinX + ix * step;
+            float x1 = x0 + step;
+            for (int iz = 0; iz < playNz; iz++)
+            {
+                float z0 = _config.PlayableMinZ + iz * step;
+                float z1 = z0 + step;
+                Vector3 a = new(x0, playSampler(x0, z0), z0);
+                Vector3 b = new(x1, playSampler(x1, z0), z0);
+                Vector3 c = new(x1, playSampler(x1, z1), z1);
+                Vector3 d = new(x0, playSampler(x0, z1), z1);
                 faces[fi++] = a; faces[fi++] = b; faces[fi++] = c;
                 faces[fi++] = a; faces[fi++] = c; faces[fi++] = d;
             }
         }
-        st.GenerateNormals();
-        ArrayMesh mesh = st.Commit();
-
-        _terrainMaterial = new ShaderMaterial { Shader = GD.Load<Shader>(E.TerrainShaderPath) };
-        AddChild(new MeshInstance3D { Name = "TerrainSurface", Mesh = mesh, MaterialOverride = _terrainMaterial });
-
-        var body = new StaticBody3D { Name = "TerrainCollider", CollisionLayer = C.GroundLayer, CollisionMask = 0 };
+        var body = new StaticBody3D { Name = "TerrainCollider", CollisionLayer = _config.VisionOccluderLayer, CollisionMask = 0 };
         body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = faces, BackfaceCollision = true } });
         AddChild(body);
     }
 
-    // 在野外地形北、南、东三面设置不可见边界围挡，防止角色和坐骑掉出地形外缘。
+    // 按场景配置在可玩区四周生成隐形边界空气墙，防止角色和坐骑掉出可玩区域。
     private void BuildFieldBoundaries()
     {
-        float lenX = E.FieldMaxX - E.FieldMinX;
-        float lenZ = E.FieldMaxZ - E.FieldMinZ;
-        float midX = (E.FieldMinX + E.FieldMaxX) * D.Half;
-        float midZ = (E.FieldMinZ + E.FieldMaxZ) * D.Half;
+        float lenX = _config.PlayableMaxX - _config.PlayableMinX;
+        float lenZ = _config.PlayableMaxZ - _config.PlayableMinZ;
+        float midX = (_config.PlayableMinX + _config.PlayableMaxX) * D.Half;
+        float midZ = (_config.PlayableMinZ + _config.PlayableMaxZ) * D.Half;
 
-        AddBoundaryWall(new Vector3(E.FieldMaxX, E.FieldBoundaryWallHeight * D.Half, midZ),
-            new Vector3(E.FieldBoundaryWallThickness, E.FieldBoundaryWallHeight * 2f, lenZ));
-        AddBoundaryWall(new Vector3(midX, E.FieldBoundaryWallHeight * D.Half, E.FieldMinZ),
-            new Vector3(lenX, E.FieldBoundaryWallHeight * 2f, E.FieldBoundaryWallThickness));
-        AddBoundaryWall(new Vector3(midX, E.FieldBoundaryWallHeight * D.Half, E.FieldMaxZ),
-            new Vector3(lenX, E.FieldBoundaryWallHeight * 2f, E.FieldBoundaryWallThickness));
+        if (_config.AddEastBoundary)
+            AddBoundaryWall(new Vector3(_config.PlayableMaxX, E.FieldBoundaryWallHeight * D.Half, midZ),
+                new Vector3(E.FieldBoundaryWallThickness, E.FieldBoundaryWallHeight * 2f, lenZ));
+        if (_config.AddWestBoundary)
+            AddBoundaryWall(new Vector3(_config.PlayableMinX, E.FieldBoundaryWallHeight * D.Half, midZ),
+                new Vector3(E.FieldBoundaryWallThickness, E.FieldBoundaryWallHeight * 2f, lenZ));
+        if (_config.AddNorthBoundary)
+            AddBoundaryWall(new Vector3(midX, E.FieldBoundaryWallHeight * D.Half, _config.PlayableMinZ),
+                new Vector3(lenX, E.FieldBoundaryWallHeight * 2f, E.FieldBoundaryWallThickness));
+        if (_config.AddSouthBoundary)
+            AddBoundaryWall(new Vector3(midX, E.FieldBoundaryWallHeight * D.Half, _config.PlayableMaxZ),
+                new Vector3(lenX, E.FieldBoundaryWallHeight * 2f, E.FieldBoundaryWallThickness));
     }
 
     // 添加单条隐形边界碰撞墙。
     private void AddBoundaryWall(Vector3 position, Vector3 size)
     {
-        var body = new StaticBody3D { Position = position, CollisionLayer = C.GroundLayer, CollisionMask = 0 };
+        var body = new StaticBody3D { Position = position, CollisionLayer = _config.VisionOccluderLayer, CollisionMask = 0 };
         body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
         AddChild(body);
     }
 
-    // 在山脊和边缘点缀岩块，增强山坡与山谷的轮廓层次感。
+    // 按场景坐标配置点缀多面棱角天然山岩（材质随生态自动切换砂岩、苔岩或覆雪寒岩）。
     private void BuildRidgeBoulders()
     {
-        var rockMat = new StandardMaterial3D { AlbedoColor = E.BoulderColor, Roughness = 0.92f };
-        for (int i = 0; i < E.RidgeBoulderCoords.Length; i++)
+        if (_config.BoulderCoords == null || _config.BoulderCoords.Length == 0) return;
+        _rockMaterial = new ShaderMaterial { Shader = GD.Load<Shader>(E.RockShaderPath) };
+        ArrayMesh rockMesh = BuildSculptedRockMesh(E.RidgeBoulderRadius);
+        for (int i = 0; i < _config.BoulderCoords.Length; i++)
         {
-            Vector2 p = E.RidgeBoulderCoords[i];
-            float y = E.SampleFieldHeight(p.X, p.Y);
-            float scale = 0.85f + (i % 3) * 0.25f;
+            Vector2 p = _config.BoulderCoords[i];
+            float y = _config.GroundHeightSampler(p.X, p.Y);
+            float scale = 0.82f + (i % 3) * 0.28f;
             AddChild(new MeshInstance3D
             {
-                Position = new Vector3(p.X, y + E.RidgeBoulderRadius * 0.35f * scale, p.Y),
-                Scale = new Vector3(scale * 1.2f, scale * 0.75f, scale),
-                RotationDegrees = new Vector3(0f, i * 47f, 0f),
-                Mesh = new SphereMesh { Radius = E.RidgeBoulderRadius, Height = E.RidgeBoulderRadius * 1.6f, RadialSegments = 7, Rings = 4 },
-                MaterialOverride = rockMat
+                Position = new Vector3(p.X, y + E.RidgeBoulderRadius * 0.24f * scale, p.Y),
+                Scale = new Vector3(scale * 1.24f, scale * 0.78f, scale * (0.92f + (i % 2) * 0.20f)),
+                RotationDegrees = new Vector3((i % 3 - 1) * 5f, i * 53f, ((i + 1) % 3 - 1) * 4f),
+                Mesh = rockMesh,
+                MaterialOverride = _rockMaterial
             });
         }
     }
 
-    // 生成草地生态下显示的成簇高草/芦苇丛，贴合地形高度起伏。
+    // 构造多面棱角天然岩块网格，底面微收平以便稳固嵌入沙土与坡面。
+    private static ArrayMesh BuildSculptedRockMesh(float radius)
+    {
+        int segs = E.RockMeshSegments;
+        int rings = E.RockMeshRings;
+        var grid = new Vector3[rings + 1, segs];
+
+        for (int r = 0; r <= rings; r++)
+        {
+            float phi = Mathf.Pi * r / rings;
+            float sinP = Mathf.Sin(phi);
+            float cosP = Mathf.Cos(phi);
+            for (int s = 0; s < segs; s++)
+            {
+                float theta = Mathf.Tau * s / segs;
+                Vector3 dir = new(sinP * Mathf.Cos(theta), cosP, sinP * Mathf.Sin(theta));
+                float displace = 0.78f
+                    + 0.18f * Mathf.Sin(dir.X * 3.4f + dir.Y * 2.7f) * Mathf.Cos(dir.Z * 3.1f - dir.X * 1.9f)
+                    + 0.11f * Mathf.Sin(dir.Y * 5.8f + dir.Z * 4.5f + dir.X * 2.1f);
+                Vector3 v = dir * (radius * displace);
+                if (v.Y < -radius * 0.22f) v.Y *= 0.62f;
+                grid[r, s] = v;
+            }
+        }
+
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        for (int r = 0; r < rings; r++)
+        {
+            for (int s = 0; s < segs; s++)
+            {
+                int ns = (s + 1) % segs;
+                Vector3 a = grid[r, s];
+                Vector3 b = grid[r, ns];
+                Vector3 c = grid[r + 1, ns];
+                Vector3 d = grid[r + 1, s];
+                if (r > 0) { st.AddVertex(a); st.AddVertex(c); st.AddVertex(b); }
+                if (r < rings - 1) { st.AddVertex(a); st.AddVertex(d); st.AddVertex(c); }
+            }
+        }
+        st.GenerateNormals();
+        return st.Commit();
+    }
+
+    // 生成草地生态下显示的成簇高草、广域短草绒毡与零星野花，全部共用微风轻摆着色器。
     private void BuildTallGrassPatches()
     {
         _tallGrassRoot = new Node3D { Name = "TallGrassPatches", Visible = false };
+        if (_config.TallGrassCoords != null && _config.TallGrassCoords.Length > 0)
+        {
+            _tallGrassRoot.AddChild(BuildFoliagePatchGroup(
+                "TallGrassClumps",
+                _config.TallGrassCoords,
+                E.TallGrassPatchRadius,
+                E.TallGrassTuftsPerPatch,
+                BuildCurvedTuftMesh(E.TallGrassBladeWidth, E.TallGrassBladeHeight, bladeCount: 3, spread: 0.24f),
+                E.TallGrassColor,
+                E.TallGrassTipColor,
+                E.TallGrassWindStrength,
+                E.TerrainDecorRngSeed,
+                visibleByDefault: true));
+        }
+
+        _tallGrassRoot.AddChild(BuildMeadowScatterLayer(
+            E.MeadowShortGrassCount,
+            BuildCurvedTuftMesh(E.MeadowShortGrassWidth, E.MeadowShortGrassHeight, bladeCount: 3, spread: 0.16f),
+            E.MeadowShortGrassBase,
+            E.MeadowShortGrassTip,
+            E.MeadowShortGrassWind,
+            E.MeadowGrassRngSeed,
+            avoidCenter: false));
+
+        _tallGrassRoot.AddChild(BuildMeadowScatterLayer(
+            E.WildflowerCount,
+            BuildCurvedTuftMesh(E.WildflowerWidth, E.WildflowerHeight, bladeCount: 4, spread: 0.18f),
+            E.WildflowerBaseColor,
+            E.WildflowerTipColor,
+            E.WildflowerWind,
+            E.WildflowerRngSeed,
+            avoidCenter: true));
+
         AddChild(_tallGrassRoot);
-        var grassMat = new StandardMaterial3D
+    }
+
+    // 生成草地生态专属的低矮蓬松圆叶灌木丛（无碰撞），强化草地与沙漠/雪地的立体辨识度。
+    private void BuildMeadowBushes()
+    {
+        _meadowBushRoot = new Node3D { Name = "MeadowBushes", Visible = false };
+        if (_config.MeadowBushCoords == null || _config.MeadowBushCoords.Length == 0)
         {
-            AlbedoColor = E.TallGrassColor,
-            Roughness = 0.9f,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled
+            AddChild(_meadowBushRoot);
+            return;
+        }
+        var bushMat = new ShaderMaterial { Shader = GD.Load<Shader>(E.RockShaderPath) };
+        bushMat.SetShaderParameter(E.ParamRockBaseColor, E.MeadowBushBaseColor);
+        bushMat.SetShaderParameter(E.ParamRockTopColor, E.MeadowBushTopColor);
+        bushMat.SetShaderParameter(E.ParamRockTopAmount, E.MeadowBushTopAmount);
+
+        ArrayMesh bushMesh = BuildSculptedRockMesh(E.MeadowBushRadius);
+        var rng = new RandomNumberGenerator { Seed = E.MeadowBushRngSeed };
+        foreach (Vector2 center in _config.MeadowBushCoords)
+        {
+            float baseY = _config.GroundHeightSampler(center.X, center.Y);
+            var cluster = new Node3D { Position = new Vector3(center.X, baseY, center.Y) };
+            for (int i = 0; i < 4; i++)
+            {
+                float ang = Mathf.Tau * i / 4f + rng.RandfRange(-0.35f, 0.35f);
+                float dist = i == 0 ? 0f : rng.RandfRange(0.28f, 0.56f);
+                float sc = i == 0 ? rng.RandfRange(0.95f, 1.25f) : rng.RandfRange(0.58f, 0.88f);
+                cluster.AddChild(new MeshInstance3D
+                {
+                    Position = new Vector3(Mathf.Cos(ang) * dist, sc * E.MeadowBushRadius * 0.42f, Mathf.Sin(ang) * dist),
+                    Scale = new Vector3(sc * 1.15f, sc * 0.85f, sc),
+                    RotationDegrees = new Vector3(rng.RandfRange(-10f, 10f), rng.RandfRange(0f, 360f), rng.RandfRange(-10f, 10f)),
+                    Mesh = bushMesh,
+                    MaterialOverride = bushMat,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.On
+                });
+            }
+            _meadowBushRoot.AddChild(cluster);
+        }
+        AddChild(_meadowBushRoot);
+    }
+
+    // 生成沙漠生态专属的耐旱枯灌木/沙棘簇（无碰撞，增强大漠苍凉氛围）。
+    private void BuildDesertScrubPatches()
+    {
+        if (_config.DesertScrubCoords == null || _config.DesertScrubCoords.Length == 0) return;
+        _desertScrubRoot = BuildFoliagePatchGroup(
+            "DesertScrubPatches",
+            _config.DesertScrubCoords,
+            E.DesertScrubPatchRadius,
+            E.DesertScrubTuftsPerPatch,
+            BuildCurvedTuftMesh(E.DesertScrubBladeWidth, E.DesertScrubHeight, bladeCount: 5, spread: 0.34f),
+            E.DesertScrubBaseColor,
+            E.DesertScrubTipColor,
+            E.DesertScrubWindStrength,
+            E.DesertScrubRngSeed,
+            visibleByDefault: false);
+        AddChild(_desertScrubRoot);
+    }
+
+    // 生成雪地生态专属的晶莹六棱冰凌晶簇（硬朗冰晶柱簇，彻底区别于草地柔软植被与沙漠枯灌木）。
+    private void BuildSnowCrystalClusters()
+    {
+        _snowCrystalRoot = new Node3D { Name = "SnowCrystalClusters", Visible = false };
+        if (_config.SnowCrystalCoords == null || _config.SnowCrystalCoords.Length == 0)
+        {
+            AddChild(_snowCrystalRoot);
+            return;
+        }
+        var iceMat = new StandardMaterial3D
+        {
+            AlbedoColor = E.SnowCrystalColor,
+            EmissionEnabled = true,
+            Emission = E.SnowCrystalEmission,
+            EmissionEnergyMultiplier = E.SnowCrystalEmissionEnergy,
+            Roughness = E.SnowCrystalRoughness,
+            SpecularMode = BaseMaterial3D.SpecularModeEnum.SchlickGgx,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha
         };
-        var bladeMesh = new BoxMesh { Size = new Vector3(E.TallGrassBladeWidth, E.TallGrassBladeHeight, 0.03f) };
-        int total = E.TallGrassCoords.Length * E.TallGrassBladesPerPatch;
-        var multi = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = bladeMesh, InstanceCount = total };
-        var rng = new RandomNumberGenerator { Seed = 202608 };
-        int idx = 0;
-        foreach (Vector2 center in E.TallGrassCoords)
+        ArrayMesh spireMesh = BuildIceSpireMesh(E.SnowCrystalRadius, E.SnowCrystalHeight);
+        var rng = new RandomNumberGenerator { Seed = E.SnowCrystalRngSeed };
+        foreach (Vector2 center in _config.SnowCrystalCoords)
         {
-            for (int i = 0; i < E.TallGrassBladesPerPatch; i++)
+            float baseY = _config.GroundHeightSampler(center.X, center.Y);
+            var cluster = new Node3D { Position = new Vector3(center.X, baseY - 0.06f, center.Y) };
+            for (int i = 0; i < 5; i++)
+            {
+                float yaw = Mathf.Tau * i / 5f + rng.RandfRange(-0.28f, 0.28f);
+                float tilt = i == 0 ? rng.RandfRange(4f, 12f) : rng.RandfRange(18f, 36f);
+                float hScale = i == 0 ? rng.RandfRange(0.95f, 1.32f) : rng.RandfRange(0.48f, 0.86f);
+                float rScale = i == 0 ? rng.RandfRange(0.90f, 1.15f) : rng.RandfRange(0.62f, 0.92f);
+                float offset = i == 0 ? 0f : rng.RandfRange(0.14f, 0.34f);
+                cluster.AddChild(new MeshInstance3D
+                {
+                    Position = new Vector3(Mathf.Cos(yaw) * offset, 0f, Mathf.Sin(yaw) * offset),
+                    RotationDegrees = new Vector3(tilt, Mathf.RadToDeg(yaw), rng.RandfRange(-8f, 8f)),
+                    Scale = new Vector3(rScale, hScale, rScale),
+                    Mesh = spireMesh,
+                    MaterialOverride = iceMat,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.On
+                });
+            }
+            _snowCrystalRoot.AddChild(cluster);
+        }
+        AddChild(_snowCrystalRoot);
+    }
+
+    // 构造六棱锥尖冰晶柱网格（硬朗棱面，适合雪原冰凌晶簇）。
+    private static ArrayMesh BuildIceSpireMesh(float radius, float height)
+    {
+        const int sides = 6;
+        float shoulderY = height * 0.68f;
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        var bottom = new Vector3[sides];
+        var shoulder = new Vector3[sides];
+        for (int i = 0; i < sides; i++)
+        {
+            float a = Mathf.Tau * i / sides;
+            float rMod = 0.88f + (i % 2) * 0.20f;
+            bottom[i] = new Vector3(Mathf.Cos(a) * radius * rMod, 0f, Mathf.Sin(a) * radius * rMod);
+            shoulder[i] = new Vector3(Mathf.Cos(a) * radius * 0.72f * rMod, shoulderY, Mathf.Sin(a) * radius * 0.72f * rMod);
+        }
+        Vector3 apex = new(0f, height, 0f);
+
+        for (int i = 0; i < sides; i++)
+        {
+            int next = (i + 1) % sides;
+            // Godot 外向顺时针绕序：侧面柱体 + 尖顶锥面。
+            st.AddVertex(bottom[i]); st.AddVertex(shoulder[next]); st.AddVertex(shoulder[i]);
+            st.AddVertex(bottom[i]); st.AddVertex(bottom[next]); st.AddVertex(shoulder[next]);
+            st.AddVertex(shoulder[i]); st.AddVertex(shoulder[next]); st.AddVertex(apex);
+        }
+        st.GenerateNormals();
+        return st.Commit();
+    }
+
+    // 在场景配置范围内铺设短草绒毡或野花簇，并按场景注入的避让函数过滤禁区。
+    private MultiMeshInstance3D BuildMeadowScatterLayer(
+        int count,
+        ArrayMesh tuftMesh,
+        Color baseColor,
+        Color tipColor,
+        float windStrength,
+        uint seed,
+        bool avoidCenter)
+    {
+        var mat = new ShaderMaterial { Shader = GD.Load<Shader>(E.GrassShaderPath) };
+        mat.SetShaderParameter(E.ParamGrassBaseColor, baseColor);
+        mat.SetShaderParameter(E.ParamGrassTipColor, tipColor);
+        mat.SetShaderParameter(E.ParamGrassWindStrength, windStrength);
+
+        var transforms = new List<Transform3D>(count);
+        var rng = new RandomNumberGenerator { Seed = seed };
+        Vector4 bounds = _config.ScatterBounds;
+        int maxAttempts = count * 4;
+        for (int attempt = 0; attempt < maxAttempts && transforms.Count < count; attempt++)
+        {
+            float x = rng.RandfRange(bounds.X, bounds.Y);
+            float z = rng.RandfRange(bounds.Z, bounds.W);
+            if (_config.ScatterPointValidator != null && !_config.ScatterPointValidator(x, z, avoidCenter)) continue;
+
+            float y = _config.GroundHeightSampler(x, z);
+            float xzScale = rng.RandfRange(0.70f, 1.38f);
+            float yScale = rng.RandfRange(0.68f, 1.35f);
+            var basis = Basis.FromEuler(new Vector3(rng.RandfRange(-0.12f, 0.12f), rng.RandfRange(0f, Mathf.Tau), rng.RandfRange(-0.12f, 0.12f)))
+                .ScaledLocal(new Vector3(xzScale, yScale, xzScale));
+            transforms.Add(new Transform3D(basis, new Vector3(x, y - 0.025f, z)));
+        }
+
+        var multi = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = tuftMesh, InstanceCount = transforms.Count };
+        for (int i = 0; i < transforms.Count; i++)
+            multi.SetInstanceTransform(i, transforms[i]);
+        return new MultiMeshInstance3D { Multimesh = multi, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    }
+
+    // 按给定坐标群与弯曲叶簇网格批量构建 MultiMesh 植被层。
+    private Node3D BuildFoliagePatchGroup(
+        string nodeName,
+        Vector2[] centers,
+        float patchRadius,
+        int tuftsPerPatch,
+        ArrayMesh tuftMesh,
+        Color baseColor,
+        Color tipColor,
+        float windStrength,
+        uint seed,
+        bool visibleByDefault)
+    {
+        var root = new Node3D { Name = nodeName, Visible = visibleByDefault };
+        var mat = new ShaderMaterial { Shader = GD.Load<Shader>(E.GrassShaderPath) };
+        mat.SetShaderParameter(E.ParamGrassBaseColor, baseColor);
+        mat.SetShaderParameter(E.ParamGrassTipColor, tipColor);
+        mat.SetShaderParameter(E.ParamGrassWindStrength, windStrength);
+
+        int total = centers.Length * tuftsPerPatch;
+        var multi = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = tuftMesh, InstanceCount = total };
+        var rng = new RandomNumberGenerator { Seed = seed };
+        int idx = 0;
+        foreach (Vector2 center in centers)
+        {
+            for (int i = 0; i < tuftsPerPatch; i++)
             {
                 float angle = rng.RandfRange(0f, Mathf.Tau);
-                float radius = Mathf.Sqrt(rng.Randf()) * E.TallGrassPatchRadius;
+                float radius = Mathf.Sqrt(rng.Randf()) * patchRadius;
                 float x = center.X + Mathf.Cos(angle) * radius;
                 float z = center.Y + Mathf.Sin(angle) * radius;
-                float y = E.SampleFieldHeight(x, z);
-                float hScale = rng.RandfRange(0.75f, 1.32f);
-                var basis = Basis.FromEuler(new Vector3(rng.RandfRange(-0.18f, 0.18f), rng.RandfRange(0f, Mathf.Tau), rng.RandfRange(-0.16f, 0.16f)))
-                    .Scaled(new Vector3(D.Unit, hScale, D.Unit));
-                multi.SetInstanceTransform(idx++, new Transform3D(basis, new Vector3(x, y + E.TallGrassBladeHeight * hScale * 0.45f, z)));
+                float y = _config.GroundHeightSampler(x, z);
+                float xzScale = rng.RandfRange(0.75f, 1.30f);
+                float yScale = rng.RandfRange(0.72f, 1.32f);
+                var basis = Basis.FromEuler(new Vector3(rng.RandfRange(-0.10f, 0.10f), rng.RandfRange(0f, Mathf.Tau), rng.RandfRange(-0.10f, 0.10f)))
+                    .ScaledLocal(new Vector3(xzScale, yScale, xzScale));
+                multi.SetInstanceTransform(idx++, new Transform3D(basis, new Vector3(x, y - 0.03f, z)));
             }
         }
-        _tallGrassRoot.AddChild(new MultiMeshInstance3D { Multimesh = multi, MaterialOverride = grassMat });
+        root.AddChild(new MultiMeshInstance3D { Multimesh = multi, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        return root;
     }
 
-    // 放置 5 座照明火盆、3 个可引爆火油桶与 2 组可破坏木制拒马。
+    // 构造由多片交错外弯锥形叶片组成的轻柔草簇网格（顶点红通道存叶尖权重供着色器渐变与风摆）。
+    private static ArrayMesh BuildCurvedTuftMesh(float bladeWidth, float bladeHeight, int bladeCount, float spread)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        float[] ys = { 0f, 0.36f, 0.72f, 1.0f };
+        float[] ws = { 0.50f, 0.40f, 0.22f, 0.0f };
+        float[] bends = { 0f, 0.06f, 0.20f, 0.42f };
+
+        for (int b = 0; b < bladeCount; b++)
+        {
+            float yaw = Mathf.Tau * b / bladeCount + (b % 2) * 0.28f;
+            Vector3 right = new(Mathf.Cos(yaw), 0f, Mathf.Sin(yaw));
+            Vector3 outward = new(-Mathf.Sin(yaw), 0f, Mathf.Cos(yaw));
+            float hMul = 0.84f + (b % 3) * 0.11f;
+            float baseOffset = bladeWidth * 0.65f;
+
+            for (int seg = 0; seg < 3; seg++)
+            {
+                float y0 = ys[seg] * bladeHeight * hMul;
+                float y1 = ys[seg + 1] * bladeHeight * hMul;
+                float w0 = ws[seg] * bladeWidth;
+                float w1 = ws[seg + 1] * bladeWidth;
+                float o0 = baseOffset + bends[seg] * spread;
+                float o1 = baseOffset + bends[seg + 1] * spread;
+
+                Vector3 c0 = outward * o0 + Vector3.Up * y0;
+                Vector3 c1 = outward * o1 + Vector3.Up * y1;
+                Color col0 = new(ys[seg], 0f, 0f, 1f);
+                Color col1 = new(ys[seg + 1], 0f, 0f, 1f);
+
+                Vector3 bl = c0 - right * w0;
+                Vector3 br = c0 + right * w0;
+                if (seg < 2)
+                {
+                    Vector3 tl = c1 - right * w1;
+                    Vector3 tr = c1 + right * w1;
+                    st.SetColor(col0); st.AddVertex(bl);
+                    st.SetColor(col0); st.AddVertex(br);
+                    st.SetColor(col1); st.AddVertex(tr);
+                    st.SetColor(col0); st.AddVertex(bl);
+                    st.SetColor(col1); st.AddVertex(tr);
+                    st.SetColor(col1); st.AddVertex(tl);
+                }
+                else
+                {
+                    st.SetColor(col0); st.AddVertex(bl);
+                    st.SetColor(col0); st.AddVertex(br);
+                    st.SetColor(col1); st.AddVertex(c1);
+                }
+            }
+        }
+        st.GenerateNormals();
+        return st.Commit();
+    }
+
+    // 按场景配置放置照明火盆、可引爆火油桶与可破坏木制拒马，并自动汇入通用视野光源列表。
     private void BuildInteractiveProps()
     {
-        foreach (Vector2 p in E.BrazierCoords)
+        if (_config.BrazierCoords != null)
         {
-            var brazier = new FieldBrazier { Position = new Vector3(p.X, E.SampleFieldHeight(p.X, p.Y), p.Y) };
-            AddChild(brazier);
-            _braziers.Add(brazier);
-        }
-
-        foreach (Vector2 p in E.OilBarrelCoords)
-        {
-            var barrel = new ExplosiveOilBarrel { Position = new Vector3(p.X, E.SampleFieldHeight(p.X, p.Y), p.Y) };
-            AddChild(barrel);
-            _oilBarrels.Add(barrel);
-        }
-
-        foreach (var (pos, yaw) in E.BarricadeConfigs)
-        {
-            var barricade = new DestructibleBarricade
+            foreach (Vector2 p in _config.BrazierCoords)
             {
-                Position = new Vector3(pos.X, E.SampleFieldHeight(pos.X, pos.Y), pos.Y),
-                RotationDegrees = new Vector3(0f, yaw, 0f)
-            };
-            AddChild(barricade);
-            _barricades.Add(barricade);
+                var brazier = new FieldBrazier { Position = new Vector3(p.X, _config.GroundHeightSampler(p.X, p.Y), p.Y) };
+                AddChild(brazier);
+                _braziers.Add(brazier);
+                _visionLights.Add(brazier);
+            }
+        }
+
+        if (_config.OilBarrelCoords != null)
+        {
+            foreach (Vector2 p in _config.OilBarrelCoords)
+            {
+                var barrel = new ExplosiveOilBarrel { Position = new Vector3(p.X, _config.GroundHeightSampler(p.X, p.Y), p.Y) };
+                AddChild(barrel);
+                _oilBarrels.Add(barrel);
+                _visionLights.Add(barrel);
+            }
+        }
+
+        if (_config.BarricadeConfigs != null)
+        {
+            foreach (var (pos, yaw) in _config.BarricadeConfigs)
+            {
+                var barricade = new DestructibleBarricade
+                {
+                    Position = new Vector3(pos.X, _config.GroundHeightSampler(pos.X, pos.Y), pos.Y),
+                    RotationDegrees = new Vector3(0f, yaw, 0f)
+                };
+                AddChild(barricade);
+                _barricades.Add(barricade);
+            }
         }
     }
 
-    // 按当前地表生态与天气（积雪量）实时更新山坡山谷着色器配色与高草显示。
+    // 按当前地表生态与天气（积雪量）实时更新地形着色器、岩石覆层以及四大生态专属装饰显示。
     public void ApplyBiomeAndWeather(TerrainBiomeSpec biome, WeatherType weather)
     {
+        float snowAmount = biome.Biome == TerrainBiome.Snowfield ? 0.85f
+            : weather == WeatherType.Snowfall ? 0.45f : 0f;
+
         if (_terrainMaterial != null)
         {
+            _terrainMaterial.SetShaderParameter(E.ParamBiomeId, (int)biome.Biome);
             _terrainMaterial.SetShaderParameter(E.ParamFlatColor, biome.FlatColor);
             _terrainMaterial.SetShaderParameter(E.ParamSlopeColor, biome.SlopeColor);
             _terrainMaterial.SetShaderParameter(E.ParamValleyColor, biome.ValleyColor);
-            float snowAmount = biome.Biome == TerrainBiome.Snowfield ? 0.85f
-                : weather == WeatherType.Snowfall ? 0.45f : 0f;
+            _terrainMaterial.SetShaderParameter(E.ParamAccentColor, biome.AccentColor);
             _terrainMaterial.SetShaderParameter(E.ParamSnowAmount, snowAmount);
         }
-        if (_tallGrassRoot != null)
-            _tallGrassRoot.Visible = biome.ShowTallGrass;
+        if (_rockMaterial != null)
+        {
+            Color topCol = weather == WeatherType.Snowfall && biome.Biome != TerrainBiome.Snowfield
+                ? biome.RockTopColor.Lerp(E.BoulderSnowCapColor, E.SnowfallRockTopBoost)
+                : biome.RockTopColor;
+            float topAmt = weather == WeatherType.Snowfall
+                ? Mathf.Max(biome.RockTopAmount, E.SnowfallRockTopBoost)
+                : biome.RockTopAmount;
+            _rockMaterial.SetShaderParameter(E.ParamRockBaseColor, biome.RockBaseColor);
+            _rockMaterial.SetShaderParameter(E.ParamRockTopColor, topCol);
+            _rockMaterial.SetShaderParameter(E.ParamRockTopAmount, topAmt);
+        }
+        if (_tallGrassRoot != null) _tallGrassRoot.Visible = biome.ShowTallGrass;
+        if (_meadowBushRoot != null) _meadowBushRoot.Visible = biome.ShowMeadowBushes;
+        if (_desertScrubRoot != null) _desertScrubRoot.Visible = biome.ShowDesertScrub;
+        if (_snowCrystalRoot != null) _snowCrystalRoot.Visible = biome.ShowSnowCrystals;
     }
 
     // 按当前时段更新全部火盆照明强度。

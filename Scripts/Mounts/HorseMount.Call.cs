@@ -2,7 +2,6 @@ using Godot;
 using C=LvBuBiography.HorseCallSettings;
 using D=LvBuBiography.CharacterDefaults;
 using R=LvBuBiography.RidingSettings;
-using Yard=LvBuBiography.CourtyardBuildSettings;
 
 namespace LvBuBiography;
 
@@ -10,13 +9,19 @@ public partial class HorseMount
 {
     public bool IsCalling=>_caller!=null;
     public bool CallBlocked {get;private set;}
+    public HorseCallAreaConfig CallArea => _callArea;
     private CharacterActor _caller;
+    private HorseCallAreaConfig _callArea = HorseCallAreaConfig.CreateCourtyardDefault();
     private float _callClock,_routeDelay,_blockedTime,_callPace;
     private Vector3 _goal,_trackedPosition;
     private Vector3? _via;
     private bool _waitingForRoute;
 
     internal SoldierDisplay Formation { get; set; }
+
+    // 供任意新关卡注入召马起跑点与地表高度规则（野外场景可传 HorseCallAreaConfig.CreateOpenField）。
+    public void ConfigureCallArea(HorseCallAreaConfig area)
+        => _callArea = area ?? HorseCallAreaConfig.CreateCourtyardDefault();
 
     // 召马过程中让会移动的士卒避开马身、马头和上马位置，实际移动仍检测碰撞。
     internal Vector3 PassageFor(Vector3 position, float radius)
@@ -46,9 +51,12 @@ public partial class HorseMount
         }
         else
         {
-            foreach(var offset in C.Approaches)
+            foreach(var offset in _callArea.ApproachOffsets)
             {
-                var start=new Vector3(offset.X,OuterFloor+C.GroundGap,offset.Y);
+                float sx = _callArea.RelativeToCaller ? actor.GlobalPosition.X + offset.X : offset.X;
+                float sz = _callArea.RelativeToCaller ? actor.GlobalPosition.Z + offset.Y : offset.Y;
+                float sy = _callArea.UseEntranceSill ? _callArea.OuterFloorY : _callArea.GroundHeightSampler(sx, sz);
+                var start=new Vector3(sx, sy + C.GroundGap, sz);
                 if(!OutsideView(camera,start) || !PlanApproach(start))continue;
                 var direction=(_via??_goal)-start;
                 Rotation=Vector3.Up*ModelYaw(direction);
@@ -63,7 +71,6 @@ public partial class HorseMount
         return false;
     }
 
-    private static float OuterFloor=>Yard.OuterGroundPosition.Y+Yard.OuterGroundSize.Y*D.Half;
     private static float ModelYaw(Vector3 forward)=>Mathf.Atan2(forward.X,forward.Z)-Mathf.Atan2(R.SourceForward.X,R.SourceForward.Z);
     private static Vector3 Flat(Vector3 v)=>new(v.X,0,v.Z);
 
@@ -135,10 +142,10 @@ public partial class HorseMount
             return false;
         }
         if(FinishFrom(start,false))return true;
-        if(start.Z>Yard.EntrancePosition.Z)
-            foreach(float x in C.LaneOffsets)
+        if(_callArea.UseEntranceSill && start.Z>_callArea.EntranceZ)
+            foreach(float x in _callArea.GateLaneOffsets)
             {
-                var lane=new Vector3(x,0,C.InsideGate);
+                var lane=new Vector3(x,0,_callArea.InsideGateZ);
                 if(Clear(start,lane) && FinishFrom(lane,true))return true;
             }
         var lateral=Vector3.Up.Cross(Flat(target-start).Normalized());
@@ -151,15 +158,17 @@ public partial class HorseMount
         return false;
     }
 
+    // 计算召马行进途中的地面贴合高度（演武院支持跨过南门矮石坎，野外场景直接采样地形高度）。
     private float CallHeight(Vector3 position,Basis frame)
     {
+        if(!_callArea.UseEntranceSill)
+            return _callArea.GroundHeightSampler(position.X, position.Z) + C.GroundGap;
         // Only the low sill at the open entrance is climbable. Keep the box
         // clear from first forehoof to last hind hoof, then descend smoothly.
-        float distance=position.Z-Yard.EntrancePosition.Z;
+        float distance=position.Z-_callArea.EntranceZ;
         float depth=Mathf.Abs(frame.X.Z)*_bodyHalfSize.X+Mathf.Abs(frame.Z.Z)*_bodyHalfSize.Z;
-        float gap=Mathf.Abs(distance+(frame*_bodyCenter).Z)-depth-Yard.EntranceSize.Z*D.Half;
-        float top=Yard.EntrancePosition.Y+Yard.EntranceSize.Y*D.Half;
-        return C.GroundGap+Mathf.Lerp(top,distance>0?OuterFloor:0,Mathf.SmoothStep(0,C.StrideRamp,gap));
+        float gap=Mathf.Abs(distance+(frame*_bodyCenter).Z)-depth-_callArea.EntranceHalfDepth;
+        return C.GroundGap+Mathf.Lerp(_callArea.EntranceTopY,distance>0?_callArea.OuterFloorY:0,Mathf.SmoothStep(0,C.StrideRamp,gap));
     }
 
     private void AdvanceCall(float elapsed)

@@ -188,9 +188,9 @@ public partial class SoldierCombatant
         Vector3 outward = Vector3.Back.Rotated(Vector3.Up, angle);
         float support = player.Mount?.BodyReach(outward) ?? player.HitRadius;
         Vector3 post = center + outward * (radius + support);
-        var limits = CourtyardBuildSettings.GroundSize * S.Half;
-        post.X = Mathf.Clamp(post.X, -limits.X + G.OuterMargin, limits.X - G.OuterMargin);
-        post.Z = Mathf.Clamp(post.Z, -limits.Z + G.OuterMargin, limits.Z - G.OuterMargin);
+        Vector4 bounds = _group.ArenaBounds;
+        post.X = Mathf.Clamp(post.X, bounds.X + G.OuterMargin, bounds.Y - G.OuterMargin);
+        post.Z = Mathf.Clamp(post.Z, bounds.Z + G.OuterMargin, bounds.W - G.OuterMargin);
         return post - GlobalPosition.Slide(Vector3.Up);
     }
 

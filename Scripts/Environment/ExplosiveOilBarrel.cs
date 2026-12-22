@@ -7,101 +7,18 @@ using C = LvBuBiography.CourtyardBuildSettings;
 
 namespace LvBuBiography;
 
-// 野外地形区照明火盆：提供暖色摇曳点光与黑夜/大雾局部破雾视野圈。
-public partial class FieldBrazier : Node3D
-{
-    private OmniLight3D _light;
-    private float _clock, _baseScale = D.Unit;
-
-    // 构建铁脚、火盆碗体、炭火发光面与暖色点光源。
-    public override void _Ready()
-    {
-        var metalMat = new StandardMaterial3D { AlbedoColor = new Color(C.BrazierMetalColor), Roughness = 0.72f };
-        var coalMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(C.CoalAlbedo),
-            EmissionEnabled = true,
-            Emission = new Color(C.CoalEmission),
-            EmissionEnergyMultiplier = 1.8f,
-            Roughness = C.CoalRoughness
-        };
-
-        foreach (float lx in C.BrazierLegOffsets)
-        {
-            foreach (float lz in C.BrazierLegOffsets)
-            {
-                AddChild(new MeshInstance3D
-                {
-                    Position = new Vector3(lx, C.BrazierLegHeight, lz),
-                    Mesh = new BoxMesh { Size = C.BrazierLegSize },
-                    MaterialOverride = metalMat
-                });
-            }
-        }
-        AddChild(new MeshInstance3D
-        {
-            Position = C.BrazierBowlPosition,
-            Mesh = new CylinderMesh
-            {
-                TopRadius = C.BrazierBowlRadius * C.BrazierBowlTaper,
-                BottomRadius = C.BrazierBowlRadius * 0.72f,
-                Height = C.BrazierBowlHeight,
-                RadialSegments = C.CylinderSegments
-            },
-            MaterialOverride = metalMat
-        });
-        AddChild(new MeshInstance3D
-        {
-            Position = C.CoalPosition,
-            Mesh = new CylinderMesh
-            {
-                TopRadius = C.CoalRadius,
-                BottomRadius = C.CoalRadius,
-                Height = C.CoalThickness,
-                RadialSegments = C.CylinderSegments
-            },
-            MaterialOverride = coalMat
-        });
-
-        _light = new OmniLight3D
-        {
-            Position = C.BrazierLightPosition,
-            LightColor = new Color(C.BrazierLightColor),
-            LightEnergy = E.BrazierLightBaseEnergy,
-            OmniRange = E.BrazierLightRange
-        };
-        AddChild(_light);
-
-        var body = new StaticBody3D { CollisionLayer = C.GroundLayer, CollisionMask = 0 };
-        body.AddChild(new CollisionShape3D
-        {
-            Position = C.BrazierColliderPosition,
-            Shape = new BoxShape3D { Size = C.BrazierColliderSize }
-        });
-        AddChild(body);
-    }
-
-    // 根据当前时段预设缩放火盆照明亮度。
-    public void SetLightScale(float scale) => _baseScale = scale;
-
-    // 按战斗时钟更新火光自然摇曳效果。
-    public void Advance(float elapsed)
-    {
-        if (_light == null) return;
-        _clock += elapsed;
-        float flicker = D.Unit + Mathf.Sin(_clock * E.BrazierFlickerSpeed + GlobalPosition.X) * E.BrazierFlickerAmp;
-        _light.LightEnergy = E.BrazierLightBaseEnergy * _baseScale * flicker;
-    }
-}
-
-// 可引爆火油桶：受击后引爆并生成持续燃烧火域，兼顾范围灼烧与黑夜/大雾破雾照明。
-public partial class ExplosiveOilBarrel : StaticBody3D, IAttackTarget
+// 通用可引爆火油桶组件：实现 IVisionLightSource，受击引爆并生成持续燃烧火域，兼顾范围灼烧与黑夜/大雾破雾照明。
+[GlobalClass]
+public partial class ExplosiveOilBarrel : StaticBody3D, IAttackTarget, IVisionLightSource
 {
     public float HitRadius => E.OilBarrelRadius;
     public bool IsExploded { get; private set; }
     public bool IsBurning => _fireRemaining > 0f;
     public float FireRemaining => _fireRemaining;
     public float CurrentFireRadius => _fireRadius;
+    public Vector3 LightWorldPosition => GlobalPosition;
+    public float VisionLightRadius => E.OilFireVisionRadius;
+    public bool IsVisionLightActive => IsBurning && IsInsideTree();
     public event Action<ExplosiveOilBarrel> Exploded;
 
     private Node3D _intactVisual;
@@ -115,7 +32,7 @@ public partial class ExplosiveOilBarrel : StaticBody3D, IAttackTarget
     // 创建火油桶本体碰撞、木桶与金箍外观、以及引爆后的火域发光体与点光。
     public override void _Ready()
     {
-        CollisionLayer = C.GroundLayer | AttackSettings.TargetLayer;
+        CollisionLayer = E.TerrainCollisionLayer | AttackSettings.TargetLayer;
         CollisionMask = 0;
         _collider = new CollisionShape3D
         {
@@ -320,120 +237,9 @@ public partial class ExplosiveOilBarrel : StaticBody3D, IAttackTarget
         _fireTickTimer = 0f;
         _intactVisual.Visible = true;
         _collider.Disabled = false;
-        CollisionLayer = C.GroundLayer | AttackSettings.TargetLayer;
+        CollisionLayer = E.TerrainCollisionLayer | AttackSettings.TargetLayer;
         _firePoolMesh.Visible = false;
         _fireGlowMesh.Visible = false;
         _fireLight.Visible = false;
-    }
-}
-
-// 可破坏木制拒马：阻挡高坡与山谷隘口，受重击、技能或骑马冲撞高效破拆，击碎后畅通无阻。
-public partial class DestructibleBarricade : StaticBody3D, IAttackTarget
-{
-    public float HitRadius => E.BarricadeWidth * 0.45f;
-    public bool IsDestroyed { get; private set; }
-    public float HitPoints => _hp;
-    public event Action<DestructibleBarricade> Destroyed;
-
-    private Node3D _visual;
-    private CollisionShape3D _collider;
-    private float _hp = E.BarricadeHitPoints;
-    private float _shakeTimer;
-
-    // 构建拒马碰撞体及交叉木梁与铁尖外观。
-    public override void _Ready()
-    {
-        CollisionLayer = C.GroundLayer | AttackSettings.TargetLayer;
-        CollisionMask = 0;
-        _collider = new CollisionShape3D
-        {
-            Position = Vector3.Up * (E.BarricadeHeight * D.Half),
-            Shape = new BoxShape3D { Size = new Vector3(E.BarricadeWidth, E.BarricadeHeight, E.BarricadeDepth) }
-        };
-        AddChild(_collider);
-
-        _visual = new Node3D();
-        AddChild(_visual);
-        var woodMat = new StandardMaterial3D { AlbedoColor = E.BarricadeWoodColor, Roughness = 0.88f };
-        var spikeMat = new StandardMaterial3D { AlbedoColor = E.BarricadeSpikeColor, Roughness = 0.45f, Metallic = 0.45f };
-
-        // 主横木。
-        _visual.AddChild(new MeshInstance3D
-        {
-            Position = new Vector3(0f, 0.56f, 0f),
-            Mesh = new BoxMesh { Size = new Vector3(E.BarricadeWidth, 0.22f, 0.22f) },
-            MaterialOverride = woodMat
-        });
-        // 三组交叉斜桩。
-        foreach (float x in new[] { -0.92f, 0f, 0.92f })
-        {
-            foreach (float tilt in new[] { 34f, -34f })
-            {
-                var stake = new MeshInstance3D
-                {
-                    Position = new Vector3(x, 0.58f, 0f),
-                    RotationDegrees = new Vector3(tilt, 0f, 0f),
-                    Mesh = new CylinderMesh { TopRadius = 0.045f, BottomRadius = 0.085f, Height = 1.38f, RadialSegments = 6 },
-                    MaterialOverride = woodMat
-                };
-                _visual.AddChild(stake);
-                var tip = new MeshInstance3D
-                {
-                    Position = new Vector3(x, 0.58f, 0f) + new Vector3(0f, Mathf.Cos(Mathf.DegToRad(tilt)), Mathf.Sin(Mathf.DegToRad(tilt))) * 0.72f,
-                    RotationDegrees = new Vector3(tilt, 0f, 0f),
-                    Mesh = new CylinderMesh { TopRadius = 0.005f, BottomRadius = 0.055f, Height = 0.24f, RadialSegments = 6 },
-                    MaterialOverride = spikeMat
-                };
-                _visual.AddChild(tip);
-            }
-        }
-    }
-
-    // 兼容基础接口的受击入口。
-    public void ReceiveHit(AttackKind kind) => ReceiveHit(kind, E.BarricadeLightDamage);
-
-    // 承受攻击伤害入口。
-    public void ReceiveHit(AttackKind kind, float damage)
-        => ReceiveHit(new DamageInfo(null, this, kind, damage, GlobalPosition + Vector3.Up * 0.6f, Vector3.Forward, ImpactWeight.Light));
-
-    // 按轻击/重击/骑马冲撞折算拆毁伤害，耐久归零时碎裂并解除通路阻挡。
-    public bool ReceiveHit(DamageInfo hit)
-    {
-        if (IsDestroyed || hit.Damage <= 0f) return false;
-        float dealt = hit.Kind == AttackKind.HorseImpact ? E.BarricadeHorseImpactDamage
-            : (hit.Weight == ImpactWeight.Heavy || hit.Kind == AttackKind.Skill) ? E.BarricadeHeavyDamage
-            : E.BarricadeLightDamage;
-        _hp = Mathf.Max(0f, _hp - dealt);
-        _shakeTimer = 0.18f;
-        if (_hp > 0f) return true;
-
-        IsDestroyed = true;
-        _visual.Visible = false;
-        _collider.Disabled = true;
-        CollisionLayer = 0;
-        Destroyed?.Invoke(this);
-        return true;
-    }
-
-    // 推进受击震颤动画反馈。
-    public void Advance(float elapsed)
-    {
-        if (_shakeTimer <= 0f || _visual == null) return;
-        _shakeTimer = Mathf.Max(0f, _shakeTimer - elapsed);
-        _visual.Position = _shakeTimer > 0f
-            ? new Vector3(Mathf.Sin(_shakeTimer * 75f) * 0.07f, 0f, 0f)
-            : Vector3.Zero;
-    }
-
-    // 复位拒马至完好状态并恢复实体阻挡。
-    public void ResetProp()
-    {
-        IsDestroyed = false;
-        _hp = E.BarricadeHitPoints;
-        _shakeTimer = 0f;
-        _visual.Position = Vector3.Zero;
-        _visual.Visible = true;
-        _collider.Disabled = false;
-        CollisionLayer = C.GroundLayer | AttackSettings.TargetLayer;
     }
 }

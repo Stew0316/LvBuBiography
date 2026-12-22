@@ -1,10 +1,11 @@
 using Godot;
+using System;
 using E = LvBuBiography.EnvironmentSettings;
 using D = LvBuBiography.CharacterDefaults;
 
 namespace LvBuBiography;
 
-// 世界空间三维降水粒子（斜落雨丝、地面水花涟漪、多层次飘雪）：完全锁定世界坐标下落与随风飘动，仅在屏外边界无缝回绕，不随角色移动。
+// 可复用的纯世界空间三维降水组件（斜落雨丝、地面水花涟漪、多层次飘雪）：通过注入高度采样函数适配任意场景，不随角色平移。
 public partial class WeatherFx : Node3D
 {
     public int ActiveRainCount { get; private set; }
@@ -15,6 +16,7 @@ public partial class WeatherFx : Node3D
     private Vector3[] _rainPos, _splashPos, _snowPos;
     private float[] _rainScales, _splashAges, _snowScales, _snowSpeeds, _snowPhases;
     private WeatherType _weather = WeatherType.Clear;
+    private Func<float, float, float> _groundHeightSampler = (_, _) => 0f;
     private int _baseRainCount, _baseSnowCount;
     private float _intensity = E.WeatherIntensityDefault;
     private Vector3 _lastAnchor;
@@ -45,7 +47,7 @@ public partial class WeatherFx : Node3D
 
         // 2. 雨滴落地水花涟漪（参考 effect/src/fx/weather/rain.js，贴合地表高度在世界坐标展开消散）。
         int maxSplash = Mathf.Max(1, Mathf.RoundToInt(E.RainSplashCount * E.WeatherIntensityMax));
-        _splashPos = CreateGroundPositions(maxSplash, _rng);
+        _splashPos = CreateGroundPositions(maxSplash, _rng, _groundHeightSampler);
         _splashAges = CreateRangeArray(maxSplash, _rng, 0f, E.RainSplashDuration);
         var splashQuad = new QuadMesh { Size = Vector2.One };
         _splashMesh = BuildParticleLayer(splashQuad, Colors.White, maxSplash, useInstanceColors: true, texture: BuildSplashRingTexture());
@@ -64,6 +66,20 @@ public partial class WeatherFx : Node3D
 
         ApplyDensityCounts(E.WeatherIntensityDefault);
         SetWeather(WeatherType.Clear);
+    }
+
+    // 注入任意场景的地表高度查询函数（默认平地 y=0），用于雨滴触地重生与水花贴地。
+    public void Configure(Func<float, float, float> groundHeightSampler)
+    {
+        _groundHeightSampler = groundHeightSampler ?? ((_, _) => 0f);
+        if (_splashPos != null)
+        {
+            for (int i = 0; i < _splashPos.Length; i++)
+            {
+                Vector3 p = _splashPos[i];
+                _splashPos[i] = new Vector3(p.X, SampleGroundHeight(p.X, p.Z) + E.RainSplashGroundOffset, p.Z);
+            }
+        }
     }
 
     // 切换当前激活的降水粒子层（大雾改由 VisionOverlay 世界空间棉花糖云层渲染）。
@@ -321,14 +337,15 @@ public partial class WeatherFx : Node3D
     }
 
     // 在初始世界包围盒内生成贴合地表高度的地面水花坐标。
-    private static Vector3[] CreateGroundPositions(int count, RandomNumberGenerator rng)
+    private static Vector3[] CreateGroundPositions(int count, RandomNumberGenerator rng, Func<float, float, float> heightSampler)
     {
         var arr = new Vector3[count];
         for (int i = 0; i < count; i++)
         {
             float wx = rng.RandfRange(-E.WeatherAreaWidth * D.Half, E.WeatherAreaWidth * D.Half);
             float wz = rng.RandfRange(-E.WeatherAreaDepth * D.Half, E.WeatherAreaDepth * D.Half);
-            arr[i] = new Vector3(wx, SampleGroundHeight(wx, wz) + E.RainSplashGroundOffset, wz);
+            float gy = heightSampler != null ? heightSampler(wx, wz) : 0f;
+            arr[i] = new Vector3(wx, gy + E.RainSplashGroundOffset, wz);
         }
         return arr;
     }
@@ -361,7 +378,6 @@ public partial class WeatherFx : Node3D
         return new Basis(x, y, z);
     }
 
-    // 查询任意世界 XZ 坐标处的地表高度（演武院平地为 0，东侧地形区采样真实山坡/高台/山谷高度）。
-    private static float SampleGroundHeight(float x, float z)
-        => x >= E.FieldMinX ? E.SampleFieldHeight(x, z) : 0f;
+    // 通过注入的场景高度函数查询任意世界 XZ 坐标处的地表高度。
+    private float SampleGroundHeight(float x, float z) => _groundHeightSampler(x, z);
 }

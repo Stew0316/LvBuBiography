@@ -1,11 +1,12 @@
 using Godot;
+using System;
 using System.Collections.Generic;
 using E = LvBuBiography.EnvironmentSettings;
 using D = LvBuBiography.CharacterDefaults;
 
 namespace LvBuBiography;
 
-// 方案 A 轻量战争阴影视野系统：支持动态视野圈、墙体与山脊射线遮挡、火盆/火油照明圈、高地增益与霸气破雾。
+// 可复用的方案 A 局部战争阴影视野与棉花糖云雾组件：通过世界边界、遮挡层与 IVisionLightSource 列表适配任意场景。
 public partial class BattlefieldVision : Node
 {
     public bool IsShadowActive { get; private set; }
@@ -13,6 +14,7 @@ public partial class BattlefieldVision : Node
     public float DispelRemaining { get; private set; }
     public float FogDensityScale { get; private set; } = E.WeatherIntensityDefault;
     public ElevationZone ObserverElevation { get; private set; } = ElevationZone.Flat;
+    public Vector4 WorldBounds => _worldBounds;
 
     private Camera3D _camera;
     private MeshInstance3D _overlayQuad;
@@ -22,21 +24,32 @@ public partial class BattlefieldVision : Node
     private readonly byte[] _explored = new byte[E.VisionGridSize * E.VisionGridSize];
     private readonly byte[] _current = new byte[E.VisionGridSize * E.VisionGridSize];
     private readonly float[] _rayDistances = new float[E.VisionRayCount];
+    private Vector4 _worldBounds = new(E.VisionWorldMinX, E.VisionWorldMaxX, E.VisionWorldMinZ, E.VisionWorldMaxZ);
+    private uint _occluderLayer = E.TerrainCollisionLayer;
+    private Func<Vector3, bool> _allowValleyMistAt;
     private float _updateTimer;
     private float _clock;
 
-    // 将全屏深度重建阴影遮罩挂接到当前镜头，并初始化动态视野遮罩纹理。
-    public void Setup(Camera3D camera)
+    // 将全屏深度重建阴影遮罩挂接到当前镜头，并按给定世界边界初始化动态视野纹理。
+    public void Setup(
+        Camera3D camera,
+        Vector4? worldBounds = null,
+        uint occluderLayer = E.TerrainCollisionLayer,
+        Func<Vector3, bool> allowValleyMistAt = null)
     {
         Name = E.VisionNodeName;
         _camera = camera;
+        _worldBounds = worldBounds ?? new Vector4(E.VisionWorldMinX, E.VisionWorldMaxX, E.VisionWorldMinZ, E.VisionWorldMaxZ);
+        _occluderLayer = occluderLayer;
+        _allowValleyMistAt = allowValleyMistAt;
+
         _visibilityImage = Image.CreateEmpty(E.VisionGridSize, E.VisionGridSize, false, Image.Format.R8);
         _visibilityImage.Fill(Colors.White);
         _visibilityTex = ImageTexture.CreateFromImage(_visibilityImage);
 
         _overlayMat = new ShaderMaterial { Shader = GD.Load<Shader>(E.VisionShaderPath) };
         _overlayMat.SetShaderParameter(E.ParamVisibilityTex, _visibilityTex);
-        _overlayMat.SetShaderParameter(E.ParamWorldBounds, new Vector4(E.VisionWorldMinX, E.VisionWorldMaxX, E.VisionWorldMinZ, E.VisionWorldMaxZ));
+        _overlayMat.SetShaderParameter(E.ParamWorldBounds, _worldBounds);
         _overlayMat.SetShaderParameter(E.ParamShadowStrength, 0f);
         _overlayMat.SetShaderParameter(E.ParamValleyMistHeight, E.ValleyMistHeight);
 
@@ -52,28 +65,28 @@ public partial class BattlefieldVision : Node
         _camera.AddChild(_overlayQuad);
     }
 
-    // 吕布施放横扫、震天戟或武神降临时触发 3.5 秒大气浪破雾，临时大幅拓宽视野。
+    // 施放强力破雾技时触发 3.5 秒大气浪破雾，临时大幅拓宽视野。
     public void TriggerDispelWave()
     {
         DispelRemaining = E.FogDispelDuration;
         _updateTimer = 0f;
     }
 
-    // 清空已探索缓存并复位破雾计时（切模式或复位时调用）。
+    // 清空已探索缓存并复位破雾计时（切场景、切模式或复位时调用）。
     public void ResetExploration()
     {
-        System.Array.Clear(_explored, 0, _explored.Length);
+        Array.Clear(_explored, 0, _explored.Length);
         DispelRemaining = 0f;
         _updateTimer = 0f;
     }
 
-    // 推进破雾计时、重算有效视野半径，并周期刷新战争阴影贴图与遮罩参数（含雾气浓度调节）。
+    // 推进破雾计时、重算有效视野半径，并周期刷新战争阴影贴图与棉花糖云雾遮罩参数。
     public void Advance(
         float elapsed,
         Node3D observer,
         TimeOfDayLightingSpec time,
         WeatherSpec weather,
-        TerrainFieldBuilder field,
+        IReadOnlyList<IVisionLightSource> lightSources,
         PhysicsDirectSpaceState3D spaceState,
         float weatherIntensity = E.WeatherIntensityDefault)
     {
@@ -147,7 +160,8 @@ public partial class BattlefieldVision : Node
 
         if (_overlayQuad != null)
         {
-            bool showOverlay = active || valleyMist > 0.01f && origin.X > E.FieldMinX - 2f;
+            bool allowValley = _allowValleyMistAt == null || _allowValleyMistAt(origin);
+            bool showOverlay = active || (valleyMist > 0.01f && allowValley);
             _overlayQuad.Visible = showOverlay && strength > 0.01f;
             _overlayMat.SetShaderParameter(E.ParamShadowStrength, active ? strength : 0f);
             _overlayMat.SetShaderParameter(E.ParamShadowColor, shadowColor);
@@ -169,11 +183,15 @@ public partial class BattlefieldVision : Node
         if (_updateTimer > 0f) return;
         _updateTimer = E.VisionUpdateInterval;
 
-        RebuildVisibilityTexture(origin, field, spaceState, observer is PhysicsBody3D body ? body.GetRid() : default);
+        RebuildVisibilityTexture(origin, lightSources, spaceState, observer is PhysicsBody3D body ? body.GetRid() : default);
     }
 
-    // 围绕玩家发射 72 条水平视线射线并叠加火盆/火油照明圈，生成柔边战争阴影纹理。
-    private void RebuildVisibilityTexture(Vector3 origin, TerrainFieldBuilder field, PhysicsDirectSpaceState3D spaceState, Rid excludeRid)
+    // 围绕观察者发射 72 条水平视线射线并叠加场景注册的所有激活光源，生成柔边战争阴影纹理。
+    private void RebuildVisibilityTexture(
+        Vector3 origin,
+        IReadOnlyList<IVisionLightSource> lightSources,
+        PhysicsDirectSpaceState3D spaceState,
+        Rid excludeRid)
     {
         float radius = EffectiveVisionRadius;
         float eyeY = origin.Y + E.VisionRayEyeHeight;
@@ -189,7 +207,7 @@ public partial class BattlefieldVision : Node
                 using var ray = PhysicsRayQueryParameters3D.Create(
                     new Vector3(origin.X, eyeY, origin.Z),
                     new Vector3(origin.X + dir.X * radius, eyeY, origin.Z + dir.Z * radius),
-                    CourtyardBuildSettings.GroundLayer,
+                    _occluderLayer,
                     exclude);
                 var hit = spaceState.IntersectRay(ray);
                 if (hit.Count > 0)
@@ -201,26 +219,32 @@ public partial class BattlefieldVision : Node
             _rayDistances[i] = hitDist;
         }
 
-        var lights = new List<(float X, float Z, float Radius)>();
-        if (field != null)
+        var activeLights = new List<(float X, float Z, float Radius)>();
+        if (lightSources != null)
         {
-            foreach (var brazier in field.Braziers)
-                lights.Add((brazier.GlobalPosition.X, brazier.GlobalPosition.Z, E.BrazierVisionRadius));
-            foreach (var barrel in field.OilBarrels)
-                if (barrel.IsBurning)
-                    lights.Add((barrel.GlobalPosition.X, barrel.GlobalPosition.Z, E.OilFireVisionRadius));
+            for (int i = 0; i < lightSources.Count; i++)
+            {
+                var src = lightSources[i];
+                if (src != null && src.IsVisionLightActive && src.VisionLightRadius > 0.01f)
+                {
+                    Vector3 lp = src.LightWorldPosition;
+                    activeLights.Add((lp.X, lp.Z, src.VisionLightRadius));
+                }
+            }
         }
 
         int size = E.VisionGridSize;
-        float spanX = E.VisionWorldMaxX - E.VisionWorldMinX;
-        float spanZ = E.VisionWorldMaxZ - E.VisionWorldMinZ;
+        float minX = _worldBounds.X;
+        float spanX = Mathf.Max(0.001f, _worldBounds.Y - _worldBounds.X);
+        float minZ = _worldBounds.Z;
+        float spanZ = Mathf.Max(0.001f, _worldBounds.W - _worldBounds.Z);
 
         for (int iz = 0; iz < size; iz++)
         {
-            float wz = E.VisionWorldMinZ + ((iz + 0.5f) / size) * spanZ;
+            float wz = minZ + ((iz + 0.5f) / size) * spanZ;
             for (int ix = 0; ix < size; ix++)
             {
-                float wx = E.VisionWorldMinX + ((ix + 0.5f) / size) * spanX;
+                float wx = minX + ((ix + 0.5f) / size) * spanX;
                 int idx = iz * size + ix;
 
                 float dx = wx - origin.X;
@@ -239,9 +263,9 @@ public partial class BattlefieldVision : Node
                     vis = D.Unit - Mathf.SmoothStep(Mathf.Max(0f, maxDist - E.VisionEdgeSoftness), maxDist + 0.35f, dist);
                 }
 
-                for (int l = 0; l < lights.Count; l++)
+                for (int l = 0; l < activeLights.Count; l++)
                 {
-                    var light = lights[l];
+                    var light = activeLights[l];
                     float ldx = wx - light.X;
                     float ldz = wz - light.Z;
                     float lDist = Mathf.Sqrt(ldx * ldx + ldz * ldz);
@@ -263,13 +287,15 @@ public partial class BattlefieldVision : Node
         _visibilityTex.Update(_visibilityImage);
     }
 
-    // 查询世界坐标当前是否位于玩家或火盆/火油的可见区域内（供隐藏未惊动伏兵使用）。
+    // 查询世界坐标当前是否位于观察者或任意激活照明源的可见区域内（供隐藏未惊动伏兵使用）。
     public bool IsWorldPointVisible(Vector3 worldPos)
     {
         if (!IsShadowActive) return true;
         int size = E.VisionGridSize;
-        int ix = Mathf.Clamp(Mathf.FloorToInt((worldPos.X - E.VisionWorldMinX) / (E.VisionWorldMaxX - E.VisionWorldMinX) * size), 0, size - 1);
-        int iz = Mathf.Clamp(Mathf.FloorToInt((worldPos.Z - E.VisionWorldMinZ) / (E.VisionWorldMaxZ - E.VisionWorldMinZ) * size), 0, size - 1);
+        float spanX = Mathf.Max(0.001f, _worldBounds.Y - _worldBounds.X);
+        float spanZ = Mathf.Max(0.001f, _worldBounds.W - _worldBounds.Z);
+        int ix = Mathf.Clamp(Mathf.FloorToInt((worldPos.X - _worldBounds.X) / spanX * size), 0, size - 1);
+        int iz = Mathf.Clamp(Mathf.FloorToInt((worldPos.Z - _worldBounds.Z) / spanZ * size), 0, size - 1);
         return _current[iz * size + ix] / 255f >= E.VisionEnemyHideThreshold;
     }
 }

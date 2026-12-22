@@ -56,21 +56,28 @@ public readonly record struct TimeOfDayLightingSpec(
     Color ShadowColor,
     float BrazierLightScale);
 
-// 单个地表的配色与双向战斗数值修正配置。
+// 单个地表的配色、岩石覆层与双向战斗数值修正配置。
 public readonly record struct TerrainBiomeSpec(
     TerrainBiome Biome,
     string NameKey,
     Color FlatColor,
     Color SlopeColor,
     Color ValleyColor,
+    Color AccentColor,
     Color CourtyardTint,
+    Color RockBaseColor,
+    Color RockTopColor,
+    float RockTopAmount,
     float FootMoveScale,
     bool MountImmuneToSlow,
     float KnockbackScale,
     float PostureRecoveryScale,
     float FireDurationScale,
     float FireRadiusScale,
-    bool ShowTallGrass);
+    bool ShowTallGrass,
+    bool ShowMeadowBushes,
+    bool ShowDesertScrub,
+    bool ShowSnowCrystals);
 
 // 单种天气的雾效、粒子与战斗联动配置。
 public readonly record struct WeatherSpec(
@@ -111,6 +118,8 @@ public static class EnvironmentSettings
     public const string PanelNodeName = "EnvironmentPanel";
     public const string VisionShaderPath = "res://Config/Environment/VisionOverlay.gdshader";
     public const string TerrainShaderPath = "res://Config/Environment/TerrainField.gdshader";
+    public const string GrassShaderPath = "res://Config/Environment/GrassTuft.gdshader";
+    public const string RockShaderPath = "res://Config/Environment/TerrainRock.gdshader";
 
     // 着色器参数名。
     public const string ParamVisibilityTex = "visibility_tex";
@@ -129,18 +138,35 @@ public static class EnvironmentSettings
     public const string ParamFogBodyColor = "fog_body_color";
     public const string ParamFogCrestColor = "fog_crest_color";
     public const string ParamFogDensityScale = "fog_density_scale";
+    public const string ParamBiomeId = "biome_id";
     public const string ParamFlatColor = "flat_color";
     public const string ParamSlopeColor = "slope_color";
     public const string ParamValleyColor = "valley_color";
+    public const string ParamAccentColor = "accent_color";
     public const string ParamSnowAmount = "snow_amount";
+    public const string ParamPathParams = "path_params";
+    public const string ParamPathCenterZ = "path_center_z";
+    public const string ParamRockBaseColor = "rock_base_color";
+    public const string ParamRockTopColor = "rock_top_color";
+    public const string ParamRockTopAmount = "rock_top_amount";
+    public const string ParamGrassBaseColor = "base_color";
+    public const string ParamGrassTipColor = "tip_color";
+    public const string ParamGrassWindStrength = "wind_strength";
 
-    // 演武场东侧野外地形区空间坐标与网格分辨率（X: 17~47, Z: -15~15）。
+    // 通用地形物理碰撞层（与演武院解耦，任意新场景默认复用此地面碰撞层）。
+    public const uint TerrainCollisionLayer = 1u;
+
+    // 演武场东侧可玩地形区（X: 17~47, Z: -15~15）与无缝外延远景地形裙边（X: 17~77, Z: -45~45）。
     public const float FieldMinX = 17.0f;
     public const float FieldMaxX = 47.0f;
     public const float FieldMinZ = -15.0f;
     public const float FieldMaxZ = 15.0f;
-    public const int TerrainGridX = 60;
-    public const int TerrainGridZ = 60;
+    public const float TerrainVisualMaxX = 77.0f;
+    public const float TerrainVisualMinZ = -45.0f;
+    public const float TerrainVisualMaxZ = 45.0f;
+    public const float TerrainCellSize = 0.5f;
+    public const float OuterGroundTopY = -0.03f;
+    public const float TerrainUndulationAmp = 0.12f;
     public const float FieldBoundaryWallHeight = 2.4f;
     public const float FieldBoundaryWallThickness = 0.6f;
 
@@ -230,7 +256,7 @@ public static class EnvironmentSettings
     public static readonly Vector2[] OilBarrelCoords =
     {
         new(25.2f, -1.6f),
-        new(32.5f, 8.2f),
+        new(31.0f, 8.2f),
         new(36.2f, -2.5f)
     };
     public const float OilBarrelRadius = 0.42f;
@@ -267,32 +293,127 @@ public static class EnvironmentSettings
     public static readonly Color BarricadeWoodColor = new("6b4f34");
     public static readonly Color BarricadeSpikeColor = new("a8a39a");
 
-    // 高草/芦苇丛位置与尺寸（草地生态时显示）。
+    // 高草/野草丛、广域矮草草毡与野花点缀参数（草地生态时显示）。
     public static readonly Vector2[] TallGrassCoords =
     {
-        new(23.5f, 3.8f),
-        new(29.8f, 4.4f),
-        new(35.8f, 4.6f),
-        new(40.2f, 2.2f),
-        new(24.0f, -4.4f),
-        new(38.8f, -3.8f)
+        new(22.8f, 3.6f),
+        new(27.2f, 4.8f),
+        new(31.4f, 3.4f),
+        new(36.2f, 4.4f),
+        new(40.6f, 2.0f),
+        new(23.6f, -4.6f),
+        new(28.5f, -3.5f),
+        new(38.8f, -3.8f),
+        new(42.2f, -6.5f),
+        new(25.2f, 9.8f),
+        new(33.4f, -10.8f),
+        new(35.0f, 10.6f)
     };
-    public const float TallGrassPatchRadius = 1.9f;
-    public const int TallGrassBladesPerPatch = 18;
-    public const float TallGrassBladeHeight = 0.82f;
-    public const float TallGrassBladeWidth = 0.14f;
-    public static readonly Color TallGrassColor = new("4d7238");
-    public static readonly Color TallGrassTipColor = new("7ca04e");
+    public const float TallGrassPatchRadius = 2.45f;
+    public const int TallGrassTuftsPerPatch = 30;
+    public const float TallGrassBladeHeight = 0.72f;
+    public const float TallGrassBladeWidth = 0.088f;
+    public const float TallGrassWindStrength = 0.095f;
+    public static readonly Color TallGrassColor = new("355824");
+    public static readonly Color TallGrassTipColor = new("8fb34e");
 
-    // 东侧野外地形外围松岩与界石装饰。
+    // 广域铺开的短野草绒簇与野花参数（覆盖演武院草坪与东侧山坡/高台/山谷，自动避开古道土路）。
+    public const int MeadowShortGrassCount = 1150;
+    public const float MeadowGrassMinX = -15.5f;
+    public const float MeadowGrassMaxX = 52.0f;
+    public const float MeadowGrassMinZ = -18.5f;
+    public const float MeadowGrassMaxZ = 18.5f;
+    public const float MeadowShortGrassHeight = 0.29f;
+    public const float MeadowShortGrassWidth = 0.068f;
+    public const float MeadowShortGrassWind = 0.045f;
+    public static readonly Color MeadowShortGrassBase = new("395c27");
+    public static readonly Color MeadowShortGrassTip = new("85ab47");
+    public const int WildflowerCount = 150;
+    public const float WildflowerHeight = 0.34f;
+    public const float WildflowerWidth = 0.075f;
+    public const float WildflowerWind = 0.058f;
+    public static readonly Color WildflowerBaseColor = new("466b2e");
+    public static readonly Color WildflowerTipColor = new("f5ecad");
+    public const uint MeadowGrassRngSeed = 202631u;
+    public const uint WildflowerRngSeed = 202647u;
+
+    // 雪地晶莹六棱冰凌晶簇参数（雪地生态下点缀山坡岩脚与冰斑边缘，与草地柔软草簇彻底区分）。
+    public static readonly Vector2[] SnowCrystalCoords =
+    {
+        new(22.4f, -11.2f),
+        new(31.8f, -12.4f),
+        new(42.8f, -10.2f),
+        new(43.6f, -3.4f),
+        new(43.2f, 4.2f),
+        new(38.8f, 11.4f),
+        new(25.4f, 11.0f),
+        new(21.6f, 6.2f),
+        new(28.2f, 4.6f),
+        new(38.2f, -4.4f),
+        new(34.6f, 6.4f)
+    };
+    public const float SnowCrystalRadius = 0.25f;
+    public const float SnowCrystalHeight = 1.15f;
+    public static readonly Color SnowCrystalColor = new(0.48f, 0.78f, 0.96f, 0.92f);
+    public static readonly Color SnowCrystalEmission = new("4689bd");
+    public const float SnowCrystalEmissionEnergy = 0.34f;
+    public const float SnowCrystalRoughness = 0.12f;
+    public const uint SnowCrystalRngSeed = 202663u;
+
+    // 草地低矮蓬松圆叶灌木丛参数（点缀在草坡与岩石旁，无碰撞，强化草地生机辨识度）。
+    public static readonly Vector2[] MeadowBushCoords =
+    {
+        new(22.0f, -11.2f),
+        new(30.8f, -12.2f),
+        new(42.2f, -10.4f),
+        new(43.5f, -3.2f),
+        new(43.0f, 5.2f),
+        new(37.4f, 11.8f),
+        new(24.2f, 11.6f),
+        new(20.6f, 6.4f),
+        new(36.8f, -4.4f)
+    };
+    public const float MeadowBushRadius = 0.56f;
+    public static readonly Color MeadowBushBaseColor = new("2c5323");
+    public static readonly Color MeadowBushTopColor = new("6c9c38");
+    public const float MeadowBushTopAmount = 0.72f;
+    public const uint MeadowBushRngSeed = 202679u;
+
+    // 沙漠耐旱枯灌木/沙棘位置与配色（沙漠生态时点缀边缘与坡侧，无碰撞）。
+    public static readonly Vector2[] DesertScrubCoords =
+    {
+        new(22.4f, -11.4f),
+        new(28.8f, -12.2f),
+        new(41.5f, -10.8f),
+        new(43.8f, -3.6f),
+        new(43.2f, 4.5f),
+        new(38.5f, 11.8f),
+        new(24.6f, 11.4f),
+        new(21.2f, 6.2f)
+    };
+    public const float DesertScrubPatchRadius = 1.6f;
+    public const int DesertScrubTuftsPerPatch = 10;
+    public const float DesertScrubHeight = 0.44f;
+    public const float DesertScrubBladeWidth = 0.065f;
+    public const float DesertScrubWindStrength = 0.032f;
+    public static readonly Color DesertScrubBaseColor = new("6c5838");
+    public static readonly Color DesertScrubTipColor = new("a68d58");
+
+    // 东侧野外地形外围天然棱角山岩与界石装饰（材质随生态自动切换砂岩/苔岩/覆雪寒岩）。
     public static readonly Vector2[] RidgeBoulderCoords =
     {
         new(45.2f, -12.0f), new(45.8f, -5.5f), new(45.6f, 2.0f),
         new(45.2f, 10.5f), new(33.5f, -13.6f), new(22.5f, -13.2f),
-        new(23.2f, 13.4f), new(38.2f, 13.2f)
+        new(23.2f, 13.4f), new(38.2f, 13.2f), new(51.5f, -9.0f),
+        new(52.0f, 7.5f), new(39.0f, -18.5f), new(31.0f, 18.8f)
     };
-    public const float RidgeBoulderRadius = 1.35f;
-    public static readonly Color BoulderColor = new("5a5f58");
+    public const float RidgeBoulderRadius = 1.32f;
+    public const int RockMeshSegments = 10;
+    public const int RockMeshRings = 6;
+    public static readonly Color BoulderSnowCapColor = new("e5eff8");
+    public const float SnowfallRockTopBoost = 0.72f;
+    public const uint TerrainDecorRngSeed = 202608u;
+    public const uint DesertScrubRngSeed = 202619u;
 
     // 世界空间三维降水粒子参数（纯世界坐标下落与飘风，仅在屏外边界无缝回绕，不随角色移动）。
     public const float WeatherAreaWidth = 36.0f;
@@ -459,60 +580,88 @@ public static class EnvironmentSettings
             BrazierLightScale: 2.35f)
     };
 
-    // 四种地表生态配色与战斗影响配置表（石砖 1.0× 为原版基线）。
+    // 四种地表生态配色、岩石覆层与战斗影响配置表（石砖 1.0× 为原版基线）。
     public static readonly TerrainBiomeSpec[] BiomePresets =
     {
         new(TerrainBiome.Stone, LocalizationKeys.EnvBiomeStone,
             FlatColor: new Color("666457"),
             SlopeColor: new Color("53564f"),
             ValleyColor: new Color("434a46"),
+            AccentColor: new Color("7c7969"),
             CourtyardTint: new Color(CourtyardBuildSettings.OuterGroundColor),
+            RockBaseColor: new Color("585d56"),
+            RockTopColor: new Color("6f7666"),
+            RockTopAmount: 0.25f,
             FootMoveScale: 1.0f,
             MountImmuneToSlow: true,
             KnockbackScale: 1.0f,
             PostureRecoveryScale: 1.0f,
             FireDurationScale: 1.0f,
             FireRadiusScale: 1.0f,
-            ShowTallGrass: false),
+            ShowTallGrass: false,
+            ShowMeadowBushes: false,
+            ShowDesertScrub: false,
+            ShowSnowCrystals: false),
 
         new(TerrainBiome.Grassland, LocalizationKeys.EnvBiomeGrassland,
-            FlatColor: new Color("4f6e3c"),
-            SlopeColor: new Color("5d5d44"),
-            ValleyColor: new Color("355031"),
+            FlatColor: new Color("476c2e"),
+            SlopeColor: new Color("735e40"),
+            ValleyColor: new Color("294722"),
+            AccentColor: new Color("7da143"),
             CourtyardTint: new Color("425e36"),
+            RockBaseColor: new Color("555c50"),
+            RockTopColor: new Color("587a38"),
+            RockTopAmount: 0.62f,
             FootMoveScale: 1.0f,
             MountImmuneToSlow: true,
             KnockbackScale: 1.0f,
             PostureRecoveryScale: 1.0f,
             FireDurationScale: 1.35f,
             FireRadiusScale: 1.20f,
-            ShowTallGrass: true),
+            ShowTallGrass: true,
+            ShowMeadowBushes: true,
+            ShowDesertScrub: false,
+            ShowSnowCrystals: false),
 
         new(TerrainBiome.Desert, LocalizationKeys.EnvBiomeDesert,
-            FlatColor: new Color("b8965d"),
-            SlopeColor: new Color("966e44"),
-            ValleyColor: new Color("876942"),
-            CourtyardTint: new Color("9b8052"),
+            FlatColor: new Color("c49654"),
+            SlopeColor: new Color("96673c"),
+            ValleyColor: new Color("a37642"),
+            AccentColor: new Color("e0bd82"),
+            CourtyardTint: new Color("b88c50"),
+            RockBaseColor: new Color("99683f"),
+            RockTopColor: new Color("d4aa6e"),
+            RockTopAmount: 0.62f,
             FootMoveScale: 0.92f,
             MountImmuneToSlow: true,
             KnockbackScale: 0.92f,
             PostureRecoveryScale: 1.0f,
             FireDurationScale: 1.0f,
             FireRadiusScale: 1.0f,
-            ShowTallGrass: false),
+            ShowTallGrass: false,
+            ShowMeadowBushes: false,
+            ShowDesertScrub: true,
+            ShowSnowCrystals: false),
 
         new(TerrainBiome.Snowfield, LocalizationKeys.EnvBiomeSnowfield,
-            FlatColor: new Color("d5e2eb"),
-            SlopeColor: new Color("8c9aa8"),
-            ValleyColor: new Color("9cb6cc"),
-            CourtyardTint: new Color("b8cad6"),
+            FlatColor: new Color("dce8f5"),
+            SlopeColor: new Color("435365"),
+            ValleyColor: new Color("90adc9"),
+            AccentColor: new Color("f7fbff"),
+            CourtyardTint: new Color("c5d6e4"),
+            RockBaseColor: new Color("435263"),
+            RockTopColor: new Color("f2f8ff"),
+            RockTopAmount: 0.90f,
             FootMoveScale: 1.0f,
             MountImmuneToSlow: true,
             KnockbackScale: 1.18f,
             PostureRecoveryScale: 0.88f,
             FireDurationScale: 0.85f,
             FireRadiusScale: 1.0f,
-            ShowTallGrass: false)
+            ShowTallGrass: false,
+            ShowMeadowBushes: false,
+            ShowDesertScrub: false,
+            ShowSnowCrystals: true)
     };
 
     // 四种天气粒子、视野与战斗联动配置表（晴朗 1.0× 为原版基线）。
@@ -612,15 +761,15 @@ public static class EnvironmentSettings
     // 按枚举获取对应天气配置。
     public static WeatherSpec GetWeather(WeatherType weather) => WeatherPresets[(int)weather];
 
-    // 计算东侧野外地形区任意世界 XZ 坐标处的平滑地表高度（北侧高坡 +2.4m，南侧山谷 -1.6m，边缘顺接平地）。
+    // 计算东侧可玩野外地形区任意世界 XZ 坐标处的平滑地表高度（北侧高坡 +2.4m，南侧山谷 -1.6m，带自然微起伏并顺接演武院平地）。
     public static float SampleFieldHeight(float x, float z)
     {
         if (x <= FieldMinX + 0.5f || x >= FieldMaxX - 0.5f || z <= FieldMinZ + 0.5f || z >= FieldMaxZ - 0.5f)
             return 0f;
 
         // 边界柔顺衰减，确保东隘口与场地边缘与演武院 0 高度完全齐平。
-        float edgeX = Mathf.SmoothStep(0f, 1f, Mathf.Min((x - FieldMinX) / 2.2f, (FieldMaxX - x) / 2.2f));
-        float edgeZ = Mathf.SmoothStep(0f, 1f, Mathf.Min((z - FieldMinZ) / 2.0f, (FieldMaxZ - z) / 2.0f));
+        float edgeX = Mathf.SmoothStep(0f, 1f, Mathf.Min((x - FieldMinX) / 2.4f, (FieldMaxX - x) / 2.4f));
+        float edgeZ = Mathf.SmoothStep(0f, 1f, Mathf.Min((z - FieldMinZ) / 2.2f, (FieldMaxZ - z) / 2.2f));
         float edgeMask = edgeX * edgeZ;
 
         // 北侧山坡与瞭望高台（椭圆平顶 + 平滑缓坡）。
@@ -635,7 +784,37 @@ public static class EnvironmentSettings
         float vDist = Mathf.Sqrt(vx * vx + vz * vz);
         float valley = (1f - Mathf.SmoothStep(0f, ValleySlopeWidth, vDist)) * ValleyDepth;
 
-        return (hill - valley) * edgeMask;
+        // 柔和的天然地质微起伏（避开高台平顶、谷底平地与中央隘口），消除几何椭圆的机械感。
+        float corridorCalm = Mathf.SmoothStep(1.2f, 4.2f, Mathf.Abs(z));
+        float plateauCalm = Mathf.SmoothStep(0.0f, 2.2f, hDist) * Mathf.SmoothStep(0.0f, 2.2f, vDist);
+        float undulation = (Mathf.Sin(x * 0.27f + z * 0.19f) * 0.58f + Mathf.Cos(x * 0.16f - z * 0.31f) * 0.42f)
+            * TerrainUndulationAmp * corridorCalm * plateauCalm;
+
+        return (hill - valley + undulation) * edgeMask;
+    }
+
+    // 计算含外围远景地形裙边的连续视觉高度（可玩区内严格等于 SampleFieldHeight，外围自然延展起伏地平线以消除边缘悬空切块感）。
+    public static float SampleVisualTerrainHeight(float x, float z)
+    {
+        float playable = SampleFieldHeight(x, z);
+        float outEast = Mathf.Max(0f, x - FieldMaxX);
+        float outNorth = Mathf.Max(0f, FieldMinZ - z);
+        float outSouth = Mathf.Max(0f, z - FieldMaxZ);
+        float outDist = Mathf.Max(outEast, Mathf.Max(outNorth, outSouth));
+
+        // 演武院东墙外南北两侧在 X=17 处平滑顺接外围地面顶面（-0.03m），消除 3cm 细缝。
+        float westSeam = OuterGroundTopY
+            * Mathf.SmoothStep(EastWallHalfSpan, EastWallHalfSpan + 1.8f, Mathf.Abs(z))
+            * (1f - Mathf.SmoothStep(0f, 3.2f, x - FieldMinX));
+
+        if (outDist <= 0.001f)
+            return playable + westSeam;
+
+        float outerFade = Mathf.SmoothStep(0f, 6.5f, outDist) * Mathf.SmoothStep(0f, 4.5f, x - FieldMinX);
+        float ridge = (Mathf.Sin(x * 0.11f + z * 0.08f) * 0.55f
+            + Mathf.Cos(x * 0.07f - z * 0.13f + 0.9f) * 0.45f) * 1.45f;
+        float distantRise = Mathf.SmoothStep(4.0f, 24.0f, outDist) * 1.65f;
+        return playable + westSeam + (ridge + distantRise) * outerFade;
     }
 
     // 按世界高度判定角色当前位于平地、高地还是山谷。

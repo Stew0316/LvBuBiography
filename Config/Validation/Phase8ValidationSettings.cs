@@ -12,6 +12,8 @@ public static class Phase8ValidationSettings
     public const string SnowShot = "03_SnowfieldSnowfall.png";
     public const string RainThunderShot = "04_RainThunderConduct.png";
     public const string DayFogShot = "05_DayHeavyFog.png";
+    public const string DayDesertShot = "06_DayDesertSand.png";
+    public const string DaySnowShot = "07_DaySnowfieldClear.png";
 
     public static readonly Vector3 HighlandPoint = new(33.0f, 2.6f, -8.2f);
     public static readonly Vector3 ValleyPoint = new(33.0f, -1.4f, 8.2f);
@@ -19,6 +21,8 @@ public static class Phase8ValidationSettings
     public static readonly Vector3 HighlandEnemyPoint = new(33.0f, 0.6f, -3.5f);
     public static readonly Vector3 OverviewFocus = new(30.5f, 0.6f, 0.2f);
     public static readonly Vector3 OverviewCameraOffset = new(-4.5f, 16.5f, 18.5f);
+    public static readonly Vector3 DesertGateFocus = new(21.5f, 0.4f, -1.0f);
+    public static readonly Vector3 DesertGateOffset = new(-4.2f, 14.0f, 15.8f);
     public const float OverviewZoom = 19.5f;
     public const float CloseZoom = 14.5f;
 

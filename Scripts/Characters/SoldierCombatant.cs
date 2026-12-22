@@ -30,7 +30,7 @@ public partial class SoldierCombatant : CharacterBody3D, IAttackTarget
     private bool _mounted, _active;
     private float _previousRatio, _hitAge, _flashTime, _recoilTime, _lean;
     private Vector3 _axis, _push;
-    private float _age, _duration, _stun, _height, _tilt;
+    private float _age, _duration, _stun, _height, _tilt, _spawnDistance;
     private bool _fall;
     public bool VisionHidden { get; private set; }
     public bool Staggered => _age < _stun;
@@ -48,9 +48,8 @@ public partial class SoldierCombatant : CharacterBody3D, IAttackTarget
         var post = G.Posts[index];
         _profile = A.Profiles[(int)post.Role];
         _bearing = Mathf.DegToRad(post.Angle);
-        Vector3 origin = LvBuCourtyard.Start.Slide(Vector3.Up);
-        _spawn = new Transform3D(new Basis(Vector3.Up, _bearing + Mathf.Pi),
-            origin + Vector3.Back.Rotated(Vector3.Up, _bearing) * post.Distance);
+        _spawnDistance = post.Distance;
+        UpdateSpawnOrigin(group.FormationOrigin);
         bool mounted = _mounted = post.Role == A.Role.Rider;
         _home = _unit.Transform;
         _parts = SoldierDisplay.Parts<MeshInstance3D>(_unit).ToArray();
@@ -68,6 +67,14 @@ public partial class SoldierCombatant : CharacterBody3D, IAttackTarget
         _flash.SetShaderParameter(F.ColorParameter, F.FlashColor);
         _flash.SetShaderParameter(F.ExpansionParameter, F.FlashExpansion);
         BindMotion();
+    }
+
+    // 按当前场景配置的编队中心点更新该士卒的出生位置与朝向。
+    internal void UpdateSpawnOrigin(Vector3 originPoint)
+    {
+        Vector3 origin = originPoint.Slide(Vector3.Up);
+        _spawn = new Transform3D(new Basis(Vector3.Up, _bearing + Mathf.Pi),
+            origin + Vector3.Back.Rotated(Vector3.Up, _bearing) * _spawnDistance);
     }
 
     // 复位生命值、位置、进攻节奏和受击状态。

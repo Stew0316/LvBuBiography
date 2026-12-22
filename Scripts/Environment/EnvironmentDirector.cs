@@ -8,7 +8,7 @@ using D = LvBuBiography.CharacterDefaults;
 
 namespace LvBuBiography;
 
-// 第八阶段战场环境总控：统一调度昼夜、地表、天气、东侧山坡山谷地形区、战争阴影视野与双向战斗加成。
+// 可复用的战场环境总控组件：通过 EnvironmentSceneConfig 统一调度昼夜、地表、天气强度、地形、战争阴影视野与双向战斗加成，可挂载至任意新场景。
 public partial class EnvironmentDirector : Node3D
 {
     public static EnvironmentDirector Active { get; private set; }
@@ -19,47 +19,91 @@ public partial class EnvironmentDirector : Node3D
     public bool HasWeatherIntensity => E.GetWeather(Weather).HasIntensityParam;
     public float WeatherIntensity => HasWeatherIntensity ? _weatherIntensities[(int)Weather] : 0f;
 
+    public EnvironmentSceneConfig SceneConfig => _config;
     public TerrainFieldBuilder TerrainField => _field;
     public WeatherFx WeatherParticles => _weatherFx;
     public BattlefieldVision Vision => _vision;
+    public bool AreCourtyardStoneTilesVisible => _stoneOnlyNodes.Count > 0 && _stoneOnlyNodes[0].Visible;
 
     public event Action EnvironmentChanged;
 
     private readonly float[] _weatherIntensities = new float[E.WeatherPresets.Length];
+    private readonly List<Node3D> _stoneOnlyNodes = new();
+    private readonly List<(MeshInstance3D Mesh, Material OriginalMat)> _swapGroundMeshes = new();
+    private readonly List<IVisionLightSource> _visionLights = new();
+    private EnvironmentSceneConfig _config;
     private WorldEnvironment _worldEnv;
     private DirectionalLight3D _sunLight, _fillLight;
-    private ShaderMaterial _outerGroundMat;
     private TerrainFieldBuilder _field;
     private WeatherFx _weatherFx;
     private BattlefieldVision _vision;
 
-    // 绑定演武院灯光与环境节点，搭建东侧野外地形区、天气粒子与战争阴影视野系统。
+    // 演武院快捷入口：自动通过 CourtyardEnvironmentAdapter 生成配置并初始化完整环境组件栈。
     public void Initialize(Node3D courtyardStage, Camera3D camera)
+        => Initialize(CourtyardEnvironmentAdapter.CreateConfig(courtyardStage), courtyardStage, camera);
+
+    // 通用场景初始化入口：任意新关卡传入 EnvironmentSceneConfig、灯光根节点与镜头即可直接复用全套昼夜/地形/天气/战争阴影系统。
+    public void Initialize(EnvironmentSceneConfig config, Node3D lightingRoot, Camera3D camera)
     {
         Name = E.DirectorNodeName;
         Active = this;
+        _config = config ?? new EnvironmentSceneConfig();
+        TimeOfDay = _config.InitialTimeOfDay;
+        Biome = _config.InitialBiome;
+        Weather = _config.InitialWeather;
+
         for (int i = 0; i < E.WeatherPresets.Length; i++)
             _weatherIntensities[i] = E.WeatherPresets[i].DefaultIntensity;
 
-        _worldEnv = FindDescendants(courtyardStage).OfType<WorldEnvironment>().FirstOrDefault();
-        var lights = FindDescendants(courtyardStage).OfType<DirectionalLight3D>().ToArray();
-        _sunLight = lights.FirstOrDefault(l => l.Name == C.SunName) ?? lights.FirstOrDefault();
-        _fillLight = lights.FirstOrDefault(l => l != _sunLight);
-        _outerGroundMat = FindDescendants(courtyardStage).OfType<MeshInstance3D>()
-            .FirstOrDefault(m => m.Mesh is BoxMesh b && b.Size.X > 60f)?.MaterialOverride as ShaderMaterial;
+        if (lightingRoot != null)
+        {
+            _worldEnv = FindDescendants(lightingRoot).OfType<WorldEnvironment>().FirstOrDefault();
+            var lights = FindDescendants(lightingRoot).OfType<DirectionalLight3D>().ToArray();
+            _sunLight = lights.FirstOrDefault(l => l.Name == C.SunName) ?? lights.FirstOrDefault();
+            _fillLight = lights.FirstOrDefault(l => l != _sunLight);
+        }
+
+        _stoneOnlyNodes.Clear();
+        if (_config.StoneOnlyOverlayNodes != null)
+            _stoneOnlyNodes.AddRange(_config.StoneOnlyOverlayNodes);
+
+        _swapGroundMeshes.Clear();
+        if (_config.BiomeSwapGroundMeshes != null)
+        {
+            foreach (var mesh in _config.BiomeSwapGroundMeshes)
+                if (mesh != null) _swapGroundMeshes.Add((mesh, mesh.MaterialOverride));
+        }
 
         _field = new TerrainFieldBuilder();
         AddChild(_field);
-        _field.Build(courtyardStage);
+        _field.Build(_config);
+
+        _visionLights.Clear();
+        _visionLights.AddRange(_field.VisionLightSources);
 
         _weatherFx = new WeatherFx();
         AddChild(_weatherFx);
+        _weatherFx.Configure(_config.GroundHeightSampler);
 
         _vision = new BattlefieldVision();
         AddChild(_vision);
-        _vision.Setup(camera);
+        _vision.Setup(camera, _config.VisionWorldBounds, _config.VisionOccluderLayer, _config.AllowValleyMistAt);
 
         ApplyAllPresets(notify: false);
+    }
+
+    // 允许外部任意场景在运行时动态注册额外照明源（如火把兵、营帐篝火、烽火台）以照亮战争阴影。
+    public void RegisterVisionLightSource(IVisionLightSource source)
+    {
+        if (source != null && !_visionLights.Contains(source))
+            _visionLights.Add(source);
+    }
+
+    // 注销已销毁或熄灭的外部照明源。
+    public void UnregisterVisionLightSource(IVisionLightSource source)
+    {
+        if (source != null)
+            _visionLights.Remove(source);
     }
 
     // 离开场景树时清理静态全局引用。
@@ -76,7 +120,7 @@ public partial class EnvironmentDirector : Node3D
         ApplyAllPresets(notify: true);
     }
 
-    // 切换当前地表生态（石砖 / 草地 / 沙漠 / 雪地）并刷新材质、高草与战斗参数。
+    // 切换当前地表生态（石砖 / 草地 / 沙漠 / 雪地）并刷新材质、装饰与战斗参数。
     public void SetBiome(TerrainBiome biome)
     {
         if (Biome == biome) return;
@@ -122,13 +166,13 @@ public partial class EnvironmentDirector : Node3D
         ApplyAllPresets(notify: true);
     }
 
-    // 复位火油桶、拒马与战争阴影探索缓存（保留当前选择的环境组合，或按需复位环境）。
+    // 复位火油桶、拒马与战争阴影探索缓存（保留当前选择的环境组合，或按需复位为初始环境）。
     public void ResetField(bool resetEnvironment = false)
     {
         _field?.ResetProps();
         _vision?.ResetExploration();
-        if (resetEnvironment)
-            SetEnvironment(TimeOfDayPreset.Day, TerrainBiome.Stone, WeatherType.Clear);
+        if (resetEnvironment && _config != null)
+            SetEnvironment(_config.InitialTimeOfDay, _config.InitialBiome, _config.InitialWeather);
     }
 
     // 推进火盆、火域、拒马、天气粒子与战争阴影视野刷新。
@@ -137,7 +181,7 @@ public partial class EnvironmentDirector : Node3D
         _field?.Advance(elapsed);
         Vector3 anchor = observer?.GlobalPosition ?? Vector3.Zero;
         _weatherFx?.Advance(elapsed, anchor);
-        _vision?.Advance(elapsed, observer, E.GetTime(TimeOfDay), E.GetWeather(Weather), _field,
+        _vision?.Advance(elapsed, observer, E.GetTime(TimeOfDay), E.GetWeather(Weather), _visionLights,
             IsInsideTree() ? GetWorld3D().DirectSpaceState : null, WeatherIntensity);
     }
 
@@ -184,15 +228,34 @@ public partial class EnvironmentDirector : Node3D
             _fillLight.LightColor = time.FillColor;
             _fillLight.LightEnergy = time.FillEnergy;
         }
-        if (_outerGroundMat != null)
-            _outerGroundMat.SetShaderParameter(C.TintParameter, biome.CourtyardTint);
 
         _field?.ApplyBiomeAndWeather(biome, Weather);
         _field?.ApplyTimeOfDay(time);
+        SyncConfiguredGroundMeshes(biome);
         _weatherFx?.ApplyEnvironment(time, weather, intensity);
         if (resetExploration) _vision?.ResetExploration();
 
         if (notify) EnvironmentChanged?.Invoke();
+    }
+
+    // 同步场景注册的可换肤地面与石砖专属铺装层（非石砖生态无缝共享世界空间地形材质，石砖生态还原原貌）。
+    private void SyncConfiguredGroundMeshes(TerrainBiomeSpec biome)
+    {
+        bool isStone = biome.Biome == TerrainBiome.Stone;
+        for (int i = 0; i < _stoneOnlyNodes.Count; i++)
+            _stoneOnlyNodes[i].Visible = isStone;
+
+        if (isStone)
+        {
+            for (int i = 0; i < _swapGroundMeshes.Count; i++)
+                _swapGroundMeshes[i].Mesh.MaterialOverride = _swapGroundMeshes[i].OriginalMat;
+            _config?.OnRestoreStoneBiome?.Invoke(biome);
+        }
+        else if (_field?.TerrainMaterial != null)
+        {
+            for (int i = 0; i < _swapGroundMeshes.Count; i++)
+                _swapGroundMeshes[i].Mesh.MaterialOverride = _field.TerrainMaterial;
+        }
     }
 
     // 返回当前地表对步战移动速度的倍率（沙漠 -8%，其余 1.0）。
@@ -247,7 +310,7 @@ public partial class EnvironmentDirector : Node3D
         return scale;
     }
 
-    // 递归遍历节点子树以定位场景灯光与地面材质。
+    // 递归遍历节点子树以定位场景灯光与环境节点。
     private static IEnumerable<Node> FindDescendants(Node root)
     {
         if (root == null) yield break;

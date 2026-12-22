@@ -14,6 +14,18 @@ public partial class SoldierDisplay : Node3D
     public bool AiEnabled { get; private set; } = true;
     internal HorseMount PlayerHorse { get; set; }
     internal ArmyBattle Battle { get; private set; }
+    public Vector3 FormationOrigin { get; private set; } = LvBuCourtyard.Start;
+    public Vector4 ArenaBounds { get; private set; } = ComponentSettings.DefaultSoldierArenaBounds;
+
+    // 供任意新关卡配置编队布阵中心与走位边界（minX, maxX, minZ, maxZ），并同步刷新全部士卒出生位。
+    public void ConfigureArea(Vector3 formationOrigin, Vector4 arenaBounds)
+    {
+        FormationOrigin = formationOrigin;
+        ArenaBounds = arenaBounds;
+        if (Combatants == null) return;
+        for (int i = 0; i < Combatants.Length; i++)
+            Combatants[i]?.UpdateSpawnOrigin(formationOrigin);
+    }
 
     // 切换玩法或重开本轮时重新绑定双方主将和队伍。
     internal void SetBattle(CharacterActor red, CharacterActor blue, bool enabled)
