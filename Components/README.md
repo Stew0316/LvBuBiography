@@ -48,6 +48,19 @@
 | `ExplosiveOilBarrel.tscn` | 可引爆火油桶（实现 `IVisionLightSource`，受击爆燃 + 持续火域 + 破雾） |
 | `DestructibleBarricade.tscn` | 可破坏木制拒马（受重击、技能或冲撞破拆） |
 
+### 5. `UI/` — PC 端游实战战斗 HUD 组件
+
+完全场景无关，通过 `CombatHudContext` 委托桥接即可直接复用到任意关卡。
+
+| 文件 | 说明 |
+| --- | --- |
+| `CombatHud.tscn` / `CombatHud.cs` | 战斗 HUD 总装组件：装配左上武将、左下八角小地图、中下操作台、右上菜单与连击 |
+| `CombatHudContext.cs` | 场景无关数据桥接上下文与 `QuickItemState` 快捷消耗品状态机 |
+| `HeroStatusWidget.cs` | 左上角古铜破框头像（吕布双雉鸡翎破框而出）+ 等级徽章 + 红血条 + 金架势条 + 战意菱形点 |
+| `BattleMinimapWidget.cs` | 左下角古风青铜回纹八角小地图（顶沿按城池太守府中心实时显示八方位如 `并州 - 西南侧`、地形等高线、方案 A 战争阴影、火盆与敌我标点） |
+| `ActionBarWidget.cs` | 中下方方案 8「汉弓弧形战阵阵盘」操作台（青铜双弧弓脊 + 左右弓弭 + 朱漆菱扣 + 沿弧圆形古铜槽：药葫芦 `H`/2药瓶 `1/2`/弧顶 3 主动技 `C/E/Q` + 破框武神大圆印 `F`） |
+| `TopRightMenuWidget.cs` | 右上角横排三块古铜汉漆匾额（`行囊 O` · `成长 I` · `系统 Esc`，无下拉）+ 居中 War3 风格「军帐系统」弹窗 + 水墨飞白连击/击破 |
+
 ## 新关卡接入示例
 
 适用于虎牢关、雪原古道、大漠驿站等任意新场景：

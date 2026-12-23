@@ -31,30 +31,36 @@ public partial class LvBu3DPreview
         _environment.Initialize(courtyardStage, _camera);
         _environment.EnvironmentChanged += RefreshEnvironmentUi;
 
-        _envPanel = new PanelContainer { Name = E.PanelNodeName, MouseFilter = Control.MouseFilterEnum.Pass };
+        _envPanel = new PanelContainer { Name = E.PanelNodeName, Visible = false, MouseFilter = Control.MouseFilterEnum.Stop };
         root.AddChild(_envPanel);
-        _envPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop);
-        _envPanel.OffsetLeft = -E.EnvPanelWidth * D.Half;
-        _envPanel.OffsetRight = E.EnvPanelWidth * D.Half;
-        _envPanel.OffsetTop = E.EnvPanelTop;
+        _envPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomLeft);
+        float panelBottom = CombatHudSettings.MinimapBottom + CombatHudSettings.MinimapSize + CombatHudSettings.MinimapCaptionHeight + 14f;
+        _envPanel.OffsetLeft = CombatHudSettings.MinimapLeft;
+        _envPanel.OffsetRight = CombatHudSettings.MinimapLeft + E.EnvPanelWidth;
+        _envPanel.OffsetBottom = -panelBottom;
+        _envPanel.OffsetTop = -panelBottom - 150f;
         _envPanel.AddThemeStyleboxOverride(C.PanelStyle, new StyleBoxFlat
         {
-            BgColor = E.EnvPanelBg,
-            BorderColor = E.EnvPanelBorder,
-            BorderWidthTop = C.Border,
-            BorderWidthBottom = C.Border,
-            BorderWidthLeft = C.Border,
-            BorderWidthRight = C.Border,
+            BgColor = CombatHudSettings.ObsidianDeep,
+            BorderColor = CombatHudSettings.BronzeBorder,
+            BorderWidthTop = 2,
+            BorderWidthBottom = 2,
+            BorderWidthLeft = 2,
+            BorderWidthRight = 2,
             ContentMarginLeft = E.EnvPanelPadX,
             ContentMarginRight = E.EnvPanelPadX,
             ContentMarginTop = E.EnvPanelPadY,
             ContentMarginBottom = E.EnvPanelPadY,
-            CornerRadiusTopLeft = C.Corner,
-            CornerRadiusTopRight = C.Corner,
-            CornerRadiusBottomLeft = C.Corner,
-            CornerRadiusBottomRight = C.Corner
+            CornerRadiusTopLeft = 3,
+            CornerRadiusTopRight = 3,
+            CornerRadiusBottomLeft = 3,
+            CornerRadiusBottomRight = 3
         });
-        _envPanel.MinimumSizeChanged += _envPanel.ResetSize;
+        _envPanel.MinimumSizeChanged += () =>
+        {
+            float h = Mathf.Max(80f, _envPanel.GetCombinedMinimumSize().Y);
+            _envPanel.OffsetTop = _envPanel.OffsetBottom - h;
+        };
 
         var shell = new VBoxContainer();
         shell.AddThemeConstantOverride(C.Separation, E.EnvPanelGap);
@@ -178,12 +184,22 @@ public partial class LvBu3DPreview
         _envWeatherPicker.Select((int)_environment.Weather);
     }
 
-    // 展开或收起顶部环境调控下拉栏（快捷键 U）。
+    // 展开或收起左下小地图正上方的环境调控面板（快捷键 U 或点击环境摘要行）。
     public void ToggleEnvironmentPanel()
     {
         if (_envControlsBox == null) return;
         _envExpanded = !_envExpanded;
         _envControlsBox.Visible = _envExpanded;
+        if (_envPanel != null)
+        {
+            _envPanel.Visible = _envExpanded && !_viewSoldiers && !_duel && !_armyMode && !_progressionOpen;
+            if (_envPanel.Visible)
+            {
+                float h = Mathf.Max(80f, _envPanel.GetCombinedMinimumSize().Y);
+                _envPanel.OffsetTop = _envPanel.OffsetBottom - h;
+                _envPanel.MoveToFront();
+            }
+        }
         RefreshEnvironmentUi();
     }
 
@@ -228,7 +244,7 @@ public partial class LvBu3DPreview
 
         if (_envPanel != null)
         {
-            _envPanel.Visible = !_viewSoldiers && !_duel && !_armyMode && !_progressionOpen;
+            _envPanel.Visible = _envExpanded && !_viewSoldiers && !_duel && !_armyMode && !_progressionOpen;
             RefreshEnvironmentSummaryText();
         }
     }

@@ -346,7 +346,12 @@
 - **演武院东侧野外地形区与关卡机关**（`Scripts/Environment/TerrainFieldBuilder.cs`、`FieldBrazier.cs`、`ExplosiveOilBarrel.cs`、`DestructibleBarricade.cs`、`Environment/TerrainField.gdshader`、`GrassTuft.gdshader`、`TerrainRock.gdshader`）：在演武院东墙中段开启 6 米隘口通道，向东无缝拓展 X ∈ [17, 47], Z ∈ [-15, 15] 的可玩三维山坡高台（+2.4m）与南侧山谷（-1.6m）及外延连绵远景地平线（消除边缘悬空切块感），步战与骑马皆可穿行，按 `F7` 可在演武院与东侧地形区一键往返；石砖生态下演武院 100% 保持原版铺石与材质，切至沙漠/草地/雪地时自动隐藏石砖并与东侧地形共享世界空间连续着色器且三大生态彻底差异化（沙漠：斜向风吹沙纹 + 细沙微法线 + 石英微闪 + 戈壁沙棘；草地：各向同性繁茂三叶草甸 + 多色野花斑点 + 碎石古道 + 全域短草/高草/立体灌木丛；雪地：圆润蓬松雪被 + 光滑镜面冻冰斑块与冰裂纹 + 冰晶微闪 + 六棱冰凌晶簇；多生态棱角砂岩/苔岩/覆雪寒岩）；内置 5 座照明火盆、3 个可引爆火油桶（爆燃 + 持续火域 + 破雾照明，草地延长时间、雨天缩短）与 2 组可破坏拒马。
 - **可复用场景组件库**（根目录 `Components/`、配置入口 `Config/Components/ComponentSettings.cs`、`Config/Mounts/HorseCallAreaConfig.cs`）：提供跨场景开箱即用的预制体零件库，包含武将预制体（`Components/Generals/LvBu.tscn`、`WeiYan.tscn`、`ZhaoYun.tscn` + `GeneralUnit.cs` 内置专属特效与通用 AI）、去演武院边界写死的兵团组件（`Components/Soldiers/SoldierSquad.tscn`）、支持开放野外召马的坐骑组件（`Components/Mounts/MountUnit.tscn`）以及独立环境/天气/机关预制体（`Components/Environment/*.tscn`）；详见 `Components/README.md`。
 - **方案 A 局部战争阴影与双向战斗联动**（`Scripts/Environment/BattlefieldVision.cs`、`Environment/VisionOverlay.gdshader`、`Scripts/Environment/WeatherFx.cs`）：黑夜/大雾/下雪天/谷底自动启用带世界空间领域扭曲噪波与柔边的战争阴影（72 射线墙体与山脊遮挡 + 火盆/火油亮圈 + 敌我同盲 + 危招显形），大雾通过双层世界空间射线分层棉花糖云团（多团蓬松圆瓣平滑融合、迎光柔白顶面与柔影云腹、随风独立飘动且无面片穿插硬边）营造云雾氛围，雨天（斜落雨丝 + 地面水花涟漪）与下雪天（多尺寸柔边阵风飘雪）同样采用纯世界坐标下落与屏外无缝回绕，绝不随角色平移；登高台视野 +3.5m 且高打低伤害 +12%/破势 +15%，谷底视野 -2.2m，横扫/震天戟/武神降临可破雾 3.5 秒；雨天雷霆斩导电伤害 +22%/破势 +25% 且闪避 +8%、弓手射程缩减；沙漠步战 -8% 而骑马免疫；雪地击退 +18% 且与下雪天共同放缓架势自然恢复。
-- 第八阶段验证：`--validate-phase8`；实机渲染截图：`--capture-phase8`。脚本位于 `Build/Validation/LvBu3DPreview.Phase8Validation.cs` 与 `Config/Validation/Phase8ValidationSettings.cs`，报告与场景截图位于 `Build/Combat/Phase8`。
+- **第八阶段验证**：`--validate-phase8`；实机渲染截图：`--capture-phase8`。脚本位于 `Build/Validation/LvBu3DPreview.Phase8Validation.cs` 与 `Config/Validation/Phase8ValidationSettings.cs`，报告与场景截图位于 `Build/Combat/Phase8`。
+
+### PC 端游实战战斗 HUD（`UI/CombatHudSettings.cs`、`Components/UI/`）
+
+- **端游实战布局**：左上角 1:1 手绘古铜破框头像（吕布双雉鸡翎破框而出 + 盾形 `Lv.x` + 红血条 + 鎏金架势条 + 立体战意红珠）；左下角青铜回纹八角小地图（顶沿通过 `MapRegionSpec` 按城池中心地标「太守府/中庭」实时显示八方位如 `并州 - 西南侧`，不显示天气/昼夜字样）；中下方方案 8「汉弓弧形战阵阵盘」（青铜双弧弓脊 + 弓弭尖饰 + 朱漆甲扣 + 沿弧圆形古铜槽：药葫芦 `H`/凝神散 `1`/烈火酒 `2`/弧顶 3 主动冷却技 `C/E/Q` + 破框武神大圆印 `F`）；右上角横排三块双线铆钉汉漆古铜匾额（`行囊 O` · `成长 I` · `系统 Esc`，无下拉，点系统弹出居中 War3 风格「军帐系统」窗）+ 动态水墨飞白楷书连击与击破。
+- **零回归演武场调试台**：原演武场开发调试栏完整收纳于按 `F8` 展开的调试抽屉，历史自动化验证脚本全部兼容。
 
 ---
 

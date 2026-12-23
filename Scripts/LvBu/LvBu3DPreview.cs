@@ -124,6 +124,7 @@ public partial class LvBu3DPreview : Node3D
         RefreshLocalizedGourd();
         RefreshLocalizedProgression();
         RefreshLocalizedEnvironment();
+        RefreshLocalizedHud();
         UpdateStatusAndButtons();
     }
 
@@ -174,7 +175,7 @@ public partial class LvBu3DPreview : Node3D
         _demoButton.Text=Localization.Tr(_demo?L.CourtyardDemoOn:L.CourtyardDemoOff);
         _pauseButton.Text=Localization.Tr(_paused?L.CourtyardResume:L.CourtyardPause);
         _slowButton.Text=Localization.Tr(_slow?L.CourtyardNormal:L.CourtyardSlow);
-        if(_progressionBadge!=null)_progressionBadge.Visible=!_duel && !_demo;
+        if(_progressionBadge!=null)_progressionBadge.Visible=_combatHud==null && !_duel && !_demo;
     }
     partial void SetupLocalizationValidation();
     partial void SetupLvBuKitValidation();
@@ -243,10 +244,11 @@ public partial class LvBu3DPreview : Node3D
         _ultimateShakeStrength=_ultimateShake>0?Mathf.Max(_ultimateShakeStrength,strength):strength;
         _ultimateShake=WarGodSettings.ShakeLife;
     }
-    // 统计受控武将的士卒命中，保留原有重击震屏。
+    // 统计受控武将的士卒命中与敌将连击，保留原有重击震屏。
     private void OnCombatHit(DamageInfo hit)
     {
         if(hit.Attacker==_actor && hit.Defender is SoldierCombatant unit)CountSoldierHit(unit);
+        NotifyHudComboHit(hit);
         if(hit.Weight==ImpactWeight.Heavy && (hit.Attacker==_actor || hit.Defender==_actor))
             _hitShake=HitFeedbackSettings.CameraLife;
     }
@@ -318,6 +320,7 @@ public partial class LvBu3DPreview : Node3D
         _dummy.Position=DummyStart;
         _demo=demo;_demoTime=0;_demoAttack=-1;_paused=false;_slow=false;
         ResetScore();
+        ResetCombatHud();
         _cameraYaw=_duel?CavalrySettings.CameraYaw:_armyMode?ArmySettings.CameraYaw:C.CameraYaw;_zoom=C.CameraSize;UpdateCamera();_fx.Clear();_bladeFx.Clear();_zhaoYunFx?.Clear();
     }
     private static bool Down(Key a,Key b)=>Input.IsPhysicalKeyPressed(a)||Input.IsPhysicalKeyPressed(b);
@@ -383,6 +386,7 @@ public partial class LvBu3DPreview : Node3D
             foreach(var flag in _flags)flag.SetShaderParameter(C.WindParameter,_stageClock);
             AdvanceEnvironment(dt*rate);
         }
+        AdvanceCombatHud(_paused?0f:dt*rate);
         if(!_paused)_ultimateShake=Mathf.Max(0,_ultimateShake-dt*rate);
         UpdateCamera();
         if(_ultimateShake>0)
@@ -445,6 +449,7 @@ public partial class LvBu3DPreview : Node3D
             if(key.PhysicalKeycode==WarGodSettings.Key){UseUltimate();return;}
             if(key.PhysicalKeycode==DodgeSettings.Key){UseDodge();return;}
             if(key.PhysicalKeycode==GourdSettings.Key){UseGourd();return;}
+            if(HandleCombatHudHotkeys(key.PhysicalKeycode))return;
             switch(key.PhysicalKeycode)
             {
                 case Key.J:_demo=false;Attack();break;
@@ -482,6 +487,7 @@ public partial class LvBu3DPreview : Node3D
         if(_weiYan!=null)root.AddChild(new CharacterHealthBar {Name=BattleSettings.HealthBarNode,Actor=_weiYan,Camera=_camera,ControlledActor=()=>_actor});
         BuildZhaoYunHud(root);
         var titlePanel=new PanelContainer {Position=C.TitlePosition,MouseFilter=Control.MouseFilterEnum.Ignore};root.AddChild(titlePanel);
+        _legacyTitlePanel=titlePanel;
         titlePanel.AddThemeStyleboxOverride(C.PanelStyle,new StyleBoxFlat {BgColor=C.TitlePanel,ContentMarginLeft=C.BodySize,ContentMarginRight=C.Margin,ContentMarginTop=C.ButtonGap,ContentMarginBottom=C.MarginY});
         var title=new VBoxContainer();titlePanel.AddChild(title);
         var heading=new HBoxContainer();
@@ -512,6 +518,7 @@ public partial class LvBu3DPreview : Node3D
         BuildHorseStats(_optionsPanel);
         BuildRidingControls(title);
         var panel=new PanelContainer();root.AddChild(panel);panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomWide);
+        _legacyBottomPanel=panel;
         panel.OffsetLeft=C.PanelSide;panel.OffsetRight=-C.PanelSide;panel.OffsetTop=-LvBuSkillSettings.PanelHeight;panel.OffsetBottom=-C.PanelBottom;
         panel.AddThemeStyleboxOverride(C.PanelStyle,new StyleBoxFlat {BgColor=C.Panel,BorderColor=C.BorderColor,BorderWidthTop=C.Border,ContentMarginLeft=C.Margin,ContentMarginRight=C.Margin,ContentMarginTop=C.MarginY,ContentMarginBottom=C.MarginY,CornerRadiusTopLeft=C.Corner,CornerRadiusTopRight=C.Corner});
         var rows=new VBoxContainer();rows.AddThemeConstantOverride(C.Separation,C.RowGap);panel.AddChild(rows);
@@ -553,6 +560,7 @@ public partial class LvBu3DPreview : Node3D
         _status=new Label {Theme=ChineseTheme(C.BodySize),Modulate=C.StatusColor};rows.AddChild(_status);
         _helpLabel=new Label {Text=Localization.Tr(L.LvBuHelp),Theme=ChineseTheme(C.HelpSize),Modulate=C.HelpColor};rows.AddChild(_helpLabel);
         BuildGourdHud(root);
+        BuildCombatHud(root);
         UpdateStatusAndButtons();
     }
     private void ToggleSkin(){if(_actor.Definition.DefaultSkin!=null)_actor.EquipSkin(_actor.EquippedSkin==null?_actor.Definition.DefaultSkin:null);}

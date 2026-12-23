@@ -113,6 +113,15 @@ public partial class CharacterActor
         Posture = Mathf.Min(MaxPosture, Posture + amount);
     }
 
+    // 快捷消耗品（如凝神散）调用：按指定值回复架势，若已满或无法恢复则返回 false。
+    public bool TryRestorePosture(float amount)
+    {
+        if (MaxPosture <= 0f || IsDefeated || IsPostureBroken || amount <= 0f || Posture >= MaxPosture - 0.5f)
+            return false;
+        Posture = Mathf.Min(MaxPosture, Posture + amount);
+        return true;
+    }
+
     // 统一结算架势归零后的破防倒计时、打断、跪地表现、碎片特效与破防怒气奖励。
     private void TriggerPostureBreak(CharacterActor breaker)
     {

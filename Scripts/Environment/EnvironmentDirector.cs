@@ -23,6 +23,7 @@ public partial class EnvironmentDirector : Node3D
     public TerrainFieldBuilder TerrainField => _field;
     public WeatherFx WeatherParticles => _weatherFx;
     public BattlefieldVision Vision => _vision;
+    public IReadOnlyList<IVisionLightSource> VisionLightSources => _visionLights;
     public bool AreCourtyardStoneTilesVisible => _stoneOnlyNodes.Count > 0 && _stoneOnlyNodes[0].Visible;
 
     public event Action EnvironmentChanged;

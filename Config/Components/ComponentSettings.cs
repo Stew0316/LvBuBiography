@@ -23,6 +23,9 @@ public static class ComponentSettings
     public const string ExplosiveOilBarrelScene = "res://Components/Environment/ExplosiveOilBarrel.tscn";
     public const string DestructibleBarricadeScene = "res://Components/Environment/DestructibleBarricade.tscn";
 
+    // 可复用实战战斗 HUD 预制体（Components/UI/）。
+    public const string CombatHudComponentScene = "res://Components/UI/CombatHud.tscn";
+
     // 通用兵团默认活动边界（未配置时默认兼容演武院场地尺寸）。
     public static readonly Vector4 DefaultSoldierArenaBounds = new(
         -CourtyardBuildSettings.GroundSize.X * CharacterDefaults.Half,

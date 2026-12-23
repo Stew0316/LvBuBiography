@@ -18,6 +18,7 @@ public partial class LvBu3DPreview
     private void BuildGourdHud(Control root)
     {
         var hud = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _legacyGourdHud = hud;
         root.AddChild(hud); hud.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomLeft);
         hud.OffsetLeft=G.Left; hud.OffsetRight=G.Left+G.Width; hud.OffsetTop=-G.Bottom-G.Height; hud.OffsetBottom=-G.Bottom;
         _peerlessLabel=new Label {Theme=ChineseTheme(G.SmallSize),Modulate=LvBuPeerlessSettings.StackColor,Visible=false}; hud.AddChild(_peerlessLabel);

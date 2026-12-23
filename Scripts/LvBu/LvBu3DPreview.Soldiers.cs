@@ -93,7 +93,7 @@ public partial class LvBu3DPreview
     private void AdvanceScore(float dt)
     {
         if (_score == null) return;
-        _score.Visible = !_duel && !_demo;
+        _score.Visible = _combatHud == null && !_duel && !_demo;
         if (_comboTime > 0 && (_comboTime -= dt) <= 0)
         {
             SoldierCombo = 0;

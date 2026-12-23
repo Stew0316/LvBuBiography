@@ -1,0 +1,341 @@
+using Godot;
+using H = LvBuBiography.CombatHudSettings;
+using E = LvBuBiography.EnvironmentSettings;
+
+namespace LvBuBiography;
+
+// 左下角可复用古风青铜回纹八角战场小地图组件：顶沿仅显示「城池 - 相对太守府八方位」地理坐标 + 实时地形等高线 + 方案 A 战争阴影 + 火盆与敌我标点。
+public partial class BattleMinimapWidget : Control
+{
+    private const int MapTexSize = 112;
+    private const int FogTexSize = 48;
+    private const float FogUpdateInterval = 0.12f;
+
+    private CombatHudContext _ctx;
+    private Label _locationLabel;
+    private Control _mapCanvas;
+    private Texture2D _frameTex;
+    private Image _terrainImage, _fogImage;
+    private ImageTexture _terrainTex, _fogTex;
+    private TerrainBiome _cachedBiome = (TerrainBiome)(-1);
+    private TimeOfDayPreset _cachedTime = (TimeOfDayPreset)(-1);
+    private float _fogTimer;
+
+    public string CurrentLocationText => _locationLabel?.Text ?? string.Empty;
+
+    // 初始化左下角锚点、顶沿「城池 - 方位」地理文字与下方 1:1 青铜八角小地图画布。
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Ignore;
+        _frameTex = H.LoadHudTexture(H.TexMinimapFrame);
+
+        float totalHeight = H.MinimapSize + H.MinimapCaptionHeight + 6f;
+        AnchorLeft = 0f;
+        AnchorTop = 1f;
+        AnchorRight = 0f;
+        AnchorBottom = 1f;
+        OffsetLeft = H.MinimapLeft;
+        OffsetRight = H.MinimapLeft + H.MinimapSize + 20f;
+        OffsetTop = -H.MinimapBottom - totalHeight;
+        OffsetBottom = -H.MinimapBottom;
+
+        // 顶沿极简无框地理方位文字（如「并州 - 西南侧」「演武院 - 中庭」），不显示昼夜/生态/天气等调试字样。
+        _locationLabel = new Label
+        {
+            Position = new Vector2(0f, 0f),
+            Size = new Vector2(H.MinimapSize, H.MinimapCaptionHeight),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Theme = Localization.CreateTheme(H.MinimapCaptionFont + 1),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _locationLabel.AddThemeColorOverride("font_color", new Color(0.98f, 0.94f, 0.81f, 1.0f));
+        _locationLabel.AddThemeConstantOverride("outline_size", 4);
+        _locationLabel.AddThemeColorOverride("font_outline_color", new Color(0.03f, 0.025f, 0.02f, 0.95f));
+        AddChild(_locationLabel);
+
+        _mapCanvas = new MinimapOctagonCanvas(this)
+        {
+            Position = new Vector2(0f, H.MinimapCaptionHeight + 4f),
+            Size = new Vector2(H.MinimapSize, H.MinimapSize),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        AddChild(_mapCanvas);
+
+        _terrainImage = Image.CreateEmpty(MapTexSize, MapTexSize, false, Image.Format.Rgba8);
+        _terrainTex = ImageTexture.CreateFromImage(_terrainImage);
+        _fogImage = Image.CreateEmpty(FogTexSize, FogTexSize, false, Image.Format.Rgba8);
+        _fogTex = ImageTexture.CreateFromImage(_fogImage);
+    }
+
+    // 绑定战斗 HUD 上下文并烘焙首帧地形底图与地理方位文字。
+    public void Bind(CombatHudContext context)
+    {
+        _ctx = context;
+        _cachedBiome = (TerrainBiome)(-1);
+        RefreshLocationCaption();
+        RebuildTerrainTextureIfNeeded();
+        RebuildFogTexture();
+        _mapCanvas?.QueueRedraw();
+    }
+
+    // 切换语言后刷新小地图地理方位文案。
+    public void RefreshLocalized()
+    {
+        RefreshLocationCaption();
+        _mapCanvas?.QueueRedraw();
+    }
+
+    // 推进地理方位计算、战争阴影贴图刷新与实时单位标点重绘。
+    public void Advance(float delta)
+    {
+        RefreshLocationCaption();
+        RebuildTerrainTextureIfNeeded();
+        _fogTimer -= delta;
+        if (_fogTimer <= 0f)
+        {
+            _fogTimer = FogUpdateInterval;
+            RebuildFogTexture();
+        }
+        _mapCanvas?.QueueRedraw();
+    }
+
+    // 根据主控武将相对当前城池中心地标（太守府/中庭）的方位，更新小地图正上方位置文字。
+    private void RefreshLocationCaption()
+    {
+        if (_locationLabel == null) return;
+        var actor = _ctx?.GetActor?.Invoke();
+        MapRegionSpec region = _ctx?.GetMapRegion?.Invoke() ?? H.CourtyardRegion;
+        Vector3 pos = actor != null && GodotObject.IsInstanceValid(actor) ? actor.GlobalPosition : region.CenterPoint;
+        _locationLabel.Text = region.FormatLocation(pos);
+    }
+
+    // 仅在生态或昼夜切换时烘焙古风羊皮舆图风格地形、等高线、泥土古道与演武院城墙底图。
+    private void RebuildTerrainTextureIfNeeded()
+    {
+        var env = _ctx?.GetEnvironment?.Invoke();
+        TerrainBiome biome = env?.Biome ?? TerrainBiome.Stone;
+        TimeOfDayPreset time = env?.TimeOfDay ?? TimeOfDayPreset.Day;
+        if (biome == _cachedBiome && time == _cachedTime) return;
+        _cachedBiome = biome;
+        _cachedTime = time;
+
+        Vector4 bounds = env?.Vision?.WorldBounds ?? new Vector4(E.VisionWorldMinX, E.VisionWorldMaxX, E.VisionWorldMinZ, E.VisionWorldMaxZ);
+        Color baseColor = biome switch
+        {
+            TerrainBiome.Grassland => new Color(0.41f, 0.45f, 0.27f, 0.98f),
+            TerrainBiome.Desert => new Color(0.66f, 0.52f, 0.32f, 0.98f),
+            TerrainBiome.Snowfield => new Color(0.66f, 0.72f, 0.78f, 0.98f),
+            _ => new Color(0.44f, 0.42f, 0.34f, 0.98f)
+        };
+        Color roadColor = biome == TerrainBiome.Snowfield
+            ? new Color(0.55f, 0.59f, 0.64f, 0.98f)
+            : new Color(0.68f, 0.58f, 0.41f, 0.98f);
+        if (time == TimeOfDayPreset.Night) { baseColor = baseColor.Darkened(0.42f); roadColor = roadColor.Darkened(0.42f); }
+        else if (time == TimeOfDayPreset.Dusk) { baseColor = baseColor.Lerp(new Color(0.52f, 0.34f, 0.20f, 0.98f), 0.30f); }
+
+        float spanX = Mathf.Max(0.01f, bounds.Y - bounds.X);
+        float spanZ = Mathf.Max(0.01f, bounds.W - bounds.Z);
+
+        for (int py = 0; py < MapTexSize; py++)
+        {
+            float v = (py + 0.5f) / MapTexSize;
+            float wz = bounds.Z + v * spanZ;
+            for (int px = 0; px < MapTexSize; px++)
+            {
+                float u = (px + 0.5f) / MapTexSize;
+                float wx = bounds.X + u * spanX;
+                if (!IsInsideInnerOctagon(u, v))
+                {
+                    _terrainImage.SetPixel(px, py, Colors.Transparent);
+                    continue;
+                }
+
+                float h = wx >= E.FieldMinX ? E.SampleFieldHeight(wx, wz) : 0f;
+                Color c = baseColor;
+
+                if (wx >= -14.5f && wx <= 14.5f && wz >= -13.5f && wz <= 13.5f)
+                    c = c.Lerp(new Color(0.58f, 0.52f, 0.41f, 0.98f), 0.45f);
+
+                float roadDist = Mathf.Abs(wz - Mathf.Sin(wx * 0.10f) * 2.2f);
+                if (wx >= 11.5f && roadDist < 2.2f)
+                    c = c.Lerp(roadColor, 1f - roadDist / 2.2f);
+
+                if (h > 0.30f)
+                {
+                    float t = Mathf.Clamp(h / 3.4f, 0f, 1f);
+                    c = c.Lerp(new Color(0.76f, 0.65f, 0.44f, 0.98f), t * 0.58f);
+                }
+                else if (h < -0.30f)
+                {
+                    float t = Mathf.Clamp(-h / 2.4f, 0f, 1f);
+                    c = c.Lerp(new Color(0.18f, 0.28f, 0.35f, 0.98f), t * 0.68f);
+                }
+
+                float contour = Mathf.Abs(Mathf.PosMod(h * 1.25f + 0.5f, 1f) - 0.5f);
+                if (Mathf.Abs(h) > 0.38f && contour < 0.065f)
+                    c = c.Darkened(0.38f);
+
+                bool onWest = Mathf.Abs(wx - (-14.5f)) < 0.95f && wz >= -13.5f && wz <= 13.5f;
+                bool onNS = (Mathf.Abs(wz - (-13.5f)) < 0.95f || Mathf.Abs(wz - 13.5f) < 0.95f) && wx >= -14.5f && wx <= 14.5f;
+                bool onEastWall = Mathf.Abs(wx - 14.5f) < 0.95f && wz >= -13.5f && wz <= 13.5f && Mathf.Abs(wz) > 3.6f;
+                bool onEastGate = Mathf.Abs(wx - 14.5f) < 0.95f && Mathf.Abs(wz) <= 3.6f;
+                if (onWest || onNS || onEastWall)
+                    c = new Color(0.62f, 0.61f, 0.57f, 1f);
+                else if (onEastGate)
+                    c = new Color(0.68f, 0.44f, 0.24f, 1f);
+
+                float edgeMargin = InnerOctagonEdgeMargin(u, v);
+                if (edgeMargin < 0.08f)
+                    c = c.Darkened((1f - edgeMargin / 0.08f) * 0.46f);
+
+                _terrainImage.SetPixel(px, py, c);
+            }
+        }
+        _terrainTex.Update(_terrainImage);
+    }
+
+    // 按方案 A 战争阴影当前探索贴图同步刷新八角小地图暗雾层。
+    private void RebuildFogTexture()
+    {
+        var vision = _ctx?.GetEnvironment?.Invoke()?.Vision;
+        bool active = vision != null && vision.IsShadowActive;
+        Vector4 bounds = vision?.WorldBounds ?? new Vector4(E.VisionWorldMinX, E.VisionWorldMaxX, E.VisionWorldMinZ, E.VisionWorldMaxZ);
+        float spanX = Mathf.Max(0.01f, bounds.Y - bounds.X);
+        float spanZ = Mathf.Max(0.01f, bounds.W - bounds.Z);
+
+        for (int py = 0; py < FogTexSize; py++)
+        {
+            float v = (py + 0.5f) / FogTexSize;
+            float wz = bounds.Z + v * spanZ;
+            for (int px = 0; px < FogTexSize; px++)
+            {
+                float u = (px + 0.5f) / FogTexSize;
+                if (!active || !IsInsideInnerOctagon(u, v))
+                {
+                    _fogImage.SetPixel(px, py, Colors.Transparent);
+                    continue;
+                }
+                float wx = bounds.X + u * spanX;
+                float vis = vision.SampleVisibility(wx, wz);
+                float alpha = Mathf.Clamp((1f - vis) * 0.68f, 0f, 0.68f);
+                _fogImage.SetPixel(px, py, new Color(0.02f, 0.035f, 0.06f, alpha));
+            }
+        }
+        _fogTex.Update(_fogImage);
+    }
+
+    // 匹配 Minimap_Frame.png 精确内窗口的八角裁剪判定。
+    private static bool IsInsideInnerOctagon(float u, float v)
+    {
+        float dx = Mathf.Abs(u - 0.5f);
+        float dy = Mathf.Abs(v - 0.5f);
+        return dx <= 0.422f && dy <= 0.422f && (dx + dy) <= 0.602f;
+    }
+
+    // 返回点到八角内窗口边界的最小归一化距离。
+    private static float InnerOctagonEdgeMargin(float u, float v)
+    {
+        float dx = Mathf.Abs(u - 0.5f);
+        float dy = Mathf.Abs(v - 0.5f);
+        return Mathf.Min(Mathf.Min(0.422f - dx, 0.422f - dy), 0.602f - (dx + dy));
+    }
+
+    // 将世界 X/Z 坐标映射到八角小地图内窗像素坐标。
+    private Vector2 WorldToMap(Vector3 worldPos, Vector4 bounds, float size)
+    {
+        float u = Mathf.Clamp((worldPos.X - bounds.X) / Mathf.Max(0.01f, bounds.Y - bounds.X), 0.10f, 0.90f);
+        float v = Mathf.Clamp((worldPos.Z - bounds.Z) / Mathf.Max(0.01f, bounds.W - bounds.Z), 0.10f, 0.90f);
+        return new Vector2(u * size, v * size);
+    }
+
+    // 绘制舆图底图、战争阴影、火盆光点、敌我标点与顶层 1:1 古铜回纹八角金属外框。
+    private void DrawOctagonMap(Control canvas)
+    {
+        float s = H.MinimapSize;
+        Rect2 fullRect = new(Vector2.Zero, new Vector2(s, s));
+
+        if (_terrainTex != null) canvas.DrawTextureRect(_terrainTex, fullRect, false);
+        if (_fogTex != null) canvas.DrawTextureRect(_fogTex, fullRect, false);
+
+        var env = _ctx?.GetEnvironment?.Invoke();
+        Vector4 bounds = env?.Vision?.WorldBounds ?? new Vector4(E.VisionWorldMinX, E.VisionWorldMaxX, E.VisionWorldMinZ, E.VisionWorldMaxZ);
+
+        var lights = env?.VisionLightSources;
+        if (lights != null)
+        {
+            for (int i = 0; i < lights.Count; i++)
+            {
+                var src = lights[i];
+                if (src == null || !src.IsVisionLightActive) continue;
+                Vector2 pt = WorldToMap(src.LightWorldPosition, bounds, s);
+                if (!IsInsideInnerOctagon(pt.X / s, pt.Y / s)) continue;
+                canvas.DrawCircle(pt, 6.2f, new Color(1.0f, 0.68f, 0.22f, 0.28f));
+                canvas.DrawCircle(pt, 3.0f, H.MinimapLightDot);
+                canvas.DrawCircle(pt, 1.4f, new Color(1.0f, 0.96f, 0.78f, 0.95f));
+            }
+        }
+
+        var soldiers = _ctx?.GetSoldiers?.Invoke();
+        if (soldiers != null)
+        {
+            foreach (var unit in soldiers)
+            {
+                if (unit == null || !GodotObject.IsInstanceValid(unit) || unit.IsDefeated || unit.VisionHidden) continue;
+                Vector2 pt = WorldToMap(unit.GlobalPosition, bounds, s);
+                if (!IsInsideInnerOctagon(pt.X / s, pt.Y / s)) continue;
+                canvas.DrawCircle(pt, 3.2f, new Color(0.12f, 0.04f, 0.03f, 0.85f));
+                canvas.DrawCircle(pt, 2.2f, new Color(0.86f, 0.25f, 0.16f, 0.95f));
+            }
+        }
+
+        var actor = _ctx?.GetActor?.Invoke();
+        var enemies = _ctx?.GetEnemyGenerals?.Invoke();
+        if (enemies != null)
+        {
+            foreach (var enemy in enemies)
+            {
+                if (enemy == null || !GodotObject.IsInstanceValid(enemy) || enemy == actor || enemy.IsDefeated || enemy.VisionHidden || !enemy.Visible)
+                    continue;
+                Vector2 pt = WorldToMap(enemy.GlobalPosition, bounds, s);
+                if (!IsInsideInnerOctagon(pt.X / s, pt.Y / s)) continue;
+                canvas.DrawCircle(pt, 5.2f, new Color(0.08f, 0.03f, 0.02f, 0.92f));
+                canvas.DrawCircle(pt, 3.8f, H.MinimapEnemyDot);
+                canvas.DrawArc(pt, 3.8f, 0f, Mathf.Tau, 18, H.BronzeBright, 1.1f, true);
+            }
+        }
+
+        if (actor != null && GodotObject.IsInstanceValid(actor))
+        {
+            Vector2 p = WorldToMap(actor.GlobalPosition, bounds, s);
+            Vector3 fwd = Vector3.Back.Rotated(Vector3.Up, actor.Heading);
+            Vector2 dir = new Vector2(fwd.X, fwd.Z).Normalized();
+            if (dir.LengthSquared() < 0.01f) dir = Vector2.Right;
+            Vector2 perp = new(-dir.Y, dir.X);
+            Vector2[] arrow =
+            {
+                p + dir * 8.5f,
+                p - dir * 5.6f + perp * 5.5f,
+                p - dir * 2.4f,
+                p - dir * 5.6f - perp * 5.5f
+            };
+            canvas.DrawColoredPolygon(arrow, new Color(0.99f, 0.90f, 0.56f, 1f));
+            canvas.DrawPolyline(new Vector2[] { arrow[0], arrow[1], arrow[2], arrow[3], arrow[0] }, new Color(0.16f, 0.10f, 0.04f, 0.96f), 1.4f, true);
+        }
+
+        if (_frameTex != null)
+            canvas.DrawTextureRect(_frameTex, fullRect, false);
+    }
+
+    // 内部八角地图绘制子控件。
+    private sealed partial class MinimapOctagonCanvas : Control
+    {
+        private readonly BattleMinimapWidget _owner;
+
+        // 绑定宿主小地图组件。
+        public MinimapOctagonCanvas(BattleMinimapWidget owner) => _owner = owner;
+
+        // 委托宿主绘制八角小地图所有图层。
+        public override void _Draw() => _owner.DrawOctagonMap(this);
+    }
+}

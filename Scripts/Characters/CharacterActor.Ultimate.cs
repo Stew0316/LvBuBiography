@@ -31,6 +31,15 @@ public partial class CharacterActor
         if (SupportsUltimate && !IsUltimateSequence) Rage = U.MaxRage;
     }
 
+    // 快捷消耗品（如烈火酒）调用：补充指定怒气，若已满或处于大招期间则返回 false。
+    public bool TryAddRage(float amount)
+    {
+        if (!SupportsUltimate || IsDefeated || IsUltimateSequence || amount <= 0f || Rage >= U.MaxRage - 0.5f)
+            return false;
+        Rage = Mathf.Min(U.MaxRage, Rage + amount);
+        return true;
+    }
+
     // 触发大招开启或武神持续期间的二段终结「焚天裂地」。
     public bool TryUseUltimate()
     {

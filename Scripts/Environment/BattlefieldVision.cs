@@ -288,14 +288,17 @@ public partial class BattlefieldVision : Node
     }
 
     // 查询世界坐标当前是否位于观察者或任意激活照明源的可见区域内（供隐藏未惊动伏兵使用）。
-    public bool IsWorldPointVisible(Vector3 worldPos)
+    public bool IsWorldPointVisible(Vector3 worldPos) => SampleVisibility(worldPos.X, worldPos.Z) >= E.VisionEnemyHideThreshold;
+
+    // 按世界坐标采样当前战争阴影可见度（0 为黑幕未探明，1 为完全清晰，供小地图实时绘制战争阴影）。
+    public float SampleVisibility(float worldX, float worldZ)
     {
-        if (!IsShadowActive) return true;
+        if (!IsShadowActive) return 1f;
         int size = E.VisionGridSize;
         float spanX = Mathf.Max(0.001f, _worldBounds.Y - _worldBounds.X);
         float spanZ = Mathf.Max(0.001f, _worldBounds.W - _worldBounds.Z);
-        int ix = Mathf.Clamp(Mathf.FloorToInt((worldPos.X - _worldBounds.X) / spanX * size), 0, size - 1);
-        int iz = Mathf.Clamp(Mathf.FloorToInt((worldPos.Z - _worldBounds.Z) / spanZ * size), 0, size - 1);
-        return _current[iz * size + ix] / 255f >= E.VisionEnemyHideThreshold;
+        int ix = Mathf.Clamp(Mathf.FloorToInt((worldX - _worldBounds.X) / spanX * size), 0, size - 1);
+        int iz = Mathf.Clamp(Mathf.FloorToInt((worldZ - _worldBounds.Z) / spanZ * size), 0, size - 1);
+        return _current[iz * size + ix] / 255f;
     }
 }
