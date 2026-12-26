@@ -4,7 +4,7 @@ using L = LvBuBiography.LocalizationKeys;
 
 namespace LvBuBiography;
 
-// 右上角可复用端游菜单与连击组件（方案 1）：无下拉列表！横排三块方正古铜汉漆匾额（行囊 O / 成长 I / 系统 Esc）+ 屏幕正中 War3 风格「军帐系统」暂停弹窗 + 随身行囊面板 + 水墨飞白连击/击破。
+// 右上角可复用端游菜单与连击组件（方案 1 锻铁雕花风格）：无下拉列表！横排三块实绘玄铁雕花牌匾（行囊 O / 成长 I / 系统 Esc）+ 屏幕正中 War3 风格「军帐系统」弹窗 + 随身行囊面板 + 水墨飞白连击/击破。
 public partial class TopRightMenuWidget : Control
 {
     private CombatHudContext _ctx;
@@ -19,11 +19,12 @@ public partial class TopRightMenuWidget : Control
     private PanelContainer _itemsPanel;
     private Label _itemsTitle, _itemsHint;
     private Button _gourdRowBtn;
-    private readonly Button[] _itemRowBtns = new Button[2];
+    private readonly System.Collections.Generic.List<Button> _itemRowBtns = new();
+    private VBoxContainer _itemsCol;
 
     private Control _comboCanvas;
-    private Texture2D _comboInkBrushTex;
-    private Font _font, _calligraphyFont, _numberFont;
+    private Texture2D _comboInkBrushTex, _plaqueTex, _plaqueCrimsonTex;
+    private Font _songtiFont, _calligraphyFont, _numberFont;
 
     private int _lastCombo;
     private float _comboPulse;
@@ -32,17 +33,19 @@ public partial class TopRightMenuWidget : Control
     public bool IsItemsOpen => _itemsPanel != null && _itemsPanel.Visible;
     public bool IsAnyPopupOpen => IsMenuOpen || IsItemsOpen;
 
-    // 铺满视口（非交互区域透传），右上角挂载横排三匾额与水墨连击，正中央挂载 War3 风格军帐系统弹窗。
+    // 铺满视口（非交互区域透传），右上角挂载横排三块实绘玄铁雕花牌匾与水墨连击，正中央挂载 War3 风格军帐系统弹窗。
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Ignore;
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _font = Localization.CreateTheme(H.MenuButtonFont).DefaultFont;
-        _calligraphyFont = CreateCalligraphyFont(italic: false);
-        _numberFont = CreateCalligraphyFont(italic: true);
+        _songtiFont = H.GetSongtiFont();
+        _calligraphyFont = H.GetCalligraphyFont(italic: false);
+        _numberFont = H.GetCalligraphyFont(italic: true);
         _comboInkBrushTex = H.LoadHudTexture(H.TexComboInkBrush);
+        _plaqueTex = H.LoadHudTexture(H.TexIronMenuPlaque);
+        _plaqueCrimsonTex = H.LoadHudTexture(H.TexIronMenuPlaqueCrimson);
 
-        // 1. 右上角横排三块古铜汉漆牌匾（行囊 O · 成长 I · 系统 Esc，无任何下拉菜单）。
+        // 1. 右上角横排三块玄铁雕花牌匾（行囊 O · 成长 I · 系统 Esc，无任何下拉菜单）。
         _plaqueRow = new HBoxContainer
         {
             AnchorLeft = 1f,
@@ -50,7 +53,7 @@ public partial class TopRightMenuWidget : Control
             AnchorTop = 0f,
             AnchorBottom = 0f,
             OffsetRight = -H.TopRightMargin,
-            OffsetLeft = -H.TopRightMargin - (H.PlaqueWidth * 3f + H.PlaqueGap * 2f + 24f),
+            OffsetLeft = -H.TopRightMargin - (H.PlaqueWidth * 3f + H.PlaqueGap * 2f + 26f),
             OffsetTop = H.MenuBarTop,
             OffsetBottom = H.MenuBarTop + H.PlaqueHeight,
             Alignment = BoxContainer.AlignmentMode.End,
@@ -59,15 +62,15 @@ public partial class TopRightMenuWidget : Control
         _plaqueRow.AddThemeConstantOverride("separation", Mathf.RoundToInt(H.PlaqueGap));
         AddChild(_plaqueRow);
 
-        _plaqueItems = CreateBronzePlaqueButton(H.MenuButtonFont, H.PlaqueWidth, H.PlaqueHeight, HorizontalAlignment.Center, crimson: false);
+        _plaqueItems = CreateForgedPlaqueButton(H.MenuButtonFont, H.PlaqueWidth, H.PlaqueHeight, HorizontalAlignment.Center, crimson: false);
         _plaqueItems.Pressed += ToggleItemsPopup;
         _plaqueRow.AddChild(_plaqueItems);
 
-        _plaqueGrowth = CreateBronzePlaqueButton(H.MenuButtonFont, H.PlaqueWidth, H.PlaqueHeight, HorizontalAlignment.Center, crimson: false);
+        _plaqueGrowth = CreateForgedPlaqueButton(H.MenuButtonFont, H.PlaqueWidth, H.PlaqueHeight, HorizontalAlignment.Center, crimson: false);
         _plaqueGrowth.Pressed += () => { ClosePopups(); _ctx?.OnToggleGrowth?.Invoke(); };
         _plaqueRow.AddChild(_plaqueGrowth);
 
-        _plaqueSystem = CreateBronzePlaqueButton(H.MenuButtonFont, H.PlaqueWidth + 6f, H.PlaqueHeight, HorizontalAlignment.Center, crimson: true);
+        _plaqueSystem = CreateForgedPlaqueButton(H.MenuButtonFont, H.PlaqueWidth + 6f, H.PlaqueHeight, HorizontalAlignment.Center, crimson: true);
         _plaqueSystem.Pressed += ToggleMenu;
         _plaqueRow.AddChild(_plaqueSystem);
 
@@ -91,13 +94,13 @@ public partial class TopRightMenuWidget : Control
         RefreshLocalized();
     }
 
-    // 构建屏幕正中央弹出的 War3 风格古风「军帐系统」暂停弹窗（非下拉列表）。
+    // 构建屏幕正中央弹出的 War3 风格古风「军帐系统」暂停弹窗（玄铁重框 + 素笺温润底衬）。
     private void BuildCenteredSystemModal()
     {
         _systemModalBackdrop = new ColorRect
         {
             Visible = false,
-            Color = new Color(0.02f, 0.02f, 0.025f, 0.56f),
+            Color = new Color(0.02f, 0.02f, 0.025f, 0.58f),
             MouseFilter = MouseFilterEnum.Stop
         };
         _systemModalBackdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -121,7 +124,7 @@ public partial class TopRightMenuWidget : Control
 
         _systemModalTitle = new Label
         {
-            Theme = Localization.CreateTheme(18),
+            Theme = H.CreateSongtiTheme(19),
             Modulate = H.BronzeBright,
             HorizontalAlignment = HorizontalAlignment.Center
         };
@@ -137,7 +140,7 @@ public partial class TopRightMenuWidget : Control
         _btnQuit = AddModalButton(col, () => { ClosePopups(); _ctx?.OnQuitGame?.Invoke(); });
     }
 
-    // 构建随身行囊紧凑古风面板（按 O 或点击「行囊 O」牌匾弹出）。
+    // 构建随身行囊紧凑古风面板（按 O 或点击「行囊 O」牌匾弹出，支持任意数量快捷物品动态扩展）。
     private void BuildItemsPanel()
     {
         _itemsPanel = new PanelContainer
@@ -156,45 +159,57 @@ public partial class TopRightMenuWidget : Control
         _itemsPanel.MinimumSizeChanged += _itemsPanel.ResetSize;
         AddChild(_itemsPanel);
 
-        var col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 7);
-        _itemsPanel.AddChild(col);
+        _itemsCol = new VBoxContainer();
+        _itemsCol.AddThemeConstantOverride("separation", 7);
+        _itemsPanel.AddChild(_itemsCol);
 
-        _itemsTitle = new Label { Theme = Localization.CreateTheme(15), Modulate = H.BronzeBright };
-        col.AddChild(_itemsTitle);
+        _itemsTitle = new Label { Theme = H.CreateSongtiTheme(16), Modulate = H.BronzeBright };
+        _itemsCol.AddChild(_itemsTitle);
 
-        _gourdRowBtn = CreateBronzePlaqueButton(13, H.ItemsPopupWidth - 22f, 38f, HorizontalAlignment.Left, crimson: false);
+        _gourdRowBtn = CreateForgedPlaqueButton(13, H.ItemsPopupWidth - 24f, 40f, HorizontalAlignment.Left, crimson: false);
         _gourdRowBtn.Pressed += () => _ctx?.OnUseGourd?.Invoke();
-        col.AddChild(_gourdRowBtn);
+        _itemsCol.AddChild(_gourdRowBtn);
 
-        for (int i = 0; i < _itemRowBtns.Length; i++)
+        _itemsHint = new Label
+        {
+            Theme = H.CreateSongtiTheme(11),
+            Modulate = H.MutedText,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart
+        };
+        _itemsCol.AddChild(_itemsHint);
+    }
+
+    // 按当前快捷物品配置数量动态重建随身行囊条目（支持 2/3/4+ 个消耗品无代码改动扩展）。
+    private void RebuildItemRows()
+    {
+        if (_itemsCol == null || _ctx == null) return;
+        for (int i = 0; i < _itemRowBtns.Count; i++)
+            _itemRowBtns[i].QueueFree();
+        _itemRowBtns.Clear();
+
+        for (int i = 0; i < _ctx.QuickItems.Length; i++)
         {
             int idx = i;
-            _itemRowBtns[i] = CreateBronzePlaqueButton(13, H.ItemsPopupWidth - 22f, 46f, HorizontalAlignment.Left, crimson: false);
-            _itemRowBtns[i].Pressed += () =>
+            var row = CreateForgedPlaqueButton(12, H.ItemsPopupWidth - 24f, 48f, HorizontalAlignment.Left, crimson: false);
+            row.Pressed += () =>
             {
                 var actor = _ctx?.GetActor?.Invoke();
                 if (_ctx?.IsPaused?.Invoke() != true && actor != null && idx < _ctx.QuickItems.Length)
                     _ctx.QuickItems[idx].TryUse(actor);
             };
-            col.AddChild(_itemRowBtns[i]);
+            _itemsCol.AddChild(row);
+            _itemsCol.MoveChild(row, _itemsCol.GetChildCount() - 2);
+            _itemRowBtns.Add(row);
         }
-
-        _itemsHint = new Label
-        {
-            Theme = Localization.CreateTheme(11),
-            Modulate = H.MutedText,
-            AutowrapMode = TextServer.AutowrapMode.WordSmart
-        };
-        col.AddChild(_itemsHint);
     }
 
-    // 绑定战斗 HUD 上下文并按场景配置控制「演武调试」项可见性。
+    // 绑定战斗 HUD 上下文并按场景配置控制「演武调试」项可见性与动态物品行。
     public void Bind(CombatHudContext context)
     {
         _ctx = context;
         if (_btnDebug != null)
             _btnDebug.Visible = context?.ShowArenaDebugOption == true;
+        RebuildItemRows();
         RefreshLocalized();
     }
 
@@ -263,17 +278,17 @@ public partial class TopRightMenuWidget : Control
         _comboCanvas?.QueueRedraw();
     }
 
-    // 刷新随身行囊中葫芦与 2 个快捷消耗品的实时次数与描述。
+    // 刷新随身行囊中葫芦与全部快捷消耗品的实时次数与描述。
     private void RefreshItemsPopoverContent()
     {
         var actor = _ctx?.GetActor?.Invoke();
         if (_gourdRowBtn != null && actor != null)
         {
-            _gourdRowBtn.Text = $"{Localization.Tr(L.GourdLabel)}   [{actor.GourdCharges}/{GourdSettings.Capacity}]";
+            _gourdRowBtn.Text = $"{Localization.Tr(L.GourdLabel)}   [{actor.GourdCharges}/{actor.GourdCapacity}]";
             _gourdRowBtn.Disabled = _ctx?.IsPaused?.Invoke() == true || !actor.CanDrink;
         }
         if (_ctx == null) return;
-        for (int i = 0; i < _itemRowBtns.Length && i < _ctx.QuickItems.Length; i++)
+        for (int i = 0; i < _itemRowBtns.Count && i < _ctx.QuickItems.Length; i++)
         {
             var item = _ctx.QuickItems[i];
             string cdText = item.IsOnCooldown ? $" ({item.CooldownRemaining:0.0}s)" : "";
@@ -290,10 +305,10 @@ public partial class TopRightMenuWidget : Control
         _comboCanvas.Visible = !IsItemsOpen && !demoOrDuel;
     }
 
-    // 绘制 1:1 概念图风格水墨飞白笔触 + 大号鎏金斜体数字与楷书「连击」（仅 combo>0 显示），以及下方「击破 X/Y」（仅 kills>0 显示）。
+    // 绘制水墨飞白笔触 + 大号鎏金斜体数字与霞鹜文楷「连击」（仅 combo>0 显示），以及下方「击破 X/Y」（仅 kills>0 显示）。
     private void DrawComboAndKills(Control canvas)
     {
-        if (_font == null || _ctx == null) return;
+        if (_songtiFont == null || _ctx == null) return;
         int combo = _ctx.GetComboCount?.Invoke() ?? 0;
         int kills = _ctx.GetKillCount?.Invoke() ?? 0;
         int total = _ctx.GetTotalEnemies?.Invoke() ?? 0;
@@ -312,14 +327,13 @@ public partial class TopRightMenuWidget : Control
             float scale = 1f + _comboPulse * 0.14f;
             int numSize = Mathf.RoundToInt(42f * scale);
             int sufSize = Mathf.RoundToInt(24f * scale);
-            Font numF = _numberFont ?? _font;
-            Font sufF = _calligraphyFont ?? _font;
+            Font numF = _numberFont ?? _songtiFont;
+            Font sufF = _calligraphyFont ?? _songtiFont;
 
             float totalW = splitMode
                 ? numF.GetStringSize(numPart, HorizontalAlignment.Left, -1, numSize).X + 6f + sufF.GetStringSize(suffixPart, HorizontalAlignment.Left, -1, sufSize).X
                 : sufF.GetStringSize(formatted, HorizontalAlignment.Left, -1, sufSize + 6).X;
 
-            // 1:1 概念图深炭黑水墨飞白斜扫底衬。
             if (_comboInkBrushTex != null)
             {
                 float bw = Mathf.Max(188f, totalW + 64f);
@@ -349,14 +363,14 @@ public partial class TopRightMenuWidget : Control
         {
             string killsText = Localization.Format(L.HudKillsCompact, kills, total);
             int kSize = H.KillsFont + 1;
-            Vector2 ks = _font.GetStringSize(killsText, HorizontalAlignment.Left, -1, kSize);
+            Vector2 ks = _songtiFont.GetStringSize(killsText, HorizontalAlignment.Left, -1, kSize);
             Vector2 kpos = new(right - ks.X - 8f, killsY);
             Color outline = new(0.02f, 0.025f, 0.03f, 0.95f);
-            canvas.DrawString(_font, kpos + new Vector2(-1.2f, 0f), killsText, HorizontalAlignment.Left, -1, kSize, outline);
-            canvas.DrawString(_font, kpos + new Vector2(1.2f, 0f), killsText, HorizontalAlignment.Left, -1, kSize, outline);
-            canvas.DrawString(_font, kpos + new Vector2(0f, -1.2f), killsText, HorizontalAlignment.Left, -1, kSize, outline);
-            canvas.DrawString(_font, kpos + new Vector2(0f, 1.4f), killsText, HorizontalAlignment.Left, -1, kSize, outline);
-            canvas.DrawString(_font, kpos, killsText, HorizontalAlignment.Left, -1, kSize, new Color(0.95f, 0.93f, 0.87f, 1f));
+            canvas.DrawString(_songtiFont, kpos + new Vector2(-1.2f, 0f), killsText, HorizontalAlignment.Left, -1, kSize, outline);
+            canvas.DrawString(_songtiFont, kpos + new Vector2(1.2f, 0f), killsText, HorizontalAlignment.Left, -1, kSize, outline);
+            canvas.DrawString(_songtiFont, kpos + new Vector2(0f, -1.2f), killsText, HorizontalAlignment.Left, -1, kSize, outline);
+            canvas.DrawString(_songtiFont, kpos + new Vector2(0f, 1.4f), killsText, HorizontalAlignment.Left, -1, kSize, outline);
+            canvas.DrawString(_songtiFont, kpos, killsText, HorizontalAlignment.Left, -1, kSize, H.IvoryText);
         }
     }
 
@@ -372,47 +386,34 @@ public partial class TopRightMenuWidget : Control
         canvas.DrawString(font, pos, text, HorizontalAlignment.Left, -1, size, brightGold);
     }
 
-    // 加载楷书/宋体书法字体（带回退链，确保中文/日文/韩文/英文皆清晰美观）。
-    private Font CreateCalligraphyFont(bool italic)
-    {
-        var sys = new SystemFont
-        {
-            FontNames = new[] { "KaiTi", "STKaiti", "DFKai-SB", "Noto Serif SC", "SimSun", "Georgia" },
-            FontWeight = 700,
-            FontItalic = italic
-        };
-        if (_font != null)
-            sys.Fallbacks = new Godot.Collections.Array<Font> { _font };
-        return sys;
-    }
-
-    // 向居中系统弹窗添加一条方正汉漆古铜按钮。
+    // 向居中系统弹窗添加一条玄铁雕花按钮。
     private Button AddModalButton(VBoxContainer parent, System.Action onPressed, bool crimson = false)
     {
-        var btn = CreateBronzePlaqueButton(H.MenuButtonFont, H.SystemModalWidth - 28f, 38f, HorizontalAlignment.Center, crimson);
+        var btn = CreateForgedPlaqueButton(H.MenuButtonFont, H.SystemModalWidth - 28f, 40f, HorizontalAlignment.Center, crimson);
         btn.Pressed += onPressed;
         parent.AddChild(btn);
         return btn;
     }
 
-    // 创建 1:1 概念图质感汉漆古铜牌匾按钮（双层古铜框 + 四角铜铆钉 + 汉漆渐变底）。
-    private static Button CreateBronzePlaqueButton(int fontSize, float minWidth, float minHeight, HorizontalAlignment align, bool crimson)
+    // 创建方案 1 实绘玄铁雕花牌匾按钮（底层渲染 Iron_MenuPlaque 贴图，文字统一使用思源宋体）。
+    private Button CreateForgedPlaqueButton(int fontSize, float minWidth, float minHeight, HorizontalAlignment align, bool crimson)
     {
-        var btn = new BronzePlaqueButton(crimson)
+        var tex = crimson ? (_plaqueCrimsonTex ?? _plaqueTex) : _plaqueTex;
+        var btn = new ForgedPlaqueButton(tex, crimson)
         {
-            Theme = Localization.CreateTheme(fontSize),
+            Theme = H.CreateSongtiTheme(fontSize),
             CustomMinimumSize = new Vector2(minWidth, minHeight),
             Alignment = align,
             FocusMode = FocusModeEnum.None,
             MouseDefaultCursorShape = CursorShape.PointingHand
         };
-        var empty = new StyleBoxEmpty { ContentMarginLeft = 12, ContentMarginRight = 12, ContentMarginTop = 5, ContentMarginBottom = 5 };
-        btn.AddThemeColorOverride("font_color", new Color(0.96f, 0.93f, 0.85f, 1f));
+        var empty = new StyleBoxEmpty { ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 5, ContentMarginBottom = 5 };
+        btn.AddThemeColorOverride("font_color", H.IvoryText);
         btn.AddThemeColorOverride("font_hover_color", H.GoldHighlight);
         btn.AddThemeColorOverride("font_pressed_color", H.BronzeBright);
         btn.AddThemeColorOverride("font_disabled_color", new Color(0.55f, 0.52f, 0.48f, 0.55f));
-        btn.AddThemeConstantOverride("outline_size", 2);
-        btn.AddThemeColorOverride("font_outline_color", new Color(0.03f, 0.02f, 0.02f, 0.92f));
+        btn.AddThemeConstantOverride("outline_size", 3);
+        btn.AddThemeColorOverride("font_outline_color", new Color(0.02f, 0.02f, 0.02f, 0.96f));
         btn.AddThemeStyleboxOverride("normal", empty);
         btn.AddThemeStyleboxOverride("hover", empty);
         btn.AddThemeStyleboxOverride("pressed", empty);
@@ -420,19 +421,24 @@ public partial class TopRightMenuWidget : Control
         return btn;
     }
 
-    // 1:1 概念图古铜双框 + 四角铆钉牌匾按钮（底衬通过 ShowBehindParent 绘制于按钮文字下方，避免覆盖文字）。
-    private sealed partial class BronzePlaqueButton : Button
+    // 方案 1 实绘玄铁雕花牌匾按钮（底衬通过 ShowBehindParent 绘制于按钮文字下方，避免遮挡文字）。
+    private sealed partial class ForgedPlaqueButton : Button
     {
+        private readonly Texture2D _tex;
         private readonly bool _crimson;
         private PlaqueBackdrop _backdrop;
 
-        // 构造汉漆黑底或暗朱漆底牌匾按钮。
-        public BronzePlaqueButton(bool crimson) => _crimson = crimson;
+        // 构造绑定对应玄铁或朱铁雕花贴图的按钮。
+        public ForgedPlaqueButton(Texture2D tex, bool crimson)
+        {
+            _tex = tex;
+            _crimson = crimson;
+        }
 
-        // 挂载位于文字底层的自定义牌匾绘制层并响应悬停/按下重绘。
+        // 挂载位于文字底层的贴图绘制层并响应悬停/按下重绘。
         public override void _Ready()
         {
-            _backdrop = new PlaqueBackdrop(this, _crimson);
+            _backdrop = new PlaqueBackdrop(this, _tex, _crimson);
             AddChild(_backdrop);
             MouseEntered += () => _backdrop.QueueRedraw();
             MouseExited += () => _backdrop.QueueRedraw();
@@ -441,72 +447,76 @@ public partial class TopRightMenuWidget : Control
             Resized += () => _backdrop.QueueRedraw();
         }
 
-        // 绘制在 Button 文字之下的古铜双线框与四角铆钉底衬。
+        // 绘制在 Button 文字之下的实绘玄铁雕花贴图与 11 点钟外投影/悬停辉光。
         private sealed partial class PlaqueBackdrop : Control
         {
-            private readonly BronzePlaqueButton _owner;
+            private readonly ForgedPlaqueButton _owner;
+            private readonly Texture2D _tex;
             private readonly bool _crimson;
 
             // 初始化底层绘制控件并铺满父按钮。
-            public PlaqueBackdrop(BronzePlaqueButton owner, bool crimson)
+            public PlaqueBackdrop(ForgedPlaqueButton owner, Texture2D tex, bool crimson)
             {
                 _owner = owner;
+                _tex = tex;
                 _crimson = crimson;
                 ShowBehindParent = true;
                 MouseFilter = MouseFilterEnum.Ignore;
                 SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
             }
 
-            // 绘制带上下明暗层次、双层古铜框与四角铜铆钉的立体牌匾底衬。
+            // 绘制实绘玄铁雕花牌匾、外投影与悬停/按下微光反馈。
             public override void _Draw()
             {
                 Rect2 r = new(Vector2.Zero, Size);
                 bool hovered = _owner.IsHovered();
                 bool pressed = _owner.ButtonPressed;
+                bool disabled = _owner.Disabled;
 
-                Color topCol = _crimson
-                    ? (pressed ? new Color(0.20f, 0.06f, 0.05f, 0.96f) : hovered ? new Color(0.38f, 0.12f, 0.09f, 0.96f) : new Color(0.28f, 0.085f, 0.07f, 0.94f))
-                    : (pressed ? new Color(0.08f, 0.07f, 0.06f, 0.96f) : hovered ? new Color(0.19f, 0.16f, 0.12f, 0.95f) : new Color(0.13f, 0.115f, 0.098f, 0.93f));
-                Color botCol = _crimson
-                    ? new Color(0.12f, 0.045f, 0.04f, 0.96f)
-                    : new Color(0.06f, 0.058f, 0.062f, 0.96f);
+                DrawRect(new Rect2(r.Position + new Vector2(2f, 3f), r.Size), H.DropShadowOuter, true);
 
-                DrawRect(new Rect2(0f, 0f, r.Size.X, r.Size.Y * 0.52f), topCol, true);
-                DrawRect(new Rect2(0f, r.Size.Y * 0.52f, r.Size.X, r.Size.Y * 0.48f), botCol, true);
+                Color tint = disabled
+                    ? new Color(0.55f, 0.52f, 0.50f, 0.85f)
+                    : pressed
+                        ? new Color(0.82f, 0.78f, 0.72f, 1f)
+                        : hovered
+                            ? new Color(1.16f, 1.11f, 1.02f, 1f)
+                            : Colors.White;
 
-                Color outerBorder = hovered || pressed ? H.BronzeBright : new Color(0.81f, 0.67f, 0.40f, 0.95f);
-                Color innerBorder = new(0.96f, 0.88f, 0.64f, hovered ? 0.58f : 0.36f);
-                DrawRect(r, outerBorder, false, 1.8f);
-                DrawRect(r.Grow(-3f), innerBorder, false, 1.0f);
-
-                Color rivet = hovered ? H.GoldHighlight : new Color(0.88f, 0.74f, 0.46f, 0.90f);
-                float pad = 5f;
-                float sz = 2.6f;
-                DrawRect(new Rect2(pad, pad, sz, sz), rivet, true);
-                DrawRect(new Rect2(r.Size.X - pad - sz, pad, sz, sz), rivet, true);
-                DrawRect(new Rect2(pad, r.Size.Y - pad - sz, sz, sz), rivet, true);
-                DrawRect(new Rect2(r.Size.X - pad - sz, r.Size.Y - pad - sz, sz, sz), rivet, true);
+                if (_tex != null)
+                {
+                    Rect2 drawRect = pressed ? new Rect2(r.Position + new Vector2(0f, 1f), r.Size) : r;
+                    DrawTextureRect(_tex, drawRect, false, tint);
+                }
+                else
+                {
+                    DrawRect(r, _crimson ? H.CrimsonDark : H.ForgedIronDark, true);
+                    DrawRect(r, H.BronzeBorder, false, 1.6f);
+                }
             }
         }
     }
 
-    // 创建居中军帐系统窗与行囊窗的古风玄黑暗金面板样式。
+    // 创建居中军帐系统窗与随身行囊窗的古风玄铁重框 + 素笺温润内衬面板样式。
     private static StyleBoxFlat CreatePcPanelStyle() => new()
     {
-        BgColor = new Color(0.055f, 0.050f, 0.048f, 0.95f),
+        BgColor = H.ModalParchmentBg,
         BorderColor = H.BronzeBorder,
-        BorderWidthLeft = 2,
-        BorderWidthRight = 2,
-        BorderWidthTop = 2,
-        BorderWidthBottom = 2,
-        ContentMarginLeft = 14,
-        ContentMarginRight = 14,
-        ContentMarginTop = 14,
-        ContentMarginBottom = 14,
-        CornerRadiusTopLeft = 2,
-        CornerRadiusTopRight = 2,
-        CornerRadiusBottomLeft = 2,
-        CornerRadiusBottomRight = 2
+        BorderWidthLeft = 3,
+        BorderWidthRight = 3,
+        BorderWidthTop = 3,
+        BorderWidthBottom = 3,
+        ContentMarginLeft = 16,
+        ContentMarginRight = 16,
+        ContentMarginTop = 16,
+        ContentMarginBottom = 16,
+        CornerRadiusTopLeft = 4,
+        CornerRadiusTopRight = 4,
+        CornerRadiusBottomLeft = 4,
+        CornerRadiusBottomRight = 4,
+        ShadowColor = H.DropShadowOuter,
+        ShadowSize = 8,
+        ShadowOffset = new Vector2(4f, 6f)
     };
 
     // 内部无框水墨连击与击破绘制子控件。

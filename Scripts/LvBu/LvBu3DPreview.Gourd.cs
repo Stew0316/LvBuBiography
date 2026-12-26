@@ -51,7 +51,8 @@ public partial class LvBu3DPreview
     private void UpdateGourdHud()
     {
         if (_gourdButton==null) return;
-        float target=(float)_actor.GourdCharges/G.Capacity;
+        int cap=Mathf.Max(1,_actor.GourdCapacity);
+        float target=(float)_actor.GourdCharges/cap;
         float delta=_paused?0:(float)GetPhysicsProcessDeltaTime()*(_slow?LvBuCourtyard.SlowRate:CharacterDefaults.Unit);
         if (_gourdOwner!=_actor)
         {
@@ -112,7 +113,7 @@ public partial class LvBu3DPreview
         _gourdMaterial.SetShaderParameter(G.MotionParameter,_gourdMotion);
         _gourdMaterial.SetShaderParameter(G.LevelParameter,_gourdLevel);
         _gourdButton.Disabled=_paused || !_actor.CanDrink;
-        _gourdCount.Text=Localization.Format(L.GourdCount,_actor.GourdCharges,G.Capacity);
+        _gourdCount.Text=Localization.Format(L.GourdCount,_actor.GourdCharges,cap);
         _gourdState.Text=Localization.Tr(_actor.IsDrinking?L.GourdDrinking:_actor.GourdCharges<=0?L.GourdEmpty:_actor.Health>=_actor.EffectiveMaxHealth?L.GourdFull:_paused || !_actor.CanDrink?L.GourdBusy:L.GourdReady);
         _gourdHealth.Text=Localization.Format(L.GourdHealth,Mathf.Ceil(_gourdShownHealth),_actor.EffectiveMaxHealth);
         _gourdPosture.Visible=_actor.MaxPosture>0;

@@ -4,7 +4,7 @@ using E = LvBuBiography.EnvironmentSettings;
 
 namespace LvBuBiography;
 
-// 左下角可复用古风青铜回纹八角战场小地图组件：顶沿仅显示「城池 - 相对太守府八方位」地理坐标 + 实时地形等高线 + 方案 A 战争阴影 + 火盆与敌我标点。
+// 左下角可复用玄铁青铜八角战场小地图组件（方案 1 风格）：顶沿玄铁雕花地理铭牌（仅显示「城池 - 相对太守府八方位」）+ 实时地形等高线 + 方案 A 战争阴影 + 火盆与敌我标点。
 public partial class BattleMinimapWidget : Control
 {
     private const int MapTexSize = 112;
@@ -12,9 +12,10 @@ public partial class BattleMinimapWidget : Control
     private const float FogUpdateInterval = 0.12f;
 
     private CombatHudContext _ctx;
+    private Control _nameplateHost;
     private Label _locationLabel;
     private Control _mapCanvas;
-    private Texture2D _frameTex;
+    private Texture2D _frameTex, _plaqueTex;
     private Image _terrainImage, _fogImage;
     private ImageTexture _terrainTex, _fogTex;
     private TerrainBiome _cachedBiome = (TerrainBiome)(-1);
@@ -23,40 +24,50 @@ public partial class BattleMinimapWidget : Control
 
     public string CurrentLocationText => _locationLabel?.Text ?? string.Empty;
 
-    // 初始化左下角锚点、顶沿「城池 - 方位」地理文字与下方 1:1 青铜八角小地图画布。
+    // 初始化左下角锚点、顶沿玄铁雕花地理铭牌与下方八角青铜小地图画布。
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Ignore;
         _frameTex = H.LoadHudTexture(H.TexMinimapFrame);
+        _plaqueTex = H.LoadHudTexture(H.TexIronMenuPlaque);
 
-        float totalHeight = H.MinimapSize + H.MinimapCaptionHeight + 6f;
+        float totalHeight = H.MinimapSize + H.MinimapCaptionHeight + 2f;
         AnchorLeft = 0f;
         AnchorTop = 1f;
         AnchorRight = 0f;
         AnchorBottom = 1f;
         OffsetLeft = H.MinimapLeft;
-        OffsetRight = H.MinimapLeft + H.MinimapSize + 20f;
+        OffsetRight = H.MinimapLeft + H.MinimapSize + 12f;
         OffsetTop = -H.MinimapBottom - totalHeight;
         OffsetBottom = -H.MinimapBottom;
 
-        // 顶沿极简无框地理方位文字（如「并州 - 西南侧」「演武院 - 中庭」），不显示昼夜/生态/天气等调试字样。
-        _locationLabel = new Label
+        // 顶沿玄铁雕花地理铭牌（如「并州 - 西南侧」「演武院 - 中庭」，不显示昼夜/生态/天气等调试字样）。
+        float plaqueW = 132f;
+        _nameplateHost = new NameplateBackdrop(this)
         {
-            Position = new Vector2(0f, 0f),
-            Size = new Vector2(H.MinimapSize, H.MinimapCaptionHeight),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Theme = Localization.CreateTheme(H.MinimapCaptionFont + 1),
+            Position = new Vector2((H.MinimapSize - plaqueW) * 0.5f, 0f),
+            Size = new Vector2(plaqueW, H.MinimapCaptionHeight),
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _locationLabel.AddThemeColorOverride("font_color", new Color(0.98f, 0.94f, 0.81f, 1.0f));
-        _locationLabel.AddThemeConstantOverride("outline_size", 4);
-        _locationLabel.AddThemeColorOverride("font_outline_color", new Color(0.03f, 0.025f, 0.02f, 0.95f));
-        AddChild(_locationLabel);
+        AddChild(_nameplateHost);
+
+        _locationLabel = new Label
+        {
+            Position = Vector2.Zero,
+            Size = new Vector2(plaqueW, H.MinimapCaptionHeight),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Theme = H.CreateSongtiTheme(H.MinimapCaptionFont),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _locationLabel.AddThemeColorOverride("font_color", H.IvoryText);
+        _locationLabel.AddThemeConstantOverride("outline_size", 3);
+        _locationLabel.AddThemeColorOverride("font_outline_color", new Color(0.02f, 0.02f, 0.02f, 0.96f));
+        _nameplateHost.AddChild(_locationLabel);
 
         _mapCanvas = new MinimapOctagonCanvas(this)
         {
-            Position = new Vector2(0f, H.MinimapCaptionHeight + 4f),
+            Position = new Vector2(0f, H.MinimapCaptionHeight - 2f),
             Size = new Vector2(H.MinimapSize, H.MinimapSize),
             MouseFilter = MouseFilterEnum.Ignore
         };
@@ -110,7 +121,7 @@ public partial class BattleMinimapWidget : Control
         _locationLabel.Text = region.FormatLocation(pos);
     }
 
-    // 仅在生态或昼夜切换时烘焙古风羊皮舆图风格地形、等高线、泥土古道与演武院城墙底图。
+    // 仅在生态或昼夜切换时烘焙古风舆图风格地形、等高线、泥土古道与演武院城墙底图。
     private void RebuildTerrainTextureIfNeeded()
     {
         var env = _ctx?.GetEnvironment?.Invoke();
@@ -249,11 +260,14 @@ public partial class BattleMinimapWidget : Control
         return new Vector2(u * size, v * size);
     }
 
-    // 绘制舆图底图、战争阴影、火盆光点、敌我标点与顶层 1:1 古铜回纹八角金属外框。
+    // 绘制小地图外投影、舆图底图、战争阴影、火盆光点、敌我标点与顶层青铜回纹八角外框。
     private void DrawOctagonMap(Control canvas)
     {
         float s = H.MinimapSize;
         Rect2 fullRect = new(Vector2.Zero, new Vector2(s, s));
+
+        // 11 点钟外投影（右下偏移柔和暗影）
+        canvas.DrawCircle(new Vector2(s * 0.5f + 3f, s * 0.5f + 4f), s * 0.46f, H.DropShadowOuter);
 
         if (_terrainTex != null) canvas.DrawTextureRect(_terrainTex, fullRect, false);
         if (_fogTex != null) canvas.DrawTextureRect(_fogTex, fullRect, false);
@@ -325,6 +339,26 @@ public partial class BattleMinimapWidget : Control
 
         if (_frameTex != null)
             canvas.DrawTextureRect(_frameTex, fullRect, false);
+    }
+
+    // 顶沿玄铁雕花地理铭牌背景绘制子控件。
+    private sealed partial class NameplateBackdrop : Control
+    {
+        private readonly BattleMinimapWidget _owner;
+
+        // 绑定宿主小地图组件。
+        public NameplateBackdrop(BattleMinimapWidget owner) => _owner = owner;
+
+        // 使用方案 1 实绘玄铁雕花牌匾贴图承托地理方位文字。
+        public override void _Draw()
+        {
+            Rect2 r = new(Vector2.Zero, Size);
+            DrawRect(new Rect2(r.Position + new Vector2(2f, 3f), r.Size), H.DropShadowOuter, true);
+            if (_owner._plaqueTex != null)
+                DrawTextureRect(_owner._plaqueTex, r, false);
+            else
+                DrawRect(r, H.ForgedIronDark, true);
+        }
     }
 
     // 内部八角地图绘制子控件。

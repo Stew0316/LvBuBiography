@@ -1,14 +1,13 @@
 using Godot;
+using System.Collections.Generic;
 using H = LvBuBiography.CombatHudSettings;
 using L = LvBuBiography.LocalizationKeys;
 
 namespace LvBuBiography;
 
-// 中下方可复用战斗操作台组件（方案 8「汉弓弧形战阵阵盘」）：打破平直底栏，以青铜双弧弓脊串联左侧消耗品圆槽、弧顶三大主动技能圆槽与右侧破框武神大圆印。
+// 中下方可复用战斗操作台组件：最左侧双龙玄铁圆座（赤焰龙髓炉 + 游动精细五爪金龙按比例黯淡 + 剧情可扩展动态红心刻度珠，无 H 与数字文本）+ 左物品槽 + 中枢同高阵风飘扬「漢」字战旗 + 右可伸缩多技能槽（360° 顺时针无数字冷却遮罩）+ 末尾武神与右月牙戟尖。
 public partial class ActionBarWidget : Control
 {
-    private const int ArcSamples = 36;
-
     private readonly struct SkillSlotData
     {
         public string SkillId { get; init; }
@@ -19,121 +18,253 @@ public partial class ActionBarWidget : Control
     }
 
     private CombatHudContext _ctx;
-    private Font _font;
+    private Font _songtiFont, _numFont;
     private Control _gourdHost;
-    private Texture2D _ultimateTex, _tonicRoundTex, _wineRoundTex;
+    private TextureRect _hanBannerRect;
+    private ShaderMaterial _hanBannerMat;
+    private ShaderMaterial _dragonOrbMat;
+    private DragonRingOverlay _dragonOverlay;
+
+    // 方案 3「赤焰龙髓漩涡星核」持续稳健慢旋状态（每秒数度连续顺旋，饮用时略加速激荡）。
+    private float _vortexAngleRad;
+    private float _vortexSipBoostDeg;
+    private float _prevOrbFill = 1.0f;
+
+    private Texture2D _dragonRingTex, _hanBannerTex, _wingRightTex, _slotFrameTex, _railTex;
+    private Texture2D _ultimateTex, _tonicTex, _wineTex;
+
     private float _clock;
+    private int _layoutItemCount = -1;
+    private int _layoutSkillCount = -1;
+    private float _cachedViewportWidth = -1f;
+    private float _totalWidth;
 
-    private Vector2 _gourdCenter;
-    private readonly Vector2[] _itemCenters = new Vector2[2];
-    private readonly Vector2[] _skillCenters = new Vector2[3];
-    private readonly float[] _skillRadii = { H.SkillOrbRadius, H.SkillApexOrbRadius, H.SkillOrbRadius };
-    private Vector2 _ultCenter;
-    private Vector2 _claspCenter;
-    private Vector2[] _arcSpinePoints;
-    private Vector2[] _arcStringPoints;
+    private Rect2 _railRect, _rightWingRect, _dragonRingRect, _bannerBounds;
+    private Vector2 _orbCenter, _ultCenter;
+    private Rect2[] _itemRects = System.Array.Empty<Rect2>();
+    private Rect2[] _skillRects = System.Array.Empty<Rect2>();
 
-    // 初始化中下方汉弓弧形锚点、7 个沿弧分布的圆槽中心坐标与药葫芦宿主容器。
+    // 初始化模块化玄铁雕花贴图、五爪金龙着色器贴图、同高阵风飘扬「漢」字小旗与顶层双龙圆环覆层。
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Pass;
-        _font = Localization.CreateTheme(H.SlotNameFont).DefaultFont;
+        _songtiFont = H.GetSongtiFont();
+        _numFont = H.GetSerifNumberFont();
+
+        _dragonRingTex = H.LoadHudTexture(H.TexIronDragonGourdRing);
+        _hanBannerTex = H.LoadHudTexture(H.TexIronHanBanner);
+        _wingRightTex = H.LoadHudTexture(H.TexIronHalberdWingRight);
+        _slotFrameTex = H.LoadHudTexture(H.TexIronSlotFrame);
+        _railTex = H.LoadHudTexture(H.TexIronActionBarRail);
         _ultimateTex = H.LoadHudTexture(H.TexUltimateWarGod);
-        _tonicRoundTex = H.LoadHudTexture(H.TexItemTonicRound);
-        _wineRoundTex = H.LoadHudTexture(H.TexItemWineRound);
+        _tonicTex = H.LoadHudTexture(H.TexItemTonic);
+        _wineTex = H.LoadHudTexture(H.TexItemWine);
 
         AnchorLeft = 0.5f;
         AnchorRight = 0.5f;
         AnchorTop = 1f;
         AnchorBottom = 1f;
-        OffsetLeft = -H.ActionBarWidth * 0.5f;
-        OffsetRight = H.ActionBarWidth * 0.5f;
         OffsetTop = -H.ActionBarBottom - H.ActionBarHeight;
         OffsetBottom = -H.ActionBarBottom;
 
-        // 计算 7 个圆槽沿汉弓浅弧的精确中心坐标（3 个主动技坐镇弧顶，左侧消耗品与右侧大招顺弓臂自然轻落）。
-        float[] xs = { 74f, 140f, 206f, 294f, 366f, 438f, 526f };
-        float[] yOffsets = { 18f, 10f, 4f, -4f, -7f, -4f, 4f };
-        _gourdCenter = new Vector2(xs[0], H.BowArcBaseY + yOffsets[0]);
-        _itemCenters[0] = new Vector2(xs[1], H.BowArcBaseY + yOffsets[1]);
-        _itemCenters[1] = new Vector2(xs[2], H.BowArcBaseY + yOffsets[2]);
-        _skillCenters[0] = new Vector2(xs[3], H.BowArcBaseY + yOffsets[3]);
-        _skillCenters[1] = new Vector2(xs[4], H.BowArcBaseY + yOffsets[4]);
-        _skillCenters[2] = new Vector2(xs[5], H.BowArcBaseY + yOffsets[5]);
-        _ultCenter = new Vector2(xs[6], H.BowArcBaseY + yOffsets[6]);
-        _claspCenter = new Vector2((xs[2] + xs[3]) * 0.5f, SampleBowY((xs[2] + xs[3]) * 0.5f));
+        // 1. 最左侧赤焰龙髓漩涡圆球宿主（直接挂载原生回复按钮并切换至 DragonMarrowOrb.gdshader）。
+        _gourdHost = new Control { MouseFilter = MouseFilterEnum.Ignore };
+        AddChild(_gourdHost);
 
-        BuildBowArcGeometry();
-
-        float gourdBox = H.GourdOrbRadius * 1.72f;
-        _gourdHost = new Control
+        // 2. 中枢同高小巧战火「漢」字战旗（独立阵风飘扬着色器，常态微风、每隔数秒一阵战风吹拂）。
+        _hanBannerRect = new TextureRect
         {
-            Position = _gourdCenter - new Vector2(gourdBox * 0.5f, gourdBox * 0.5f),
-            Size = new Vector2(gourdBox, gourdBox),
+            Texture = _hanBannerTex,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        AddChild(_gourdHost);
+        var bannerShader = GD.Load<Shader>(H.ShaderHanBanner);
+        if (bannerShader != null)
+        {
+            _hanBannerMat = new ShaderMaterial { Shader = bannerShader };
+            _hanBannerRect.Material = _hanBannerMat;
+        }
+        AddChild(_hanBannerRect);
+
+        // 3. 顶层双龙玄铁圆环与动态红心刻度珠覆层（盖于液球外沿，不拦截点击）。
+        _dragonOverlay = new DragonRingOverlay(this) { MouseFilter = MouseFilterEnum.Ignore };
+        _dragonOverlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(_dragonOverlay);
+
+        RebuildLayout(H.QuickItems.Length, 3);
     }
 
-    // 预采样汉弓青铜主脊弧线与下方伴随细金弓弦折线。
-    private void BuildBowArcGeometry()
+    // 按当前物品数与技能数自适应计算最左双龙金龙炉、物品槽、中枢同高「漢」旗、技能槽、武神圆印与右月牙戟尖的位置，且永不触碰左下小地图。
+    private void RebuildLayout(int itemCount, int skillCount)
     {
-        float xStart = 28f;
-        float xEnd = H.ActionBarWidth - 24f;
-        _arcSpinePoints = new Vector2[ArcSamples + 1];
-        _arcStringPoints = new Vector2[ArcSamples + 1];
-        for (int i = 0; i <= ArcSamples; i++)
+        float viewportW = GetViewportRect().Size.X;
+        if (viewportW < 640f) viewportW = 1280f;
+        if (itemCount == _layoutItemCount && skillCount == _layoutSkillCount && Mathf.Abs(viewportW - _cachedViewportWidth) < 2f)
+            return;
+
+        _layoutItemCount = itemCount;
+        _layoutSkillCount = skillCount;
+        _cachedViewportWidth = viewportW;
+
+        float railY = H.ActionBarRailY;
+        float railH = H.ActionBarRailHeight;
+        float railMidY = railY + railH * 0.5f;
+
+        // 1. 最左侧双龙玄铁圆座中心与精确镂空对齐矩形。
+        _orbCenter = new Vector2(H.OrbLeftMargin, railMidY - 4f);
+        float ringW = H.GourdHoleDiameter / H.DragonRingHoleDiameterU;
+        float ringH = ringW / H.DragonRingAspect;
+        _dragonRingRect = new Rect2(
+            _orbCenter.X - ringW * H.DragonRingHoleCenterU,
+            _orbCenter.Y - ringH * H.DragonRingHoleCenterV,
+            ringW,
+            ringH);
+
+        // 2. 从双龙圆座右肩贯通延伸的一体锻铁底轨：为右侧龙身留出清爽肩距（不遮挡 1 号物品图标），依次排布左物品槽 -> 中枢同高「漢」旗 -> 右多技能槽 -> 末尾武神。
+        float railX = _orbCenter.X + H.OrbToRailOverlap;
+        float curX = railX + H.OrbRightSlotClearance;
+
+        _itemRects = new Rect2[itemCount];
+        float itemY = railY + (railH - H.ItemSlotSize) * 0.5f - 2f;
+        for (int i = 0; i < itemCount; i++)
         {
-            float t = (float)i / ArcSamples;
-            float x = Mathf.Lerp(xStart, xEnd, t);
-            float y = SampleBowY(x);
-            _arcSpinePoints[i] = new Vector2(x, y);
-            _arcStringPoints[i] = new Vector2(x, y + 9.5f);
+            _itemRects[i] = new Rect2(curX, itemY, H.ItemSlotSize, H.ItemSlotSize);
+            curX += H.ItemSlotSize + (i < itemCount - 1 ? H.SlotGap : 0f);
+        }
+
+        // 中枢同高战火「漢」字小旗（高度与锻铁底轨完全一致）。
+        curX += 10f;
+        float bannerX = curX + (H.HanBannerSlotWidth - H.HanBannerWidth) * 0.5f;
+        _bannerBounds = new Rect2(bannerX, railY - 2f, H.HanBannerWidth, H.HanBannerHeight);
+        if (_hanBannerRect != null)
+        {
+            _hanBannerRect.Position = _bannerBounds.Position;
+            _hanBannerRect.Size = _bannerBounds.Size;
+        }
+        curX += H.HanBannerSlotWidth + 10f;
+
+        _skillRects = new Rect2[skillCount];
+        float skillY = railY + (railH - H.SkillSlotSize) * 0.5f - 2f;
+        for (int i = 0; i < skillCount; i++)
+        {
+            _skillRects[i] = new Rect2(curX, skillY, H.SkillSlotSize, H.SkillSlotSize);
+            curX += H.SkillSlotSize + (i < skillCount - 1 ? H.SlotGap : 0f);
+        }
+
+        curX += 11f;
+        _ultCenter = new Vector2(curX + H.UltimateOrbRadius, railMidY - 4f);
+        float railEndX = _ultCenter.X + H.UltimateOrbRadius + H.RailWingPadding;
+        _railRect = new Rect2(railX, railY, railEndX - railX, railH);
+
+        _rightWingRect = new Rect2(_railRect.End.X - H.WingBracketOverlap, railMidY - H.WingFinialHeight * 0.5f, H.WingFinialWidth, H.WingFinialHeight);
+        _totalWidth = _rightWingRect.End.X;
+
+        // 整体水平居中；并保留与左下角八角小地图的清爽草地间距。
+        float centeredLeft = -_totalWidth * 0.5f;
+        float minLeftEdge = H.MinimapLeft + H.MinimapSize + H.MinimapSafeGap;
+        float actualLeftPx = viewportW * 0.5f + centeredLeft;
+        float shiftX = actualLeftPx < minLeftEdge ? (minLeftEdge - actualLeftPx) : 0f;
+        OffsetLeft = centeredLeft + shiftX;
+        OffsetRight = centeredLeft + _totalWidth + shiftX;
+
+        if (_gourdHost != null)
+        {
+            float orbDiam = H.GourdHoleDiameter + 2f;
+            _gourdHost.Position = _orbCenter - new Vector2(orbDiam * 0.5f, orbDiam * 0.5f);
+            _gourdHost.Size = new Vector2(orbDiam, orbDiam);
         }
     }
 
-    // 按水平像素 X 计算汉弓弧线对应的 Y 坐标（中段弧顶略抬、两端自然垂落）。
-    private static float SampleBowY(float x)
-    {
-        float t = Mathf.Clamp((x - 28f) / (H.ActionBarWidth - 52f), 0f, 1f);
-        float d = t - H.BowArcPeakT;
-        return (H.BowArcBaseY - 8f) + 4.0f * d * d * H.BowArcDrop;
-    }
-
-    // 绑定战斗 HUD 上下文并将演武场实时药液晃动葫芦按钮挂入左侧圆槽。
+    // 绑定战斗 HUD 上下文并将回复按钮升级为满圆赤焰五爪金龙龙髓着色器挂入最左侧双龙圆座。
     public void Bind(CombatHudContext context)
     {
         _ctx = context;
-        AttachGourdButton(context?.GourdButton);
+        var actor = _ctx?.GetActor?.Invoke();
+        int itemCount = _ctx?.QuickItems?.Length ?? H.QuickItems.Length;
+        int skillCount = actor != null ? ResolveActiveSkills(actor).Length : 3;
+        RebuildLayout(itemCount, skillCount);
+        AttachDragonOrbButton(context?.GourdButton);
         QueueRedraw();
+        _dragonOverlay?.QueueRedraw();
     }
 
-    // 将真实药葫芦 TextureButton（保留 Gourd.gdshader 液面动画与点击事件）移入弧左葫芦圆槽。
-    private void AttachGourdButton(TextureButton gourdButton)
+    // 将原生回复 TextureButton 移入最左侧双龙圆座并原地切换为 DragonMarrowOrb.gdshader（无缝继承 fill_level/wave_time/motion_strength/drink_age）。
+    private void AttachDragonOrbButton(TextureButton orbButton)
     {
-        if (gourdButton == null || _gourdHost == null) return;
-        if (gourdButton.GetParent() != _gourdHost)
-            gourdButton.Reparent(_gourdHost, false);
-        gourdButton.AnchorLeft = 0f;
-        gourdButton.AnchorTop = 0f;
-        gourdButton.AnchorRight = 1f;
-        gourdButton.AnchorBottom = 1f;
-        gourdButton.OffsetLeft = 0f;
-        gourdButton.OffsetTop = 0f;
-        gourdButton.OffsetRight = 0f;
-        gourdButton.OffsetBottom = 0f;
-        gourdButton.CustomMinimumSize = new Vector2(40f, 44f);
-        gourdButton.Visible = true;
+        if (orbButton == null || _gourdHost == null) return;
+        if (orbButton.GetParent() != _gourdHost)
+            orbButton.Reparent(_gourdHost, false);
+        orbButton.AnchorLeft = 0f;
+        orbButton.AnchorTop = 0f;
+        orbButton.AnchorRight = 1f;
+        orbButton.AnchorBottom = 1f;
+        orbButton.OffsetLeft = 0f;
+        orbButton.OffsetTop = 0f;
+        orbButton.OffsetRight = 0f;
+        orbButton.OffsetBottom = 0f;
+        orbButton.CustomMinimumSize = new Vector2(H.GourdHoleDiameter, H.GourdHoleDiameter);
+        orbButton.TextureNormal = H.GetWhiteSquareTexture();
+        orbButton.StretchMode = TextureButton.StretchModeEnum.Scale;
+        orbButton.Visible = true;
+
+        var orbShader = GD.Load<Shader>(H.ShaderDragonMarrowOrb);
+        if (orbShader != null)
+        {
+            if (orbButton.Material is not ShaderMaterial mat)
+            {
+                mat = new ShaderMaterial();
+                orbButton.Material = mat;
+            }
+            mat.Shader = orbShader;
+            _dragonOrbMat = mat;
+            var vortexTex = H.LoadHudTexture(H.TexOrbVortexScheme3);
+            if (vortexTex != null)
+                mat.SetShaderParameter("vortex_tex", vortexTex);
+            mat.SetShaderParameter("vortex_angle", _vortexAngleRad);
+        }
     }
 
-    // 推进大招发光脉冲与冷却重绘。
+    // 推进方案 3 赤焰龙髓漩涡星核的持续稳健旋转（每秒旋转数度，暂停或空瓶时静止，饮用瞬间短暂加速激荡）。
+    private void AdvanceVortexRotation(float delta, CharacterActor actor)
+    {
+        if (_dragonOrbMat == null) return;
+        float fill = actor != null
+            ? Mathf.Clamp((float)actor.GourdCharges / Mathf.Max(1, actor.GourdCapacity), 0f, 1f)
+            : 1f;
+        bool paused = _ctx?.IsPaused?.Invoke() == true;
+
+        if (fill < _prevOrbFill - 0.01f && fill > 0.005f)
+            _vortexSipBoostDeg = H.VortexSipSpinBoostDegPerSec;
+        _prevOrbFill = fill;
+
+        if (!paused && delta > 0f && fill > 0.005f)
+        {
+            float degPerSec = H.VortexRotationDegPerSec + _vortexSipBoostDeg;
+            _vortexAngleRad = Mathf.PosMod(_vortexAngleRad + Mathf.DegToRad(degPerSec * delta), Mathf.Tau);
+            if (_vortexSipBoostDeg > 0.01f)
+                _vortexSipBoostDeg = Mathf.Max(0f, _vortexSipBoostDeg - H.VortexSipSpinBoostDegPerSec * H.VortexSipSpinDecayRate * delta);
+        }
+
+        _dragonOrbMat.SetShaderParameter("vortex_angle", _vortexAngleRad);
+    }
+
+    // 推进大招发光、战火「漢」旗阵风时钟、赤焰龙髓漩涡微旋脉动、动态槽位数布局与重绘。
     public void Advance(float delta)
     {
         _clock += delta;
+        _hanBannerMat?.SetShaderParameter("banner_time", _clock);
+
+        var actor = _ctx?.GetActor?.Invoke();
+        AdvanceVortexRotation(delta, actor);
+        if (actor != null)
+            RebuildLayout(_ctx.QuickItems.Length, ResolveActiveSkills(actor).Length);
+
         QueueRedraw();
+        _dragonOverlay?.QueueRedraw();
     }
 
-    // 处理各圆形槽位的鼠标点击触发，非槽位空白区域完全透传至 3D 战场。
+    // 处理物品槽、技能槽与武神圆印的鼠标点击，空白区域透传至 3D 战场（最左金龙球由原生回复按钮直接响应点击）。
     public override void _GuiInput(InputEvent input)
     {
         if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } click)
@@ -142,9 +273,9 @@ public partial class ActionBarWidget : Control
         var actor = _ctx?.GetActor?.Invoke();
         if (actor == null) return;
 
-        for (int i = 0; i < _itemCenters.Length; i++)
+        for (int i = 0; i < _itemRects.Length; i++)
         {
-            if (pos.DistanceTo(_itemCenters[i]) <= H.ItemOrbRadius + 3f)
+            if (_itemRects[i].HasPoint(pos))
             {
                 if (_ctx.IsPaused?.Invoke() != true && i < _ctx.QuickItems.Length)
                     _ctx.QuickItems[i].TryUse(actor);
@@ -153,13 +284,13 @@ public partial class ActionBarWidget : Control
             }
         }
 
-        var slots = ResolveActiveSkills(actor);
-        for (int i = 0; i < _skillCenters.Length; i++)
+        var skills = ResolveActiveSkills(actor);
+        for (int i = 0; i < _skillRects.Length && i < skills.Length; i++)
         {
-            if (pos.DistanceTo(_skillCenters[i]) <= _skillRadii[i] + 3f)
+            if (_skillRects[i].HasPoint(pos))
             {
-                if (slots[i].IsSpecialSlot) _ctx.OnUseSpecialSkill?.Invoke();
-                else if (!string.IsNullOrEmpty(slots[i].SkillId)) _ctx.OnUseSkill?.Invoke(slots[i].SkillId);
+                if (skills[i].IsSpecialSlot) _ctx.OnUseSpecialSkill?.Invoke();
+                else if (!string.IsNullOrEmpty(skills[i].SkillId)) _ctx.OnUseSkill?.Invoke(skills[i].SkillId);
                 AcceptEvent();
                 return;
             }
@@ -172,7 +303,7 @@ public partial class ActionBarWidget : Control
         }
     }
 
-    // 按当前操控武将与战前 Q 绝技返回 3 个主动冷却技能圆槽的高清圆形贴图配置。
+    // 按当前操控武将返回主动冷却技能列表（支持未来任意武将自由扩展至 4~6+ 个主动技能）。
     private static SkillSlotData[] ResolveActiveSkills(CharacterActor actor)
     {
         if (actor.Definition.HasWarGodUltimate)
@@ -180,183 +311,245 @@ public partial class ActionBarWidget : Control
             bool isEarthshaker = actor.ActiveSpecialSkillId == LvBuSkillSettings.EarthshakerId;
             return new[]
             {
-                new SkillSlotData { SkillId = LvBuSkillSettings.SweepId, KeyLabel = "C", ShortNameKey = L.HudSkillShortSweep, IconPath = H.TexSkillSweepRound },
-                new SkillSlotData { SkillId = LvBuSkillSettings.DashId, KeyLabel = "E", ShortNameKey = L.HudSkillShortDash, IconPath = H.TexSkillDashRound },
-                new SkillSlotData { SkillId = actor.ActiveSpecialSkillId, KeyLabel = "Q", ShortNameKey = isEarthshaker ? L.HudSkillShortEarthshaker : L.HudSkillShortThunder, IconPath = isEarthshaker ? H.TexSkillEarthshakerRound : H.TexSkillThunderRound, IsSpecialSlot = true }
+                new SkillSlotData { SkillId = LvBuSkillSettings.SweepId, KeyLabel = "C", ShortNameKey = L.HudSkillShortSweep, IconPath = H.TexSkillSweep },
+                new SkillSlotData { SkillId = LvBuSkillSettings.DashId, KeyLabel = "E", ShortNameKey = L.HudSkillShortDash, IconPath = H.TexSkillDash },
+                new SkillSlotData { SkillId = actor.ActiveSpecialSkillId, KeyLabel = "Q", ShortNameKey = isEarthshaker ? L.HudSkillShortEarthshaker : L.HudSkillShortThunder, IconPath = isEarthshaker ? H.TexSkillEarthshaker : H.TexSkillThunder, IsSpecialSlot = true }
             };
         }
         if (actor.Definition.UltimateSkill == WeiYanUltimateSettings.SkillId)
         {
             return new[]
             {
-                new SkillSlotData { SkillId = WeiYanSkillSettings.TurnSlashId, KeyLabel = "C", ShortNameKey = L.HudSkillShortTurnSlash, IconPath = H.TexSkillWeiYanRound },
-                new SkillSlotData { SkillId = WeiYanSkillSettings.GroundCleaveId, KeyLabel = "E", ShortNameKey = L.HudSkillShortGroundCleave, IconPath = H.TexSkillEarthshakerRound },
-                new SkillSlotData { SkillId = actor.ActiveSpecialSkillId, KeyLabel = "Q", ShortNameKey = L.HudSkillShortBladeWave, IconPath = H.TexSkillWeiYanRound, IsSpecialSlot = true }
+                new SkillSlotData { SkillId = WeiYanSkillSettings.TurnSlashId, KeyLabel = "C", ShortNameKey = L.HudSkillShortTurnSlash, IconPath = H.TexSkillWeiYan },
+                new SkillSlotData { SkillId = WeiYanSkillSettings.GroundCleaveId, KeyLabel = "E", ShortNameKey = L.HudSkillShortGroundCleave, IconPath = H.TexSkillEarthshaker },
+                new SkillSlotData { SkillId = actor.ActiveSpecialSkillId, KeyLabel = "Q", ShortNameKey = L.HudSkillShortBladeWave, IconPath = H.TexSkillWeiYan, IsSpecialSlot = true }
             };
         }
         return new[]
         {
-            new SkillSlotData { SkillId = ZhaoYunUltimateSettings.DragonChargeId, KeyLabel = "C", ShortNameKey = L.HudSkillShortDragon, IconPath = H.TexSkillZhaoYunRound },
-            new SkillSlotData { SkillId = ZhaoYunUltimateSettings.WhirlSweepId, KeyLabel = "E", ShortNameKey = L.HudSkillShortWhirl, IconPath = H.TexSkillZhaoYunRound },
-            new SkillSlotData { SkillId = actor.ActiveSpecialSkillId, KeyLabel = "Q", ShortNameKey = L.HudSkillShortTornado, IconPath = H.TexSkillThunderRound, IsSpecialSlot = true }
+            new SkillSlotData { SkillId = ZhaoYunUltimateSettings.DragonChargeId, KeyLabel = "C", ShortNameKey = L.HudSkillShortDragon, IconPath = H.TexSkillZhaoYun },
+            new SkillSlotData { SkillId = ZhaoYunUltimateSettings.WhirlSweepId, KeyLabel = "E", ShortNameKey = L.HudSkillShortWhirl, IconPath = H.TexSkillZhaoYun },
+            new SkillSlotData { SkillId = actor.ActiveSpecialSkillId, KeyLabel = "Q", ShortNameKey = L.HudSkillShortTornado, IconPath = H.TexSkillThunder, IsSpecialSlot = true }
         };
     }
 
-    // 绘制汉弓青铜双弧轨、动态破防重创横幅、7 个沿弧古铜圆槽与右侧破框武神大圆印。
+    // 绘制操作台底层：破防重创横幅、贯通锻铁底轨、右月牙戟尖、左翼物品槽、右翼技能槽与末尾武神大圆印。
     public override void _Draw()
     {
         var actor = _ctx?.GetActor?.Invoke();
-        if (actor == null || _font == null) return;
+        if (actor == null || _songtiFont == null) return;
         bool paused = _ctx.IsPaused?.Invoke() == true;
 
-        // 1. 仅在敌将破防可发动专属重创时，于汉弓弧顶正上方浮现脉冲提示条。
+        // 1. 敌将破防可发动专属重创时，于操作台正上方浮现脉冲提示条。
         if (actor.FindGrievousTarget() != null && !actor.IsMounted && !paused)
             DrawGrievousBanner();
 
-        // 2. 汉弓青铜双弧阵盘脊骨 + 两端青铜弓弭尖饰 + 中央朱漆菱形连扣。
-        DrawBowArcBackbone();
+        // 2. 底部外投影、右端月牙戟尖护翼与贯通锻铁雕花底轨。
+        DrawCircle(_orbCenter + new Vector2(3f, 5f), H.GourdHoleDiameter * 0.5f + 7f, H.DropShadowOuter);
+        DrawRect(new Rect2(_railRect.Position + new Vector2(3f, 5f), _railRect.Size), H.DropShadowOuter, true);
 
-        // 3. 左侧药葫芦圆槽（底层玄黑与双层古铜圆环，实时药液按钮挂于 _gourdHost）。
-        DrawGourdOrb(actor);
+        if (_wingRightTex != null)
+            DrawTextureRect(_wingRightTex, _rightWingRect, false);
 
-        // 4. 2 个圆形手绘药瓶快捷消耗品槽（1 凝神散 / 2 烈火酒）。
-        for (int i = 0; i < _itemCenters.Length && i < _ctx.QuickItems.Length; i++)
-            DrawQuickItemOrb(_itemCenters[i], H.ItemOrbRadius, _ctx.QuickItems[i], i == 0 ? _tonicRoundTex : _wineRoundTex, actor, paused);
+        if (_railTex != null)
+            DrawTextureRect(_railTex, _railRect, false);
+        else
+            DrawRect(_railRect, H.ForgedIronDark, true);
+        DrawRect(_railRect, H.BronzeBorder, false, 1.4f);
+        DrawLine(_railRect.Position + new Vector2(2f, 1.5f), new Vector2(_railRect.End.X - 2f, _railRect.Position.Y + 1.5f), H.Specular11OClock, 1.2f, true);
 
-        // 5. 弧顶 3 个圆形手绘主动冷却技能槽（C / E / Q，中央 E 槽略大居弧顶焦点）。
+        // 3. 左翼可伸缩物品槽（360° 冷却遮罩，无冷却数字）。
+        for (int i = 0; i < _itemRects.Length && i < _ctx.QuickItems.Length; i++)
+        {
+            Texture2D icon = i == 0 ? _tonicTex : _wineTex;
+            DrawQuickItemSlot(_itemRects[i], _ctx.QuickItems[i], icon, actor, paused);
+        }
+
+        // 4. 右翼可伸缩主动技能槽（360° 冷却遮罩，无冷却数字）。
         var skills = ResolveActiveSkills(actor);
-        for (int i = 0; i < skills.Length; i++)
-            DrawSkillOrb(_skillCenters[i], _skillRadii[i], skills[i], actor, paused);
+        for (int i = 0; i < _skillRects.Length && i < skills.Length; i++)
+            DrawSkillSlot(_skillRects[i], skills[i], actor, paused);
 
-        // 6. 右侧 1:1 破框发光金红「武神」大圆印（F）。
+        // 5. 右翼最末端：放大破框的烈焰金红「F 武神」大圆印。
         DrawUltimateOrb(actor, paused);
     }
 
-    // 绘制汉弓青铜主弧脊、下方细金伴弧、左右青铜弓弭与朱漆菱形分隔扣。
-    private void DrawBowArcBackbone()
+    // 绘制顶层覆于赤焰龙髓球之上的双龙玄铁圆座、饮药进度弧与阵风微火星（已按确认方案移除内圈红珠及 H / 10/10 文本）。
+    private void DrawDragonOverlayForeground(Control overlay)
     {
-        if (_arcSpinePoints == null || _arcSpinePoints.Length < 2) return;
-        // 深玄铁主弧影（稳重托起整排圆槽但不遮挡战场）
-        DrawPolyline(_arcSpinePoints, new Color(0.06f, 0.05f, 0.045f, 0.86f), 17.5f, true);
-        // 主弧古铜亮脊线与细暗金伴弧弓弦
-        DrawPolyline(_arcSpinePoints, new Color(0.82f, 0.68f, 0.40f, 0.94f), 2.5f, true);
-        DrawPolyline(_arcStringPoints, new Color(0.84f, 0.70f, 0.42f, 0.56f), 1.3f, true);
+        var actor = _ctx?.GetActor?.Invoke();
+        if (actor == null) return;
 
-        // 左右两端青铜弓弭菱形端饰
-        DrawBowTipFinial(_arcSpinePoints[0], left: true);
-        DrawBowTipFinial(_arcSpinePoints[_arcSpinePoints.Length - 1], left: false);
+        // 1. 实绘雕塑级双龙玄铁圆座外框（纯净无内圈红珠，直接衬托赤焰龙髓漩涡与波浪水位）。
+        if (_dragonRingTex != null)
+            overlay.DrawTextureRect(_dragonRingTex, _dragonRingRect, false);
 
-        // 消耗品与技能之间的朱漆古铜菱形甲扣
-        Vector2[] clasp =
-        {
-            _claspCenter + new Vector2(0f, -9f),
-            _claspCenter + new Vector2(9f, 0f),
-            _claspCenter + new Vector2(0f, 9f),
-            _claspCenter + new Vector2(-9f, 0f)
-        };
-        DrawColoredPolygon(clasp, new Color(0.54f, 0.13f, 0.10f, 0.96f));
-        DrawPolyline(new[] { clasp[0], clasp[1], clasp[2], clasp[3], clasp[0] }, H.BronzeBright, 1.5f, true);
-        DrawCircle(_claspCenter, 2.2f, H.GoldHighlight);
-    }
-
-    // 绘制汉弓左右两端的古铜菱尖弓弭饰件。
-    private void DrawBowTipFinial(Vector2 tip, bool left)
-    {
-        float dir = left ? -1f : 1f;
-        Vector2[] fin =
-        {
-            tip + new Vector2(dir * 12f, 2f),
-            tip + new Vector2(-dir * 2f, -5.5f),
-            tip + new Vector2(-dir * 7f, 0f),
-            tip + new Vector2(-dir * 2f, 6.5f)
-        };
-        DrawColoredPolygon(fin, new Color(0.14f, 0.11f, 0.08f, 0.94f));
-        DrawPolyline(new[] { fin[0], fin[1], fin[2], fin[3], fin[0] }, H.BronzeBright, 1.5f, true);
-    }
-
-    // 绘制敌将破防时浮现的专属重创提示横幅。
-    private void DrawGrievousBanner()
-    {
-        string text = Localization.Tr(L.HudGrievousBanner);
-        Vector2 textSize = _font.GetStringSize(text, HorizontalAlignment.Left, -1, H.GrievousPromptFont);
-        float w = textSize.X + 36f;
-        float h = 26f;
-        Rect2 box = new((H.ActionBarWidth - w) * 0.5f, 4f, w, h);
-        float pulse = 0.72f + 0.28f * Mathf.Sin(_clock * 8.5f);
-        DrawRect(box, new Color(0.14f, 0.03f, 0.025f, 0.92f), true);
-        DrawRect(box, H.CrimsonGlow.Lerp(H.GoldHighlight, pulse), false, 1.6f);
-        DrawOutlinedText(text, box.Position + new Vector2((w - textSize.X) * 0.5f, h * 0.72f), H.GrievousPromptFont, H.GoldHighlight);
-    }
-
-    // 绘制左侧古铜圆环药葫芦槽、饮药进度弧、次数与 H 键帽。
-    private void DrawGourdOrb(CharacterActor actor)
-    {
-        float r = H.GourdOrbRadius;
-        DrawBronzeOrbBase(_gourdCenter, r, actor.CanDrink);
+        // 2. 饮药读条时的金色光弧反馈。
         if (actor.IsDrinking && actor.GourdProgress > 0.01f)
         {
             float start = -Mathf.Pi * 0.5f;
-            DrawArc(_gourdCenter, r - 1f, start, start + Mathf.Clamp(actor.GourdProgress, 0f, 1f) * Mathf.Tau, 32, H.GoldHighlight, 2.8f, true);
+            overlay.DrawArc(_orbCenter, H.GourdHoleDiameter * 0.5f + 2f, start, start + Mathf.Clamp(actor.GourdProgress, 0f, 1f) * Mathf.Tau, 40, H.GoldHighlight, 3.0f, true);
         }
-        DrawKeycapBadge(_gourdCenter + new Vector2(0f, r - 1f), "H", crimson: false);
 
-        string countStr = $"{actor.GourdCharges}/{GourdSettings.Capacity}";
-        Vector2 cs = _font.GetStringSize(countStr, HorizontalAlignment.Left, -1, H.SlotKeyFont - 1);
-        DrawOutlinedText(countStr, new Vector2(_gourdCenter.X - cs.X * 0.5f, _gourdCenter.Y + r + 20f), H.SlotKeyFont - 1, H.IvoryText);
+        // 3. 战火「漢」旗阵风飘扬时从焦灼底边飘出的细腻微火星。
+        DrawHanBannerEmbers(overlay);
     }
 
-    // 绘制单个圆形古铜快捷消耗品槽（1 凝神散 / 2 烈火酒）。
-    private void DrawQuickItemOrb(Vector2 center, float r, QuickItemState item, Texture2D roundTex, CharacterActor actor, bool paused)
+    // 在阵风起风阶段，沿「漢」字战旗焦灼底边绘制 4 颗细腻飘升火星。
+    private void DrawHanBannerEmbers(Control overlay)
+    {
+        float cycle = Mathf.PosMod(_clock * 0.185f, 1f);
+        float gust = Mathf.SmoothStep(0.14f, 0.34f, cycle) * (1f - Mathf.SmoothStep(0.52f, 0.78f, cycle));
+        if (gust < 0.08f) return;
+
+        for (int i = 0; i < 5; i++)
+        {
+            float life = Mathf.PosMod(_clock * (0.55f + i * 0.11f) + i * 0.23f, 1f);
+            float fade = Mathf.Sin(life * Mathf.Pi) * gust;
+            if (fade < 0.05f) continue;
+            float sx = _bannerBounds.Position.X + _bannerBounds.Size.X * (0.25f + i * 0.15f) + life * 16f;
+            float sy = _bannerBounds.End.Y - 8f - life * 26f + Mathf.Sin(_clock * 6f + i * 2f) * 2.5f;
+            float sr = 1.1f + (1f - life) * 0.9f;
+            overlay.DrawCircle(new Vector2(sx, sy), sr * 2.1f, new Color(1.0f, 0.42f, 0.10f, 0.36f * fade));
+            overlay.DrawCircle(new Vector2(sx, sy), sr, new Color(1.0f, 0.90f, 0.55f, 0.92f * fade));
+        }
+    }
+
+    // 绘制敌将破防时浮现于操作台正上方的专属重创提示横幅。
+    private void DrawGrievousBanner()
+    {
+        string text = Localization.Tr(L.HudGrievousBanner);
+        Vector2 textSize = _songtiFont.GetStringSize(text, HorizontalAlignment.Left, -1, H.GrievousPromptFont);
+        float w = textSize.X + 36f;
+        float h = 26f;
+        Rect2 box = new(_totalWidth * 0.5f - w * 0.5f, 2f, w, h);
+        float pulse = 0.72f + 0.28f * Mathf.Sin(_clock * 8.5f);
+        DrawRect(box, new Color(0.14f, 0.03f, 0.025f, 0.94f), true);
+        DrawRect(box, H.CrimsonGlow.Lerp(H.GoldHighlight, pulse), false, 1.6f);
+        DrawOutlinedText(this, _songtiFont, text, box.Position + new Vector2((w - textSize.X) * 0.5f, h * 0.72f), H.GrievousPromptFont, H.GoldHighlight);
+    }
+
+    // 绘制单个左翼玄铁雕花方槽消耗品（采用 360° 顺时针径向冷却遮罩，无冷却数字，归零自动消失）。
+    private void DrawQuickItemSlot(Rect2 rect, QuickItemState item, Texture2D iconTex, CharacterActor actor, bool paused)
     {
         bool usable = !paused && !actor.IsDefeated && item.Charges > 0 && !item.IsOnCooldown;
-        DrawBronzeOrbBase(center, r, usable);
-        if (roundTex != null)
+        float inset = rect.Size.X * H.SlotFrameInnerInsetRatio;
+        Rect2 inner = rect.Grow(-inset);
+
+        DrawRect(inner, H.SlotBg, true);
+        if (iconTex != null)
         {
-            Color tint = usable ? Colors.White : new Color(0.56f, 0.54f, 0.50f, 0.85f);
-            float inner = r - 2.5f;
-            DrawTextureRect(roundTex, new Rect2(center.X - inner, center.Y - inner, inner * 2f, inner * 2f), false, tint);
+            Color tint = usable ? Colors.White : new Color(0.56f, 0.54f, 0.50f, 0.88f);
+            DrawTextureRect(iconTex, inner, false, tint);
         }
         if (item.IsOnCooldown)
-            DrawCircularCooldownSweep(center, r - 2.5f, Mathf.Clamp(item.CooldownRemaining / Mathf.Max(0.1f, item.Spec.Cooldown), 0f, 1f), item.CooldownRemaining);
-        DrawBronzeOrbRim(center, r, usable);
+            DrawRadial360CooldownMask(inner, Mathf.Clamp(item.CooldownRemaining / Mathf.Max(0.1f, item.Spec.Cooldown), 0f, 1f));
 
-        DrawOutlinedText(item.Charges.ToString(), new Vector2(center.X - r + 4f, center.Y - r + 12f), H.SlotKeyFont, item.Charges > 0 ? H.GoldHighlight : H.MutedText);
-        DrawKeycapBadge(center + new Vector2(0f, r - 1f), item.Spec.KeyLabel, crimson: false);
+        if (_slotFrameTex != null)
+            DrawTextureRect(_slotFrameTex, rect, false, usable ? Colors.White : new Color(0.75f, 0.72f, 0.68f, 0.95f));
+        else
+            DrawRect(rect, H.BronzeBorder, false, 1.8f);
+
+        DrawOutlinedText(this, _numFont, item.Charges.ToString(), inner.Position + new Vector2(3f, 12f), H.SlotKeyFont, item.Charges > 0 ? H.GoldHighlight : H.MutedText);
+        DrawKeycapBadge(this, new Vector2(rect.GetCenter().X, rect.End.Y - 1f), item.Spec.KeyLabel, crimson: false);
 
         string name = Localization.Tr(item.Spec.NameKey);
-        Vector2 ns = _font.GetStringSize(name, HorizontalAlignment.Left, -1, H.SlotNameFont - 1);
-        DrawOutlinedText(name, new Vector2(center.X - ns.X * 0.5f, center.Y + r + 20f), H.SlotNameFont - 1, H.IvoryText);
+        Vector2 ns = _songtiFont.GetStringSize(name, HorizontalAlignment.Left, -1, H.SlotNameFont);
+        DrawOutlinedText(this, _songtiFont, name, new Vector2(rect.GetCenter().X - ns.X * 0.5f, rect.End.Y + 18f), H.SlotNameFont, H.IvoryText);
     }
 
-    // 绘制单个弧顶圆形主动冷却技能槽（C / E / Q，双层古铜圆环 + 圆形扇形冷却 + 朱红键帽）。
-    private void DrawSkillOrb(Vector2 center, float r, SkillSlotData slot, CharacterActor actor, bool paused)
+    // 绘制单个右翼玄铁雕花方槽主动冷却技能（采用 360° 顺时针径向冷却遮罩，无冷却数字，归零自动消失）。
+    private void DrawSkillSlot(Rect2 rect, SkillSlotData slot, CharacterActor actor, bool paused)
     {
         var def = string.IsNullOrEmpty(slot.SkillId) ? null : actor.GetSkill(slot.SkillId);
         float cd = string.IsNullOrEmpty(slot.SkillId) ? 0f : actor.GetCooldownRemaining(slot.SkillId);
         float maxCd = def != null && def.CooldownSeconds > 0.1f ? def.CooldownSeconds : 6f;
-        bool onCd = cd > 0.05f;
+        bool onCd = cd > 0.01f;
         bool ready = !paused && def != null && !actor.IsDefeated && !actor.IsCombatLocked && !onCd;
 
-        DrawBronzeOrbBase(center, r, ready);
+        float inset = rect.Size.X * H.SlotFrameInnerInsetRatio;
+        Rect2 inner = rect.Grow(-inset);
+
+        DrawRect(inner, H.SlotBg, true);
         var tex = H.LoadHudTexture(slot.IconPath);
         if (tex != null)
         {
-            Color tint = ready ? Colors.White : new Color(0.56f, 0.54f, 0.50f, 0.88f);
-            float inner = r - 2.5f;
-            DrawTextureRect(tex, new Rect2(center.X - inner, center.Y - inner, inner * 2f, inner * 2f), false, tint);
+            Color tint = ready ? Colors.White : new Color(0.56f, 0.54f, 0.50f, 0.90f);
+            DrawTextureRect(tex, inner, false, tint);
         }
         if (onCd)
-            DrawCircularCooldownSweep(center, r - 2.5f, Mathf.Clamp(cd / maxCd, 0f, 1f), cd);
-        DrawBronzeOrbRim(center, r, ready);
+            DrawRadial360CooldownMask(inner, Mathf.Clamp(cd / maxCd, 0f, 1f));
 
-        DrawKeycapBadge(center + new Vector2(0f, r - 1f), slot.KeyLabel, crimson: true);
+        if (_slotFrameTex != null)
+            DrawTextureRect(_slotFrameTex, rect, false, ready ? Colors.White : new Color(0.76f, 0.72f, 0.68f, 0.95f));
+        else
+            DrawRect(rect, H.BronzeBorder, false, 1.8f);
+
+        DrawKeycapBadge(this, new Vector2(rect.GetCenter().X, rect.End.Y - 1f), slot.KeyLabel, crimson: true);
 
         string label = Localization.Tr(slot.ShortNameKey);
-        Vector2 ls = _font.GetStringSize(label, HorizontalAlignment.Left, -1, H.SlotNameFont);
-        DrawOutlinedText(label, new Vector2(center.X - ls.X * 0.5f, center.Y + r + 21f), H.SlotNameFont, ready ? H.IvoryText : H.MutedText);
+        Vector2 ls = _songtiFont.GetStringSize(label, HorizontalAlignment.Left, -1, H.SlotNameFont);
+        DrawOutlinedText(this, _songtiFont, label, new Vector2(rect.GetCenter().X - ls.X * 0.5f, rect.End.Y + 18f), H.SlotNameFont, ready ? H.IvoryText : H.MutedText);
     }
 
-    // 绘制右侧 1:1 破框发光金红「武神」大圆印（F）。
+    // 在方形槽位内精确绘制 360° 顺时针径向倒计时遮罩（无任何数字，ratio 归零即完全移除遮罩）。
+    private void DrawRadial360CooldownMask(Rect2 inner, float ratio)
+    {
+        if (ratio <= 0.005f) return;
+        if (ratio >= 0.995f)
+        {
+            DrawRect(inner, H.CooldownMask, true);
+            return;
+        }
+
+        Vector2 center = inner.GetCenter();
+        float hx = inner.Size.X * 0.5f;
+        float hy = inner.Size.Y * 0.5f;
+
+        // 12 点钟方向（-PI/2）起顺时针释放：已转过 (1 - ratio) * 360°，剩余暗遮罩覆盖 [startAngle .. endAngle]。
+        float endAngle = -Mathf.Pi * 0.5f + Mathf.Tau;
+        float startAngle = endAngle - ratio * Mathf.Tau;
+
+        var angles = new List<float>(40) { startAngle };
+        float[] corners = { -Mathf.Pi * 0.25f, Mathf.Pi * 0.25f, Mathf.Pi * 0.75f, Mathf.Pi * 1.25f };
+        for (int i = 0; i < corners.Length; i++)
+        {
+            if (corners[i] > startAngle + 0.001f && corners[i] < endAngle - 0.001f)
+                angles.Add(corners[i]);
+        }
+        const int arcSamples = 24;
+        for (int i = 1; i < arcSamples; i++)
+        {
+            float a = Mathf.Lerp(startAngle, endAngle, (float)i / arcSamples);
+            angles.Add(a);
+        }
+        angles.Add(endAngle);
+        angles.Sort();
+
+        var poly = new Vector2[angles.Count + 1];
+        poly[0] = center;
+        for (int i = 0; i < angles.Count; i++)
+            poly[i + 1] = RayIntersectRectEdge(center, hx, hy, angles[i]);
+
+        DrawColoredPolygon(poly, H.CooldownMask);
+
+        // 顺时针推进的细金指针线与 12 点钟锚线，清晰标示当前剩余冷却进度。
+        DrawLine(center, poly[1], H.BronzeBright, 1.4f, true);
+        DrawLine(center, poly[poly.Length - 1], new Color(0.85f, 0.72f, 0.44f, 0.45f), 1.0f, true);
+    }
+
+    // 计算从矩形中心沿指定角度射出的射线与矩形边框的交点坐标。
+    private static Vector2 RayIntersectRectEdge(Vector2 center, float hx, float hy, float angle)
+    {
+        float dx = Mathf.Cos(angle);
+        float dy = Mathf.Sin(angle);
+        float tx = Mathf.Abs(dx) > 1e-4f ? hx / Mathf.Abs(dx) : float.MaxValue;
+        float ty = Mathf.Abs(dy) > 1e-4f ? hy / Mathf.Abs(dy) : float.MaxValue;
+        float t = Mathf.Min(tx, ty);
+        return center + new Vector2(dx * t, dy * t);
+    }
+
+    // 绘制右翼最末端的烈焰金红「F 武神」大圆印。
     private void DrawUltimateOrb(CharacterActor actor, bool paused)
     {
         if (!actor.SupportsUltimate) return;
@@ -371,17 +564,19 @@ public partial class ActionBarWidget : Control
             : Mathf.Clamp(actor.Rage / Mathf.Max(1f, WarGodSettings.MaxRage), 0f, 1f);
 
         Color tint = isLvBu
-            ? (ready || active ? Colors.White : new Color(0.76f, 0.70f, 0.64f, 0.94f))
+            ? (ready || active ? Colors.White : new Color(0.78f, 0.72f, 0.66f, 0.95f))
             : isWeiYan
                 ? (ready || active ? new Color(0.68f, 1.0f, 0.72f, 1f) : new Color(0.52f, 0.68f, 0.55f, 0.92f))
-                : (ready || active ? new Color(0.75f, 0.92f, 1.0f, 1f) : new Color(0.54f, 0.64f, 0.74f, 0.92f));
+                : (ready || active ? new Color(0.75f, 0.92f, 1f, 1f) : new Color(0.54f, 0.64f, 0.74f, 0.92f));
+
+        DrawCircle(_ultCenter + new Vector2(2f, 4f), r + 3f, H.DropShadowOuter);
 
         if (ready || active)
         {
             float pulse = 0.65f + 0.35f * Mathf.Sin(_clock * 5.0f);
-            Color glowCol = isLvBu ? new Color(1.0f, 0.42f, 0.14f, 0.36f * pulse)
-                : isWeiYan ? new Color(0.32f, 0.90f, 0.46f, 0.32f * pulse) : new Color(0.45f, 0.78f, 1.0f, 0.32f * pulse);
-            DrawCircle(_ultCenter, r + 6f, glowCol);
+            Color glowCol = isLvBu ? new Color(1.0f, 0.40f, 0.12f, 0.42f * pulse)
+                : isWeiYan ? new Color(0.32f, 0.90f, 0.46f, 0.34f * pulse) : new Color(0.45f, 0.78f, 1.0f, 0.34f * pulse);
+            DrawCircle(_ultCenter, r + 7f, glowCol);
         }
 
         if (_ultimateTex != null)
@@ -400,83 +595,60 @@ public partial class ActionBarWidget : Control
         if (active)
         {
             string dur = $"{actor.UltimateRemaining:0.0}s";
-            Vector2 ds = _font.GetStringSize(dur, HorizontalAlignment.Left, -1, H.SlotKeyFont + 3);
-            DrawOutlinedText(dur, _ultCenter + new Vector2(-ds.X * 0.5f, ds.Y * 0.30f), H.SlotKeyFont + 3, H.GoldHighlight);
+            Vector2 ds = _numFont.GetStringSize(dur, HorizontalAlignment.Left, -1, H.SlotKeyFont + 3);
+            DrawOutlinedText(this, _numFont, dur, _ultCenter + new Vector2(-ds.X * 0.5f, ds.Y * 0.30f), H.SlotKeyFont + 3, H.GoldHighlight);
         }
         else if (!ready && actor.Rage >= 1f)
         {
             string pct = $"{Mathf.FloorToInt(actor.Rage)}%";
-            Vector2 ps = _font.GetStringSize(pct, HorizontalAlignment.Left, -1, H.SlotKeyFont - 1);
-            Rect2 pill = new(_ultCenter.X - ps.X * 0.5f - 5f, _ultCenter.Y - r - 8f, ps.X + 10f, 15f);
+            Vector2 ps = _numFont.GetStringSize(pct, HorizontalAlignment.Left, -1, H.SlotKeyFont - 1);
+            Rect2 pill = new(_ultCenter.X - ps.X * 0.5f - 5f, _ultCenter.Y - r - 9f, ps.X + 10f, 15f);
             DrawRect(pill, H.ObsidianDeep, true);
             DrawRect(pill, H.BronzeDim, false, 1.0f);
-            DrawString(_font, pill.Position + new Vector2(5f, 11.5f), pct, HorizontalAlignment.Left, -1, H.SlotKeyFont - 1, H.BronzeBright);
+            DrawString(_numFont, pill.Position + new Vector2(5f, 11.5f), pct, HorizontalAlignment.Left, -1, H.SlotKeyFont - 1, H.BronzeBright);
         }
 
-        DrawKeycapBadge(_ultCenter + new Vector2(0f, r - 3f), "F", crimson: true);
+        DrawKeycapBadge(this, _ultCenter + new Vector2(0f, r - 2f), "F", crimson: true);
 
         string nameKey = isLvBu ? L.HudSkillShortWarGod : isWeiYan ? L.HudSkillShortWolf : L.HudSkillShortPhoenix;
         string ultName = Localization.Tr(nameKey);
-        Vector2 us = _font.GetStringSize(ultName, HorizontalAlignment.Left, -1, H.SlotNameFont);
-        DrawOutlinedText(ultName, new Vector2(_ultCenter.X - us.X * 0.5f, _ultCenter.Y + r + 18f), H.SlotNameFont, ready || active ? H.GoldHighlight : H.IvoryText);
+        Vector2 us = _songtiFont.GetStringSize(ultName, HorizontalAlignment.Left, -1, H.SlotNameFont);
+        DrawOutlinedText(this, _songtiFont, ultName, new Vector2(_ultCenter.X - us.X * 0.5f, _ultCenter.Y + r + 18f), H.SlotNameFont, ready || active ? H.GoldHighlight : H.IvoryText);
     }
 
-    // 绘制圆形古铜槽玄黑底盘。
-    private void DrawBronzeOrbBase(Vector2 center, float r, bool bright)
+    // 绘制贴合玄铁槽底沿的切角暗铁/暗朱衬线键帽。
+    private void DrawKeycapBadge(Control canvas, Vector2 center, string key, bool crimson)
     {
-        DrawCircle(center + new Vector2(0f, 2f), r + 2.5f, new Color(0.02f, 0.02f, 0.025f, 0.65f));
-        DrawCircle(center, r, new Color(0.065f, 0.060f, 0.062f, 0.95f));
-        if (!bright)
-            DrawArc(center, r, 0f, Mathf.Tau, 36, H.BronzeDim, 2.0f, true);
-    }
-
-    // 绘制双层古铜圆槽外框（与左上吕布圆头像及右上古铜匾额材质呼应）。
-    private void DrawBronzeOrbRim(Vector2 center, float r, bool bright)
-    {
-        DrawArc(center, r + 1.0f, 0f, Mathf.Tau, 40, new Color(0.08f, 0.06f, 0.04f, 0.96f), 3.4f, true);
-        DrawArc(center, r, 0f, Mathf.Tau, 40, bright ? new Color(0.84f, 0.70f, 0.42f, 0.96f) : H.BronzeDim, 2.1f, true);
-        DrawArc(center, r - 2.6f, 0f, Mathf.Tau, 40, new Color(0.98f, 0.90f, 0.68f, bright ? 0.42f : 0.16f), 1.0f, true);
-    }
-
-    // 在圆形槽位上绘制顺时针扇形冷却暗影与清晰倒计时秒数。
-    private void DrawCircularCooldownSweep(Vector2 center, float radius, float ratio, float remainingSeconds)
-    {
-        int steps = Mathf.Max(8, Mathf.CeilToInt(ratio * 28f));
-        var pts = new Vector2[steps + 2];
-        pts[0] = center;
-        float start = -Mathf.Pi * 0.5f;
-        for (int i = 0; i <= steps; i++)
-        {
-            float a = start + ratio * Mathf.Tau * ((float)i / steps);
-            pts[i + 1] = center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radius;
-        }
-        DrawColoredPolygon(pts, new Color(0.03f, 0.035f, 0.045f, 0.78f));
-
-        string sec = remainingSeconds >= 10f ? $"{Mathf.CeilToInt(remainingSeconds)}" : $"{remainingSeconds:0.0}";
-        Vector2 ss = _font.GetStringSize(sec, HorizontalAlignment.Left, -1, H.CooldownFont);
-        DrawOutlinedText(sec, center + new Vector2(-ss.X * 0.5f, ss.Y * 0.30f), H.CooldownFont, H.IvoryText);
-    }
-
-    // 绘制贴合圆槽底沿的方正古铜/暗朱端游键帽。
-    private void DrawKeycapBadge(Vector2 center, string key, bool crimson)
-    {
-        Vector2 ks = _font.GetStringSize(key, HorizontalAlignment.Left, -1, H.SlotKeyFont - 1);
-        float w = Mathf.Max(19f, ks.X + 7f);
-        float h = 15.5f;
+        Vector2 ks = _numFont.GetStringSize(key, HorizontalAlignment.Left, -1, H.SlotKeyFont - 1);
+        float w = Mathf.Max(20f, ks.X + 8f);
+        float h = 16f;
         Rect2 box = new(center.X - w * 0.5f, center.Y - h * 0.5f, w, h);
-        DrawRect(box, crimson ? new Color(0.54f, 0.13f, 0.10f, 0.96f) : new Color(0.07f, 0.065f, 0.068f, 0.96f), true);
-        DrawRect(box, new Color(0.84f, 0.70f, 0.42f, 0.95f), false, 1.2f);
-        DrawString(_font, box.Position + new Vector2((w - ks.X) * 0.5f, h * 0.79f), key, HorizontalAlignment.Left, -1, H.SlotKeyFont - 1, H.IvoryText);
+        canvas.DrawRect(box, crimson ? new Color(0.50f, 0.12f, 0.09f, 0.98f) : new Color(0.075f, 0.072f, 0.075f, 0.98f), true);
+        canvas.DrawRect(box, H.BronzeBorder, false, 1.3f);
+        canvas.DrawLine(box.Position + new Vector2(1f, 1f), new Vector2(box.End.X - 1f, box.Position.Y + 1f), H.Specular11OClock, 0.9f, true);
+        canvas.DrawString(_numFont, box.Position + new Vector2((w - ks.X) * 0.5f, h * 0.78f), key, HorizontalAlignment.Left, -1, H.SlotKeyFont - 1, H.IvoryText);
     }
 
-    // 绘制带 4 向深黑厚描边的清晰文字（草地/雪地/大雾背景皆高对比可读）。
-    private void DrawOutlinedText(string text, Vector2 pos, int fontSize, Color color)
+    // 绘制带 4 向深黑厚描边的清晰端游文字。
+    private static void DrawOutlinedText(Control canvas, Font font, string text, Vector2 pos, int fontSize, Color color)
     {
-        Color o = new(0.02f, 0.02f, 0.025f, 0.94f);
-        DrawString(_font, pos + new Vector2(-1.2f, 0f), text, HorizontalAlignment.Left, -1, fontSize, o);
-        DrawString(_font, pos + new Vector2(1.2f, 0f), text, HorizontalAlignment.Left, -1, fontSize, o);
-        DrawString(_font, pos + new Vector2(0f, -1.2f), text, HorizontalAlignment.Left, -1, fontSize, o);
-        DrawString(_font, pos + new Vector2(0f, 1.4f), text, HorizontalAlignment.Left, -1, fontSize, o);
-        DrawString(_font, pos, text, HorizontalAlignment.Left, -1, fontSize, color);
+        Color o = new(0.02f, 0.02f, 0.025f, 0.95f);
+        canvas.DrawString(font, pos + new Vector2(-1.2f, 0f), text, HorizontalAlignment.Left, -1, fontSize, o);
+        canvas.DrawString(font, pos + new Vector2(1.2f, 0f), text, HorizontalAlignment.Left, -1, fontSize, o);
+        canvas.DrawString(font, pos + new Vector2(0f, -1.2f), text, HorizontalAlignment.Left, -1, fontSize, o);
+        canvas.DrawString(font, pos + new Vector2(0f, 1.4f), text, HorizontalAlignment.Left, -1, fontSize, o);
+        canvas.DrawString(font, pos, text, HorizontalAlignment.Left, -1, fontSize, color);
+    }
+
+    // 置于液球之上的顶层双龙圆环、动态红心刻度珠与阵风火星覆层控件（不拦截鼠标，确保回复球原生点击生效）。
+    private sealed partial class DragonRingOverlay : Control
+    {
+        private readonly ActionBarWidget _owner;
+
+        // 绑定宿主操作台组件。
+        public DragonRingOverlay(ActionBarWidget owner) => _owner = owner;
+
+        // 委托宿主绘制覆盖于液球外沿的双龙圆座、动态红心珠与战旗火星。
+        public override void _Draw() => _owner.DrawDragonOverlayForeground(this);
     }
 }

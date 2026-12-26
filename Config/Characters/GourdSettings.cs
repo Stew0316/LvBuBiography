@@ -3,7 +3,11 @@ namespace LvBuBiography;
 public static class GourdSettings
 {
     public const Key Key = Godot.Key.H;
+    // 默认演武场满口数（用于回归验证与初始演示）；剧情中可按进度在 [MinCapacity, MaxCapacity] 范围内动态提升。
     public const int Capacity = 10;
+    public const int MinCapacity = 1;
+    public const int MaxCapacity = 16;
+    public const int InitialCapacity = Capacity;
     public const float HealRatio = 0.4f, UseDuration = 0.8f, LevelSpeed = 2.5f;
     public const float HealBarDuration = 0.16f, HealGlowAlpha = 0.55f;
     public const string Icon = "res://Resource/UI/Gourd/HealingGourd.png", Shader = "res://Config/Effects/GourdHud.gdshader";
