@@ -40,8 +40,14 @@ public partial class HorseMount : CharacterBody3D
         BindModel();
     }
 
-    // 节点离树时取消语言切换事件监听。
-    public override void _ExitTree()=>Localization.LanguageChanged-=RefreshLocalizedLabel;
+    // 节点离树时取消语言切换事件监听并安全解绑骑手与召马状态。
+    public override void _ExitTree()
+    {
+        Localization.LanguageChanged-=RefreshLocalizedLabel;
+        EndCall(false);
+        if(Rider!=null && IsInstanceValid(Rider))ReleaseRider(GlobalPosition);
+        else Rider=null;
+    }
 
     // 切换语言后即时刷新坐骑头顶的 3D 状态提示。
     private void RefreshLocalizedLabel()
@@ -66,6 +72,7 @@ public partial class HorseMount : CharacterBody3D
             _model.QueueFree();
             _model=next;
             AddChild(_model);
+            _enemyTackApplied=false;
         }
         else if(Animator!=null)return;
         Animator=_model.FindChildren(HorseRunSettings.DescendantPattern,nameof(AnimationPlayer),true,false).OfType<AnimationPlayer>().FirstOrDefault();
@@ -73,7 +80,8 @@ public partial class HorseMount : CharacterBody3D
         _body=Skeleton?.FindBone(C.BodyBone)??-1;
         if(Animator==null || _body<0 || HorseRunSettings.Gaits.Any(name=>!Animator.HasAnimation(name)))throw new InvalidOperationException(C.MissingRig);
         ConfigureCombatBody();
-        _seatOffset=Skeleton.GetBoneGlobalRest(_body).AffineInverse()*new Transform3D(Basis.Identity,C.SeatModelPosition);
+        _bodyRestInverse=Skeleton.GetBoneGlobalRest(_body).AffineInverse();
+        _seatOffset=_bodyRestInverse*new Transform3D(Basis.Identity,C.SeatModelPosition);
         Animator.CallbackModeProcess=AnimationMixer.AnimationCallbackModeProcess.Manual;
         foreach(var name in HorseRunSettings.Gaits)Animator.GetAnimation(name).LoopMode=Animation.LoopModeEnum.Linear;
         BuildStandingAnimation();
@@ -93,7 +101,12 @@ public partial class HorseMount : CharacterBody3D
             idle.TrackSetPath(position,trackPath);idle.TrackSetPath(rotation,trackPath);
             idle.PositionTrackInsertKey(position,0,rest.Origin);
             int moving=Array.IndexOf(C.IdleBones,name);
-            float amount=moving<0?0:moving==0?C.IdleNeckDegrees:moving==1?C.IdleHeadDegrees:C.IdleTailDegrees;
+            if(moving<0)
+            {
+                idle.RotationTrackInsertKey(rotation,0,rest.Basis.GetRotationQuaternion());
+                continue;
+            }
+            float amount=moving==0?C.IdleNeckDegrees:moving==1?C.IdleHeadDegrees:C.IdleTailDegrees;
             Vector3 axis=Skeleton.GetBoneGlobalRest(bone).Basis.Inverse()*Vector3.Back;
             for(int sample=0;sample<=C.IdleSamples;sample++)
             {
@@ -180,6 +193,7 @@ public partial class HorseMount : CharacterBody3D
     public void Simulate(float delta,Vector3 direction,bool gallop,bool walk,float rate)
     {
         if(!Visible || delta<=0 || rate<=0)return;
+        if(Rider!=null && !IsInstanceValid(Rider)){Rider=null;State=MountState.Empty;}
         float elapsed=delta*rate;_impactDust.Advance(elapsed);
         _impactLabelTime=Mathf.Max(0,_impactLabelTime-elapsed);
         if(IsCalling){AdvanceStamina(elapsed,false);AdvanceCall(elapsed);return;}
@@ -211,19 +225,21 @@ public partial class HorseMount : CharacterBody3D
         Velocity=new(travel.X,IsOnFloor()?C.FloorVelocity:Velocity.Y-C.Gravity*elapsed,travel.Z);
         Vector3 before=GlobalPosition;MoveAndSlide();Vector3 distance=GlobalPosition-before;distance.Y=0;
         ActualSpeed=distance.Length()/elapsed;
+        if(ActualSpeed>C.MovingThreshold)LastExitBlocked=false;
         AdvanceStamina(elapsed,moving && gallop && !charging && ActualSpeed>=C.GallopThreshold);
         ResolveHorseContacts(forward,impactSpeed);
         if(charging)
         {
             _speed=Mathf.Min(ActualSpeed,Profile.GallopSpeed);
             for(int i=0;i<GetSlideCollisionCount();i++)
-                if(Mathf.Abs(GetSlideCollision(i).GetNormal().Y)<LvBuSkillSettings.WallNormalThreshold)Rider.BlockMountedCharge();
+                if(Mathf.Abs(GetSlideCollision(i).GetNormal().Y)<LvBuSkillSettings.WallNormalThreshold)Rider?.BlockMountedCharge();
         }
         AdvanceGait(elapsed);
         Rider?.UpdateRidingPose(elapsed);
         ApplyRiderRecoil();
-        if(State==MountState.Stopping && _speed<=MountTransitionSettings.StopSpeed)StartDismount();
-        _label.Text=Rider==null?Localization.Tr(L.RidingApproach):Localization.Tr(L.RidingStatusPrefix)+StateLabel;
+        if(State==MountState.Stopping && _speed<=MountTransitionSettings.StopSpeed && ActualSpeed<=MountTransitionSettings.StopSpeed)StartDismount();
+        string nextLabel=Rider==null?Localization.Tr(L.RidingApproach):Localization.Tr(L.RidingStatusPrefix)+StateLabel;
+        if(_label.Text!=nextLabel)_label.Text=nextLabel;
     }
     // 根据实际速度匹配步态与步频。
     private void AdvanceGait(float elapsed)

@@ -12,8 +12,11 @@ public partial class WeatherFx : Node3D
     public int ActiveSplashCount { get; private set; }
     public int ActiveSnowCount { get; private set; }
 
+    private static readonly Basis FlatSplashBasis = Basis.FromEuler(new Vector3(-Mathf.Pi * D.Half, 0f, 0f));
+    private const float GroundSampleCeilingY = 3.2f;
     private MultiMeshInstance3D _rainMesh, _splashMesh, _snowMesh;
     private Vector3[] _rainPos, _splashPos, _snowPos;
+    private Basis[] _rainBases;
     private float[] _rainScales, _splashAges, _snowScales, _snowSpeeds, _snowPhases;
     private WeatherType _weather = WeatherType.Clear;
     private Func<float, float, float> _groundHeightSampler = (_, _) => 0f;
@@ -35,6 +38,13 @@ public partial class WeatherFx : Node3D
         int maxRain = Mathf.Max(1, Mathf.RoundToInt(_baseRainCount * E.WeatherIntensityMax));
         _rainPos = CreateWorldPositions(maxRain, _rng);
         _rainScales = CreateRangeArray(maxRain, _rng, E.RainScaleMin, E.RainScaleMax);
+        _rainBases = new Basis[maxRain];
+        for (int i = 0; i < maxRain; i++)
+        {
+            float sc = _rainScales[i];
+            Vector3 vel = new(E.RainWindX, -E.RainFallSpeed * sc, E.RainWindZ);
+            _rainBases[i] = AlignYToDirection((-vel).Normalized()).ScaledLocal(new Vector3(D.Unit, sc, D.Unit));
+        }
         var rainCyl = new CylinderMesh
         {
             TopRadius = E.RainStreakRadius * E.RainStreakTopScale,
@@ -148,7 +158,7 @@ public partial class WeatherFx : Node3D
         }
     }
 
-    // 推进纯世界坐标雨丝下落、风偏、地形触地重生与屏外水平回绕。
+    // 推进纯世界坐标雨丝下落、风偏、地形触地重生与屏外水平回绕（复用预计算雨丝朝向并跳过高空地形采样）。
     private void AdvanceRain(float elapsed, Vector3 anchor)
     {
         if (_rainMesh == null) return;
@@ -158,18 +168,20 @@ public partial class WeatherFx : Node3D
         for (int i = 0; i < ActiveRainCount; i++)
         {
             float sc = _rainScales[i];
-            Vector3 vel = new(E.RainWindX, -E.RainFallSpeed * sc, E.RainWindZ);
-            Vector3 p = _rainPos[i] + vel * elapsed;
-            p.X = WrapAroundCenter(p.X, anchor.X, E.WeatherAreaWidth);
-            p.Z = WrapAroundCenter(p.Z, anchor.Z, E.WeatherAreaDepth);
+            Vector3 p = _rainPos[i];
+            p.X = WrapAroundCenter(p.X + E.RainWindX * elapsed, anchor.X, E.WeatherAreaWidth);
+            p.Y -= E.RainFallSpeed * sc * elapsed;
+            p.Z = WrapAroundCenter(p.Z + E.RainWindZ * elapsed, anchor.Z, E.WeatherAreaDepth);
 
-            float groundY = SampleGroundHeight(p.X, p.Z);
-            if (p.Y < groundY)
-                p.Y = E.WeatherSpawnHeight - Mathf.PosMod(groundY - p.Y, heightSpan);
+            if (p.Y <= GroundSampleCeilingY)
+            {
+                float groundY = SampleGroundHeight(p.X, p.Z);
+                if (p.Y < groundY)
+                    p.Y = E.WeatherSpawnHeight - Mathf.PosMod(groundY - p.Y, heightSpan);
+            }
 
             _rainPos[i] = p;
-            Basis basis = AlignYToDirection((-vel).Normalized()).ScaledLocal(new Vector3(D.Unit, sc, D.Unit));
-            mm.SetInstanceTransform(i, new Transform3D(basis, p));
+            mm.SetInstanceTransform(i, new Transform3D(_rainBases[i], p));
         }
     }
 
@@ -178,7 +190,6 @@ public partial class WeatherFx : Node3D
     {
         if (_splashMesh == null) return;
         var mm = _splashMesh.Multimesh;
-        Basis flat = Basis.FromEuler(new Vector3(-Mathf.Pi * D.Half, 0f, 0f));
         Color baseCol = E.RainSplashColor;
 
         for (int i = 0; i < ActiveSplashCount; i++)
@@ -187,7 +198,7 @@ public partial class WeatherFx : Node3D
             Vector3 p = _splashPos[i];
             if (age >= E.RainSplashDuration)
             {
-                age -= E.RainSplashDuration;
+                age = Mathf.PosMod(age, E.RainSplashDuration);
                 float wx = anchor.X + _rng.RandfRange(-E.WeatherAreaWidth * D.Half, E.WeatherAreaWidth * D.Half);
                 float wz = anchor.Z + _rng.RandfRange(-E.WeatherAreaDepth * D.Half, E.WeatherAreaDepth * D.Half);
                 p = new Vector3(wx, SampleGroundHeight(wx, wz) + E.RainSplashGroundOffset, wz);
@@ -206,12 +217,12 @@ public partial class WeatherFx : Node3D
             float t = Mathf.Clamp(age / E.RainSplashDuration, 0f, D.Unit);
             float scale = Mathf.Lerp(E.RainSplashMinScale, E.RainSplashMaxScale, Mathf.Sqrt(t));
             float fade = (D.Unit - t) * (D.Unit - t * D.Half);
-            mm.SetInstanceTransform(i, new Transform3D(flat.ScaledLocal(new Vector3(scale, scale, D.Unit)), p));
+            mm.SetInstanceTransform(i, new Transform3D(FlatSplashBasis.ScaledLocal(new Vector3(scale, scale, D.Unit)), p));
             mm.SetInstanceColor(i, new Color(baseCol.R, baseCol.G, baseCol.B, baseCol.A * fade));
         }
     }
 
-    // 推进纯世界坐标飘雪（阵风 + 独立相位轻晃 + 地形触地重生 + 屏外水平回绕）。
+    // 推进纯世界坐标飘雪（阵风 + 独立相位轻晃 + 地形触地重生 + 屏外水平回绕，跳过高空地形采样）。
     private void AdvanceSnow(float elapsed, Vector3 anchor)
     {
         if (_snowMesh == null) return;
@@ -233,9 +244,12 @@ public partial class WeatherFx : Node3D
             p.X = WrapAroundCenter(p.X, anchor.X, E.WeatherAreaWidth);
             p.Z = WrapAroundCenter(p.Z, anchor.Z, E.WeatherAreaDepth);
 
-            float groundY = SampleGroundHeight(p.X, p.Z);
-            if (p.Y < groundY)
-                p.Y = E.WeatherSpawnHeight - Mathf.PosMod(groundY - p.Y, heightSpan);
+            if (p.Y <= GroundSampleCeilingY)
+            {
+                float groundY = SampleGroundHeight(p.X, p.Z);
+                if (p.Y < groundY)
+                    p.Y = E.WeatherSpawnHeight - Mathf.PosMod(groundY - p.Y, heightSpan);
+            }
 
             _snowPos[i] = p;
             mm.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(Vector3.One * sizeScale), p));

@@ -7,6 +7,7 @@ namespace LvBuBiography;
 
 public partial class CharacterActor
 {
+    // 将左持动作镜像重采样为右手持武并重绑武器父骨骼。
     private void ConfigureRightHand()
     {
         if(!Definition.UseRightHand)return;
@@ -137,6 +138,7 @@ public partial class CharacterActor
             }
         }
     }
+    // 通过解析两骨 IK 求解上肢或下肢骨骼链的全局姿态。
     internal static void SolveHandChain(int[] chain,Vector3 target,Vector3 pole,Basis handBasis,Transform3D[] rest,Transform3D[] pose)
     {
         int upper=chain[0],lower=chain[1],hand=chain[2];Vector3 start=pose[upper].Origin;

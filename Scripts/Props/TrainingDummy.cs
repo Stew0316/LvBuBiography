@@ -15,6 +15,7 @@ public partial class TrainingDummy : StaticBody3D, IAttackTarget
     private Label3D _label;
     private float _remaining;
 
+    // 切换训练木人桩的可见性与碰撞激活状态。
     public void SetActive(bool active)
     {
         Visible = active;
@@ -22,6 +23,7 @@ public partial class TrainingDummy : StaticBody3D, IAttackTarget
         CollisionMask = active ? D.ActorLayer : 0;
     }
 
+    // 初始化木人桩外观网格、碰撞体、材质、头顶标签与语言监听。
     public override void _Ready()
     {
         SetActive(true);
@@ -56,6 +58,7 @@ public partial class TrainingDummy : StaticBody3D, IAttackTarget
         if (_label != null) _label.Text = Localization.Tr(L.DummyLabel);
     }
 
+    // 创建并挂载指定尺寸与位置的木质圆柱体部件。
     private MeshInstance3D AddCylinder(float bottom, float top, float height, Vector3 position)
     {
         var mesh = new MeshInstance3D
@@ -67,6 +70,7 @@ public partial class TrainingDummy : StaticBody3D, IAttackTarget
         return mesh;
     }
 
+    // 受击时记录颜色并唤醒逐帧闪白衰减处理。
     public void ReceiveHit(AttackKind kind)
     {
         HitCount++;
@@ -74,24 +78,33 @@ public partial class TrainingDummy : StaticBody3D, IAttackTarget
         _remaining = C.FlashDuration;
         _wood.SetShaderParameter(C.ColorParameter, CurrentHitColor);
         _wood.SetShaderParameter(C.AmountParameter, D.Unit);
+        SetProcess(true);
     }
 
+    // 逐帧推进木人桩受击闪白衰减。
     public override void _Process(double delta) => AdvanceFeedback((float)delta * PlaybackRate);
 
-    // The scene supplies the character's playback rate and pause mode.
+    // 推进受击闪白衰减，归零后关闭空闲帧处理。
     public void AdvanceFeedback(float delta)
     {
-        if (_remaining <= 0) return;
+        if (_remaining <= 0) { SetProcess(false); return; }
         _remaining = Mathf.Max(0, _remaining - delta);
-        _wood.SetShaderParameter(C.AmountParameter, Mathf.Min(D.Unit, _remaining / (C.FlashDuration - C.FlashHold)));
-        if (_remaining <= 0) CurrentHitColor = C.Wood;
+        float denom = Mathf.Max(1e-4f, C.FlashDuration - C.FlashHold);
+        _wood.SetShaderParameter(C.AmountParameter, Mathf.Min(D.Unit, _remaining / denom));
+        if (_remaining <= 0)
+        {
+            CurrentHitColor = C.Wood;
+            SetProcess(false);
+        }
     }
 
+    // 重置木人桩受击统计与材质状态。
     public void ResetFeedback()
     {
         _remaining = 0;
         HitCount = 0;
         CurrentHitColor = C.Wood;
         _wood.SetShaderParameter(C.AmountParameter, 0);
+        SetProcess(false);
     }
 }

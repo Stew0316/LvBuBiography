@@ -69,14 +69,16 @@ public partial class CharacterActor
     // 为角色挂载成长档案并订阅成长变化与升级事件，实时同步生命/架势上限。
     public void BindProgression(CharacterProgression progression)
     {
+        float prevMaxHp = EffectiveMaxHealth > 0f ? EffectiveMaxHealth : Definition.MaxHealth;
+        float prevMaxPosture = EffectiveMaxPosture > 0f ? EffectiveMaxPosture : Definition.MaxPosture;
         if (Progression != null)
         {
             Progression.Changed -= OnProgressionChanged;
             Progression.LeveledUp -= OnProgressionLeveledUp;
         }
         Progression = progression;
-        _lastEffectiveMaxHealth = EffectiveMaxHealth;
-        _lastEffectiveMaxPosture = EffectiveMaxPosture;
+        _lastEffectiveMaxHealth = prevMaxHp;
+        _lastEffectiveMaxPosture = prevMaxPosture;
         if (Progression != null)
         {
             Progression.Changed += OnProgressionChanged;
@@ -86,11 +88,16 @@ public partial class CharacterActor
     }
 
     // 响应成长属性变动，按原生命与架势比例平滑调整当前值，不打断战斗节奏。
-    private void OnProgressionChanged() => RefreshProgressionVitals(healToFull: false);
+    private void OnProgressionChanged()
+    {
+        if (!GodotObject.IsInstanceValid(this)) return;
+        RefreshProgressionVitals(healToFull: false);
+    }
 
     // 升级时自动补满生命与架势（存活状态下），提供清晰的正向成长反馈。
     private void OnProgressionLeveledUp(int newLevel, int gainedPoints)
     {
+        if (!GodotObject.IsInstanceValid(this)) return;
         if (!IsDefeated) RefreshProgressionVitals(healToFull: true);
     }
 

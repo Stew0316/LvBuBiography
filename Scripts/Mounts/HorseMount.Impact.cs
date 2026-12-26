@@ -42,6 +42,7 @@ public partial class HorseMount
         if(Rider==null || State!=MountState.Seated || Rider.MountedMovementLocked)return;
         ReleaseSeparatedContacts();
         if(speed<R.TrotThreshold)return;
+        float frontReach=BodyReach(forward)-R.Epsilon;
         for(int slide=0;slide<GetSlideCollisionCount();slide++)
         {
             var collision=GetSlideCollision(slide);
@@ -55,7 +56,7 @@ public partial class HorseMount
                 Vector3 normal=collision.GetNormal(i);
                 if(-forward.Dot(normal)<C.MinForwardDot)continue;
                 Vector3 offset=AttackResolver.TargetOrigin(target)-GlobalPosition;
-                if(offset.Dot(forward)<BodyReach(forward)-R.Epsilon)continue;
+                if(offset.Dot(forward)<frontReach)continue;
                 ResolveHorseImpact(target,forward,offset,normal,speed);
             }
         }
@@ -65,10 +66,10 @@ public partial class HorseMount
     private void ResolveHorseImpact(Node3D target,Vector3 forward,Vector3 offset,Vector3 normal,float speed)
     {
         foreach(var pair in _contacts)if(pair.Target==target)return;
-        _contacts.Add((target,GlobalPosition));
         var actor=target as CharacterActor;
-        if(actor is { IsDodgeInvulnerable:true } or { IsCapturedByCombo:true } ||
-            !AttackResolver.HasClearPath(Rider,GlobalPosition,target,actor?.ContactHeight??HitFeedbackSettings.DefaultContactHeight))return;
+        if(!AttackResolver.HasClearPath(Rider,GlobalPosition,target,actor?.ContactHeight??HitFeedbackSettings.DefaultContactHeight))return;
+        _contacts.Add((target,GlobalPosition));
+        if(actor is { IsDodgeInvulnerable:true } or { IsCapturedByCombo:true })return;
 
         // Push towards the nearer flank. The contact point still faces the horse.
         Vector3 side=Vector3.Up.Cross(forward);

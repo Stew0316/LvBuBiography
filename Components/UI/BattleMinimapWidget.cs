@@ -18,9 +18,14 @@ public partial class BattleMinimapWidget : Control
     private Texture2D _frameTex, _plaqueTex;
     private Image _terrainImage, _fogImage;
     private ImageTexture _terrainTex, _fogTex;
+    private readonly byte[] _terrainBytes = new byte[MapTexSize * MapTexSize * 4];
+    private readonly byte[] _fogBytes = new byte[FogTexSize * FogTexSize * 4];
     private TerrainBiome _cachedBiome = (TerrainBiome)(-1);
     private TimeOfDayPreset _cachedTime = (TimeOfDayPreset)(-1);
     private float _fogTimer;
+    private bool _wasFogActive;
+    private Vector3 _lastCaptionPos = new(float.NaN, 0f, 0f);
+    private string _lastCaptionLang = string.Empty;
 
     public string CurrentLocationText => _locationLabel?.Text ?? string.Empty;
 
@@ -111,17 +116,33 @@ public partial class BattleMinimapWidget : Control
         _mapCanvas?.QueueRedraw();
     }
 
-    // 根据主控武将相对当前城池中心地标（太守府/中庭）的方位，更新小地图正上方位置文字。
+    // 根据主控武将相对当前城池中心地标（太守府/中庭）的方位，仅在移动或语言变化时更新位置文字。
     private void RefreshLocationCaption()
     {
         if (_locationLabel == null) return;
         var actor = _ctx?.GetActor?.Invoke();
         MapRegionSpec region = _ctx?.GetMapRegion?.Invoke() ?? H.CourtyardRegion;
         Vector3 pos = actor != null && GodotObject.IsInstanceValid(actor) ? actor.GlobalPosition : region.CenterPoint;
-        _locationLabel.Text = region.FormatLocation(pos);
+        string lang = Localization.CurrentLanguage;
+        if (!float.IsNaN(_lastCaptionPos.X) && lang == _lastCaptionLang && pos.DistanceSquaredTo(_lastCaptionPos) < 0.0625f)
+            return;
+        _lastCaptionPos = pos;
+        _lastCaptionLang = lang;
+        string text = region.FormatLocation(pos);
+        if (_locationLabel.Text != text) _locationLabel.Text = text;
     }
 
-    // 仅在生态或昼夜切换时烘焙古风舆图风格地形、等高线、泥土古道与演武院城墙底图。
+    // 将单个 RGBA 像素写入连续字节缓冲区，替代逐像素 SetPixel 原生跨界调用。
+    private static void WriteRgba(byte[] buf, int pixelIndex, Color c)
+    {
+        int o = pixelIndex * 4;
+        buf[o] = (byte)Mathf.Clamp(Mathf.RoundToInt(c.R * 255f), 0, 255);
+        buf[o + 1] = (byte)Mathf.Clamp(Mathf.RoundToInt(c.G * 255f), 0, 255);
+        buf[o + 2] = (byte)Mathf.Clamp(Mathf.RoundToInt(c.B * 255f), 0, 255);
+        buf[o + 3] = (byte)Mathf.Clamp(Mathf.RoundToInt(c.A * 255f), 0, 255);
+    }
+
+    // 仅在生态或昼夜切换时烘焙古风舆图风格地形、等高线、泥土古道与演武院城墙底图（批量 SetData 上传）。
     private void RebuildTerrainTextureIfNeeded()
     {
         var env = _ctx?.GetEnvironment?.Invoke();
@@ -152,13 +173,14 @@ public partial class BattleMinimapWidget : Control
         {
             float v = (py + 0.5f) / MapTexSize;
             float wz = bounds.Z + v * spanZ;
+            int rowBase = py * MapTexSize;
             for (int px = 0; px < MapTexSize; px++)
             {
                 float u = (px + 0.5f) / MapTexSize;
                 float wx = bounds.X + u * spanX;
                 if (!IsInsideInnerOctagon(u, v))
                 {
-                    _terrainImage.SetPixel(px, py, Colors.Transparent);
+                    WriteRgba(_terrainBytes, rowBase + px, Colors.Transparent);
                     continue;
                 }
 
@@ -200,18 +222,29 @@ public partial class BattleMinimapWidget : Control
                 if (edgeMargin < 0.08f)
                     c = c.Darkened((1f - edgeMargin / 0.08f) * 0.46f);
 
-                _terrainImage.SetPixel(px, py, c);
+                WriteRgba(_terrainBytes, rowBase + px, c);
             }
         }
+        _terrainImage.SetData(MapTexSize, MapTexSize, false, Image.Format.Rgba8, _terrainBytes);
         _terrainTex.Update(_terrainImage);
     }
 
-    // 按方案 A 战争阴影当前探索贴图同步刷新八角小地图暗雾层。
+    // 按方案 A 战争阴影当前探索贴图同步刷新八角小地图暗雾层（无阴影时直接跳过零上传）。
     private void RebuildFogTexture()
     {
         var vision = _ctx?.GetEnvironment?.Invoke()?.Vision;
         bool active = vision != null && vision.IsShadowActive;
-        Vector4 bounds = vision?.WorldBounds ?? new Vector4(E.VisionWorldMinX, E.VisionWorldMaxX, E.VisionWorldMinZ, E.VisionWorldMaxZ);
+        if (!active)
+        {
+            if (!_wasFogActive) return;
+            _wasFogActive = false;
+            System.Array.Clear(_fogBytes, 0, _fogBytes.Length);
+            _fogImage.SetData(FogTexSize, FogTexSize, false, Image.Format.Rgba8, _fogBytes);
+            _fogTex.Update(_fogImage);
+            return;
+        }
+        _wasFogActive = true;
+        Vector4 bounds = vision.WorldBounds;
         float spanX = Mathf.Max(0.01f, bounds.Y - bounds.X);
         float spanZ = Mathf.Max(0.01f, bounds.W - bounds.Z);
 
@@ -219,20 +252,26 @@ public partial class BattleMinimapWidget : Control
         {
             float v = (py + 0.5f) / FogTexSize;
             float wz = bounds.Z + v * spanZ;
+            int rowBase = py * FogTexSize;
             for (int px = 0; px < FogTexSize; px++)
             {
                 float u = (px + 0.5f) / FogTexSize;
-                if (!active || !IsInsideInnerOctagon(u, v))
+                int o = (rowBase + px) * 4;
+                if (!IsInsideInnerOctagon(u, v))
                 {
-                    _fogImage.SetPixel(px, py, Colors.Transparent);
+                    _fogBytes[o] = _fogBytes[o + 1] = _fogBytes[o + 2] = _fogBytes[o + 3] = 0;
                     continue;
                 }
                 float wx = bounds.X + u * spanX;
                 float vis = vision.SampleVisibility(wx, wz);
-                float alpha = Mathf.Clamp((1f - vis) * 0.68f, 0f, 0.68f);
-                _fogImage.SetPixel(px, py, new Color(0.02f, 0.035f, 0.06f, alpha));
+                byte alphaByte = (byte)Mathf.Clamp(Mathf.RoundToInt((1f - vis) * 0.68f * 255f), 0, 174);
+                _fogBytes[o] = 5;
+                _fogBytes[o + 1] = 9;
+                _fogBytes[o + 2] = 15;
+                _fogBytes[o + 3] = alphaByte;
             }
         }
+        _fogImage.SetData(FogTexSize, FogTexSize, false, Image.Format.Rgba8, _fogBytes);
         _fogTex.Update(_fogImage);
     }
 

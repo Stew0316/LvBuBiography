@@ -12,6 +12,9 @@ internal sealed class ArmyBattle
     private readonly CharacterActor _red, _blue;
     private readonly List<CharacterActor> _redGenerals = new();
     private readonly List<CharacterActor> _blueGenerals = new();
+    private readonly Godot.Collections.Array<Rid> _redBodiesCache = new();
+    private readonly Godot.Collections.Array<Rid> _blueBodiesCache = new();
+    private bool _bodiesCacheDirty = true;
     private readonly Dictionary<Node3D, int> _pressure = new();
     private readonly float[] _start = new float[System.Enum.GetValues<ArmySide>().Length];
     private readonly float[] _bow = new float[System.Enum.GetValues<ArmySide>().Length];
@@ -52,7 +55,11 @@ internal sealed class ArmyBattle
         if (general == null) return;
         var list = side == ArmySide.Red ? _redGenerals : side == ArmySide.Blue ? _blueGenerals : null;
         if (list == null) return;
-        if (!list.Contains(general)) list.Add(general);
+        if (!list.Contains(general))
+        {
+            list.Add(general);
+            _bodiesCacheDirty = true;
+        }
         general.Battle = this;
     }
 
@@ -85,6 +92,9 @@ internal sealed class ArmyBattle
         foreach (var general in _redGenerals) if (general != null && GodotObject.IsInstanceValid(general)) general.Battle = null;
         foreach (var general in _blueGenerals) if (general != null && GodotObject.IsInstanceValid(general)) general.Battle = null;
         foreach (var unit in _troops) unit.Join(ArmySide.None, Vector2.Zero);
+        _redBodiesCache.Clear();
+        _blueBodiesCache.Clear();
+        _bodiesCacheDirty = true;
     }
 
     // 统计主将之外仍在场的士卒，骑手和马只算一人。
@@ -128,21 +138,40 @@ internal sealed class ArmyBattle
             && target is not SoldierCombatant { IsDefeated: true };
     }
 
-    // 投射物忽略发射者一方全部武将与士兵的碰撞体，保留敌军与场景遮挡。
+    // 投射物忽略发射者一方全部武将与士兵的碰撞体，复用按阵营缓存的 RID 列表避免每次射箭分配。
     internal Godot.Collections.Array<Rid> FriendlyBodies(Node3D source)
     {
         var side = SideOf(source);
+        if (_bodiesCacheDirty) RebuildFriendlyBodiesCache();
+        var cache = side == ArmySide.Red ? _redBodiesCache : _blueBodiesCache;
         var generals = side == ArmySide.Red ? _redGenerals : _blueGenerals;
-        var ids = new Godot.Collections.Array<Rid>();
-        foreach (var general in generals)
-        {
-            if (general == null || !GodotObject.IsInstanceValid(general)) continue;
-            ids.Add(general.GetRid());
-            if (general.Mount != null) ids.Add(general.Mount.GetRid());
-        }
-        foreach (var unit in _troops)
-            if (unit.Side == side) ids.Add(unit.GetRid());
+        // 坐骑在上下马时动态变化，若存在在场坐骑则构造含坐骑的临时列表，否则直接返回缓存。
+        bool anyMounted = false;
+        for (int i = 0; i < generals.Count; i++)
+            if (GodotObject.IsInstanceValid(generals[i]) && generals[i].IsMounted) { anyMounted = true; break; }
+        if (!anyMounted) return cache;
+        var ids = new Godot.Collections.Array<Rid>(cache);
+        for (int i = 0; i < generals.Count; i++)
+            if (GodotObject.IsInstanceValid(generals[i]) && generals[i].IsMounted) ids.Add(generals[i].Mount.GetRid());
         return ids;
+    }
+
+    // 重建红蓝双方的静态友军碰撞体 RID 缓存。
+    private void RebuildFriendlyBodiesCache()
+    {
+        _redBodiesCache.Clear();
+        _blueBodiesCache.Clear();
+        for (int i = 0; i < _redGenerals.Count; i++)
+            if (GodotObject.IsInstanceValid(_redGenerals[i])) _redBodiesCache.Add(_redGenerals[i].GetRid());
+        for (int i = 0; i < _blueGenerals.Count; i++)
+            if (GodotObject.IsInstanceValid(_blueGenerals[i])) _blueBodiesCache.Add(_blueGenerals[i].GetRid());
+        for (int i = 0; i < _troops.Length; i++)
+        {
+            var unit = _troops[i];
+            if (unit.Side == ArmySide.Red) _redBodiesCache.Add(unit.GetRid());
+            else if (unit.Side == ArmySide.Blue) _blueBodiesCache.Add(unit.GetRid());
+        }
+        _bodiesCacheDirty = false;
     }
 
     // 放大武将对士卒的伤害，保留主将对决和士卒互斗的原始数值。
@@ -237,20 +266,36 @@ internal sealed class ArmyBattle
     // 保留旧入口：魏延以吕布为主目标，沿途直接对付近身红方士卒。
     internal Node3D WeiTarget() => GeneralTarget(_blue);
 
-    // 为任意蓝方敌将选择目标：优先锁敌方主将，距离较远时顺手清扫拦路的红方士卒。
+    // 为任意参战武将选择敌对目标：按阵营优先锁定最近敌方主将，距离较远时顺手清扫拦路敌兵。
     internal Node3D GeneralTarget(CharacterActor general)
     {
-        if (general == null) return _red;
-        float range = general.CombatOrigin.DistanceTo(_red.CombatOrigin);
-        Node3D best = _red;
-        if (range <= C.WeiPriority) return best;
-        float closest = Mathf.Min(C.WeiIntervene, range - BattleSettings.MeleeBodyGap);
+        if (!GodotObject.IsInstanceValid(general)) return GodotObject.IsInstanceValid(_red) ? _red : null;
+        ArmySide mySide = SideOf(general);
+        ArmySide enemySide = mySide == ArmySide.Red ? ArmySide.Blue : ArmySide.Red;
+        var enemyGenerals = enemySide == ArmySide.Red ? _redGenerals : _blueGenerals;
+        CharacterActor primaryEnemy = null;
+        float bestDist = float.PositiveInfinity;
+        foreach (var candidate in enemyGenerals)
+        {
+            if (!GodotObject.IsInstanceValid(candidate) || candidate.IsDefeated) continue;
+            float d = general.CombatOrigin.DistanceTo(candidate.CombatOrigin);
+            if (d < bestDist) { bestDist = d; primaryEnemy = candidate; }
+        }
+        if (primaryEnemy == null)
+        {
+            primaryEnemy = enemySide == ArmySide.Red ? _red : _blue;
+            bestDist = GodotObject.IsInstanceValid(primaryEnemy) ? general.CombatOrigin.DistanceTo(primaryEnemy.CombatOrigin) : float.PositiveInfinity;
+        }
+        Node3D best = primaryEnemy;
+        if (bestDist <= C.WeiPriority) return best;
+        float closest = Mathf.Min(C.WeiIntervene, bestDist - BattleSettings.MeleeBodyGap);
+        float closestSq = closest * closest;
         foreach (var unit in _troops)
         {
-            if (unit.Side != ArmySide.Red || unit.IsDefeated || unit.Down) continue;
-            float distance = unit.GlobalPosition.DistanceTo(general.CombatOrigin);
-            if (distance >= closest) continue;
-            closest = distance;
+            if (unit.Side != enemySide || unit.IsDefeated || unit.Down) continue;
+            float distSq = unit.GlobalPosition.DistanceSquaredTo(general.CombatOrigin);
+            if (distSq >= closestSq) continue;
+            closestSq = distSq;
             best = unit;
         }
         return best;

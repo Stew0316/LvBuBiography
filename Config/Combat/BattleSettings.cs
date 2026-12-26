@@ -13,7 +13,6 @@ public static class BattleSettings
     public const float MeleeBodyGap = 0.4f;
     public const string InvalidHealth = "Health must be positive. Cooldown and posture damage must be nonnegative.";
     public const string CooldownFormat = "{0}  ({1:0.0}s)";
-    public const string HealthFormat = "{0}  {1:0}/{2:0}";
     public const string Defeated = "已战败 · 按 R 重新开始";
     public const string AiOn = "魏延 AI：开 F3", AiOff = "魏延 AI：关 F3";
     public const string Help = "F3 魏延参战 / 待命 · F2 换将 · R 恢复血量与技能";

@@ -211,7 +211,7 @@ public partial class LvBu3DPreview
     // 计算当前在场敌将的平均位置，供混战或多将模式镜头平滑偏移。
     private Vector3 ActiveEnemyGeneralCentroid()
     {
-        if (!_multiGeneralMode) return _weiYan.CombatOrigin;
+        if (!_multiGeneralMode) return GodotObject.IsInstanceValid(_weiYan) ? _weiYan.CombatOrigin : _actor.CombatOrigin;
         Vector3 sum = Vector3.Zero;
         int count = 0;
         foreach (var general in _multiCoordinator.ActiveGenerals)
@@ -220,6 +220,6 @@ public partial class LvBu3DPreview
             sum += general.CombatOrigin;
             count++;
         }
-        return count > 0 ? sum / count : _zhaoYun.CombatOrigin;
+        return count > 0 ? sum / count : (GodotObject.IsInstanceValid(_zhaoYun) ? _zhaoYun.CombatOrigin : _actor.CombatOrigin);
     }
 }

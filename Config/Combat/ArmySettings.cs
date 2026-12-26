@@ -8,18 +8,13 @@ public enum ArmySide { None, Red, Blue }
 public static class ArmySettings
 {
     public const Key Toggle = Key.M;
-    public const string Enter = "两军混战  M", Leave = "返回围攻  M";
+    public const string Leave = "返回围攻  M";
     public static readonly Color Backdrop = new("0b0c0a77");
     public const float BannerDepth = .085f, PoleClearance = .12f;
-    public const string Expand = "演武设置 ＋", Collapse = "收起设置 －";
-    public const string Goal = "击败魏延获胜，吕布战败则本局结束";
     public const string Help = "M 返回围攻 · F3 魏延 AI · T 士兵 AI · R 重开";
     public const string Actions = "WASD 移动 · Shift 跑步 · 空格 闪避 · J / 左键 普攻 · C 横扫 · E 突刺 · Q 雷击 · F 武神 / 终结 · H 回复";
-    public const string RedName = "吕布军", BlueName = "魏延军", Units = "兵力  {0} / {1}";
-    public const string Win = "胜  利", Loss = "战  败", WinCause = "敌将魏延已败", LossCause = "我方主将吕布战败";
-    public const string Summary = "击破  {0}     伤害  {1:0}     最高连击  {2}\n我军折损  {3}     敌军折损  {4}";
-    public const string Restart = "再战一局  R", Title = "两 军 混 战", ScoreName = "ArmyStrength", ResultName = "ArmyResult";
-    public const string RedBanner = "吕", BlueBanner = "魏";
+    public const string Units = "兵力  {0} / {1}";
+    public const string Title = "两 军 混 战", ScoreName = "ArmyStrength", ResultName = "ArmyResult";
     public const float AiStep = .26f, KeepTarget = 1.15f, FocusCost = 3.6f, GeneralCost = 1.15f;
     public const float GeneralDamage = 1.7f, SoldierDamage = .7f, FootContact = 1.04f;
     public const int HeroLimit = 2, MeleeLimit = 4, BowLimit = 1;

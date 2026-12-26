@@ -8,7 +8,7 @@ public partial class CharacterActor
     public int GourdCharges { get; private set; } = G.InitialCapacity;
     public bool IsDrinking { get; private set; }
     public float GourdProgress => IsDrinking ? Mathf.Clamp(_gourdTime / G.UseDuration, 0, CharacterDefaults.Unit) : 0;
-    public bool CanDrink => !IsDefeated && !IsActing && !IsCombatLocked && GourdCharges > 0 && Health < EffectiveMaxHealth;
+    public bool CanDrink => !IsDefeated && !IsActing && !IsGuarding && !IsCombatLocked && GourdCharges > 0 && Health < EffectiveMaxHealth;
     // Optional rig-specific presentation subscribes here; healing never depends on bones or clips.
     public event Action<bool> GourdUseChanged;
     public event Action<float, float> HealthHealed;
@@ -33,6 +33,7 @@ public partial class CharacterActor
     public bool TryDrinkGourd()
     {
         if (!CanDrink) return false;
+        CancelHeavyCharge(stopAudio: true);
         IsDrinking = true; _gourdTime = 0;
         _basicAttackQueued = false; _nextComboIndex = 0;
         IsSprinting = false; ActualSpeed = 0; Velocity = Vector3.Zero;
@@ -49,6 +50,7 @@ public partial class CharacterActor
 
     // 重置角色时按当前配置的最大口数补满回复充能。
     private void ResetGourd() { CancelGourd(); GourdCharges = GourdCapacity; }
+    // 推进饮药期间的站立动作、葫芦表现与读条完成后的回血结算。
     private bool SimulateGourd(float delta, float rate)
     {
         if (!IsDrinking) return false;

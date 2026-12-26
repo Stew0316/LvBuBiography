@@ -97,9 +97,12 @@ public partial class ZhaoYunUltimateFx : Node3D
         _thrustSound = GD.Load<AudioStream>(C.ThrustSound);
         _finishSound = GD.Load<AudioStream>(C.FinishSound);
         _tornadoShader = GD.Load<Shader>(C.TornadoShaderPath);
-        _tornadoOuterMesh = BuildTornadoFunnelMesh(1.0f);
-        _tornadoInnerMesh = BuildTornadoFunnelMesh(C.TornadoInnerScale);
+        _sharedTornadoFunnelMesh ??= BuildTornadoFunnelMesh(1.0f);
+        _tornadoOuterMesh = _sharedTornadoFunnelMesh;
+        _tornadoInnerMesh = _sharedTornadoFunnelMesh;
     }
+
+    private static ArrayMesh _sharedTornadoFunnelMesh;
 
     // 按 effect/blizzard-vortex 与 tornado 的下窄上宽曲线构建平滑三维龙卷风漏斗网格。
     private static ArrayMesh BuildTornadoFunnelMesh(float radiusScale)
@@ -248,6 +251,7 @@ public partial class ZhaoYunUltimateFx : Node3D
             Mesh = _tornadoInnerMesh,
             MaterialOverride = innerMat,
             Position = center,
+            Scale = new Vector3(C.TornadoInnerScale, 1f, C.TornadoInnerScale),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         };
         AddChild(innerNode);
@@ -276,11 +280,22 @@ public partial class ZhaoYunUltimateFx : Node3D
         SnapshotGhost(actor);
     }
 
+    // 退出场景树时安全清理残影与龙卷风网格节点。
+    public override void _ExitTree()
+    {
+        foreach (var vortex in _tornadoes) FreeTornadoMeshes(vortex);
+        _tornadoes.Clear();
+        foreach (var ghost in _ghosts)
+            foreach (var mesh in ghost.Meshes)
+                if (GodotObject.IsInstanceValid(mesh)) mesh.QueueFree();
+        _ghosts.Clear();
+    }
+
     // 释放单个龙卷风的体积漏斗网格节点。
     private static void FreeTornadoMeshes(TornadoVortex vortex)
     {
-        if (GodotObject.IsInstanceValid(vortex.OuterFunnel)) vortex.OuterFunnel.Free();
-        if (GodotObject.IsInstanceValid(vortex.InnerFunnel)) vortex.InnerFunnel.Free();
+        if (GodotObject.IsInstanceValid(vortex.OuterFunnel)) vortex.OuterFunnel.QueueFree();
+        if (GodotObject.IsInstanceValid(vortex.InnerFunnel)) vortex.InnerFunnel.QueueFree();
     }
 
     // 在「惊龙坠」砸地落点引爆银蓝裂地光纹、双层扩散冲击波、冲天龙柱与飞溅冰晶火花（参考 ground-slam.js）。
@@ -362,7 +377,7 @@ public partial class ZhaoYunUltimateFx : Node3D
         if (_flash != null) _flash.LightEnergy = 0f;
         foreach (var ghost in _ghosts)
             foreach (var mesh in ghost.Meshes)
-                mesh.Free();
+                if (GodotObject.IsInstanceValid(mesh)) mesh.QueueFree();
         _ghosts.Clear();
     }
 
@@ -370,9 +385,9 @@ public partial class ZhaoYunUltimateFx : Node3D
     public void Advance(float delta)
     {
         _clock += delta;
-        _bursts.RemoveAll(b => _clock - b.Born >= b.Life);
-        _whirls.RemoveAll(w => _clock - w.Born >= w.Life);
-        _slams.RemoveAll(s => _clock - s.Born >= s.Life);
+        for (int i = _bursts.Count - 1; i >= 0; i--) if (_clock - _bursts[i].Born >= _bursts[i].Life) _bursts.RemoveAt(i);
+        for (int i = _whirls.Count - 1; i >= 0; i--) if (_clock - _whirls[i].Born >= _whirls[i].Life) _whirls.RemoveAt(i);
+        for (int i = _slams.Count - 1; i >= 0; i--) if (_clock - _slams[i].Born >= _slams[i].Life) _slams.RemoveAt(i);
         for (int i = _tornadoes.Count - 1; i >= 0; i--)
         {
             var vortex = _tornadoes[i];
@@ -393,23 +408,24 @@ public partial class ZhaoYunUltimateFx : Node3D
         {
             if (_clock - _ghosts[i].Born >= C.GhostLife)
             {
-                foreach (var mesh in _ghosts[i].Meshes) mesh.Free();
+                foreach (var mesh in _ghosts[i].Meshes)
+                    if (GodotObject.IsInstanceValid(mesh)) mesh.QueueFree();
                 _ghosts.RemoveAt(i);
             }
         }
-        if (_bursts.Count == 0 && _whirls.Count == 0 && _tornadoes.Count == 0 && _slams.Count == 0 && _flash != null)
+        if (_bursts.Count == 0 && _whirls.Count == 0 && _tornadoes.Count == 0 && _slams.Count == 0 &&
+            _clock - _chargeBorn >= C.ChargeGlintLife && _flash != null)
             _flash.LightEnergy = 0f;
-        Draw();
     }
 
-    // 执行盘龙卷云风眼牵引吸怪与定时风刃切割判定。
+    // 执行盘龙卷云风眼牵引吸怪与定时风刃切割判定（通过 MoveAndCollide 防止拉扯穿墙）。
     private void AdvanceTornadoVortex(TornadoVortex vortex, float delta)
     {
         if (delta <= 0f) return;
         var pulled = AttackResolver.TargetsInSector(vortex.Source, vortex.Center, ZU.TornadoPullRadius, 360f, ZU.TornadoHeight);
         foreach (var target in pulled)
         {
-            Vector3 toCenter = vortex.Center - target.GlobalPosition;
+            Vector3 toCenter = vortex.Center - AttackResolver.TargetOrigin(target);
             toCenter.Y = 0f;
             float dist = toCenter.Length();
             if (dist <= ZU.TornadoPullMinRadius) continue;
@@ -417,17 +433,15 @@ public partial class ZhaoYunUltimateFx : Node3D
             Vector3 dir = toCenter / dist;
             Vector3 tangent = new Vector3(-dir.Z, 0f, dir.X) * (step * 0.28f);
             Vector3 motion = dir * step + tangent;
-            if (target is SoldierCombatant soldier && soldier.GetParent() is Node3D unit)
-                unit.GlobalPosition += motion;
-            else if (target is CharacterBody3D body)
-                body.GlobalPosition += motion;
+            if (target is CharacterBody3D body)
+                body.MoveAndCollide(motion);
         }
         if (_clock >= vortex.NextTick)
         {
             vortex.NextTick += ZU.TornadoTickInterval;
             foreach (var target in AttackResolver.TargetsInSector(vortex.Source, vortex.Center, ZU.TornadoDamageRadius, 360f, ZU.TornadoHeight))
             {
-                Vector3 dir = (target.GlobalPosition - vortex.Center);
+                Vector3 dir = (AttackResolver.TargetOrigin(target) - vortex.Center);
                 dir.Y = 0f;
                 dir = dir.LengthSquared() > 1e-4f ? dir.Normalized() : Vector3.Back;
                 AttackResolver.ApplyHit(vortex.Source, target, (IAttackTarget)target, AttackKind.Skill, vortex.TickDamage, dir, ImpactWeight.Light, false);
@@ -715,20 +729,20 @@ public partial class ZhaoYunUltimateFx : Node3D
         if (_flash != null) _flash.LightEnergy = maxLight;
     }
 
-    // 围绕水平圆周绘制一条水平闭合发光气环。
+    // 围绕水平圆周绘制一条水平闭合发光气环（复用上一点方向减少一半三角函数计算）。
     private void DrawRingHorizontal(Vector3 camPos, Vector3 center, float radius, float width, Color color, int segments = C.RingSegments)
     {
-        for (int seg = 0; seg < segments; seg++)
+        Vector3 prev = center + new Vector3(radius, 0f, 0f);
+        for (int seg = 1; seg <= segments; seg++)
         {
-            float a0 = seg * Mathf.Tau / segments;
-            float a1 = (seg + 1) * Mathf.Tau / segments;
-            Vector3 p0 = center + new Vector3(Mathf.Cos(a0) * radius, 0f, Mathf.Sin(a0) * radius);
-            Vector3 p1 = center + new Vector3(Mathf.Cos(a1) * radius, 0f, Mathf.Sin(a1) * radius);
-            DrawLine(camPos, p0, p1, width, color);
+            float a1 = seg * Mathf.Tau / segments;
+            Vector3 next = center + new Vector3(Mathf.Cos(a1) * radius, 0f, Mathf.Sin(a1) * radius);
+            DrawLine(camPos, prev, next, width, color);
+            prev = next;
         }
     }
 
-    // 面向镜头展开一条带颜色的广告牌线段四边形。
+    // 面向镜头展开一条带颜色的广告牌线段四边形（每片只需一次 SurfaceSetColor）。
     private void DrawLine(Vector3 camPos, Vector3 start, Vector3 end, float width, Color color)
     {
         Vector3 dir = end - start;
@@ -743,11 +757,12 @@ public partial class ZhaoYunUltimateFx : Node3D
         }
         side = side.Normalized() * width;
         Vector3 a = start - side, b = start + side, c = end + side, d = end - side;
-        _mesh.SurfaceSetColor(color); _mesh.SurfaceAddVertex(a);
-        _mesh.SurfaceSetColor(color); _mesh.SurfaceAddVertex(b);
-        _mesh.SurfaceSetColor(color); _mesh.SurfaceAddVertex(c);
-        _mesh.SurfaceSetColor(color); _mesh.SurfaceAddVertex(a);
-        _mesh.SurfaceSetColor(color); _mesh.SurfaceAddVertex(c);
-        _mesh.SurfaceSetColor(color); _mesh.SurfaceAddVertex(d);
+        _mesh.SurfaceSetColor(color);
+        _mesh.SurfaceAddVertex(a);
+        _mesh.SurfaceAddVertex(b);
+        _mesh.SurfaceAddVertex(c);
+        _mesh.SurfaceAddVertex(a);
+        _mesh.SurfaceAddVertex(c);
+        _mesh.SurfaceAddVertex(d);
     }
 }

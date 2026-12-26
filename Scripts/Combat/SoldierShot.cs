@@ -7,6 +7,8 @@ namespace LvBuBiography;
 // 一名弓手复用一条飞行轨迹，飞行过程中不跟踪目标。
 public partial class SoldierShot : Node3D
 {
+    private static BoxMesh _sharedHeadMesh;
+    private static BoxMesh _sharedTailMesh;
     public bool Flying { get; private set; }
     private Vector3 _start, _velocity;
     private float _time, _duration;
@@ -19,8 +21,8 @@ public partial class SoldierShot : Node3D
     {
         var shot = new SoldierShot { Name = A.ShotName, TopLevel = true, Visible = false };
         shooter.AddChild(shot);
-        shot.AddStreak(A.ShotLength, A.ShotWidth, A.ShotColor, 0);
-        shot.AddStreak(A.ShotLength * A.TailRatio, A.TailWidth, A.TailColor, A.ShotLength);
+        shot.AddStreak(ref _sharedHeadMesh, A.ShotLength, A.ShotWidth, A.ShotColor, 0);
+        shot.AddStreak(ref _sharedTailMesh, A.ShotLength * A.TailRatio, A.TailWidth, A.TailColor, A.ShotLength);
         shot._ray = PhysicsRayQueryParameters3D.Create(Vector3.Zero, Vector3.Up, D.GroundLayer | D.ActorLayer);
         var skip = new Godot.Collections.Array<Rid>();
         foreach (var ally in shooter.GetParent().GetParent<SoldierDisplay>().Combatants) skip.Add(ally.GetRid());
@@ -29,14 +31,18 @@ public partial class SoldierShot : Node3D
         return shot;
     }
 
-    // 让高亮主体和半透明尾迹沿飞行方向伸展。
-    private void AddStreak(float length, float width, Color color, float offset)
+    // 让高亮主体和半透明尾迹复用共享网格与材质沿飞行方向伸展。
+    private void AddStreak(ref BoxMesh sharedMesh, float length, float width, Color color, float offset)
     {
-        var material = new StandardMaterial3D {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = color,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
+        if (sharedMesh == null || !GodotObject.IsInstanceValid(sharedMesh))
+        {
+            var material = new StandardMaterial3D {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = color,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
+            sharedMesh = new BoxMesh { Size = new Vector3(width, width, length), Material = material };
+        }
         AddChild(new MeshInstance3D {
-            Mesh = new BoxMesh { Size = new Vector3(width, width, length), Material = material },
+            Mesh = sharedMesh,
             Position = Vector3.Back * (offset + length * D.Half),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
@@ -50,8 +56,18 @@ public partial class SoldierShot : Node3D
         _velocity = (aim - start) / _duration;
         _time = 0;
         GlobalPosition = start;
-        if (!_velocity.IsZeroApprox()) LookAt(aim);
+        AimAtPoint(aim);
         Flying = Visible = true;
+    }
+
+    // 在非重合且非竖直共线时安全调整箭矢朝向，避免 LookAt 产生引擎报错。
+    private void AimAtPoint(Vector3 targetPoint)
+    {
+        Vector3 dir = targetPoint - GlobalPosition;
+        if (dir.LengthSquared() <= 1e-6f) return;
+        Vector3 n = dir.Normalized();
+        Vector3 up = Mathf.Abs(n.Dot(Vector3.Up)) > 0.99f ? Vector3.Forward : Vector3.Up;
+        LookAt(targetPoint, up);
     }
 
     // 扫描前后两帧之间的弧线段，地形、木桩和其他武将都能阻挡飞行物。
@@ -70,7 +86,7 @@ public partial class SoldierShot : Node3D
             return collision[AttackSettings.ColliderKey].AsGodotObject() is Node3D body ?
                 AttackResolver.DamageTarget(body) : null;
         }
-        if (GlobalPosition != next) LookAt(next);
+        AimAtPoint(next);
         GlobalPosition = next;
         if (_time >= A.ArrowLife) Cancel();
         return null;

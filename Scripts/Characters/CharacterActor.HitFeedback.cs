@@ -154,6 +154,7 @@ public partial class CharacterActor
         return true;
     }
 
+    // 推进慢跑马匹轻推位移并返回本帧实际位移增量。
     private Vector3 AdvanceNudge(float elapsed)
     {
         var before = _nudgeRemaining;
@@ -161,6 +162,7 @@ public partial class CharacterActor
         return before - _nudgeRemaining;
     }
 
+    // 按减速曲线计算受击硬直期间本帧的击退位移。
     private Vector3 KnockbackTravel(float elapsed)
     {
         float next = Mathf.Max(0, _knockRemaining - elapsed);
@@ -169,6 +171,7 @@ public partial class CharacterActor
         return _knockDirection * distance;
     }
 
+    // 推进受击硬直、击退剩余时间与硬直结束后的保护宽限期。
     private void AdvanceStagger(float elapsed)
     {
         if (_hitStunRemaining <= 0) { _staggerGrace = Mathf.Max(0, _staggerGrace - elapsed); return; }
@@ -177,6 +180,7 @@ public partial class CharacterActor
         if (_hitStunRemaining <= 0) _staggerGrace = IsMounted ? M.StaggerGrace : C.StaggerGrace;
     }
 
+    // 在受击硬直期间驱动步战角色的击退移动与特效更新。
     private bool SimulateStagger(float delta, float rate, float movementDelta)
     {
         float elapsed = delta * rate;
@@ -192,6 +196,7 @@ public partial class CharacterActor
         return true;
     }
 
+    // 重置受击硬直、停顿、击退状态并清理受击与招式特效。
     private void ResetHitFeedback()
     {
         _nudgeRemaining = Vector3.Zero;

@@ -5,10 +5,7 @@ namespace LvBuBiography;
 public static class CavalrySettings
 {
     public const Key DuelKey=Key.F4;
-    public const string StartDuel="骑兵对练  F4", LeaveDuel="返回步战  F4";
     public const string EnemyNode="WeiYanHorse", HorseScene="res://Config/Mounts/ChestnutHorse.tscn";
-    public const string DuelHelp="F3 开关魏延 AI · R 重开骑战 · F4 返回步战";
-    public const string DuelOpponent="对手  {0}  ·  {1}   冲撞 {2:0}   稳定 {3:0}";
     public const float CameraYaw=-20f;
     public const string MissingMount="骑兵对练缺少坐骑或骑手配置";
     public static readonly Vector3 PlayerStart=new(4.45f,0.03f,0.72f), EnemyStart=new(-4.45f,0.03f,-0.72f);

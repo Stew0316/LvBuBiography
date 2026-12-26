@@ -65,7 +65,7 @@ public partial class CharacterActor
         _dissolve=null;
         _defeatTime=0;
         Visual.Show();
-        CollisionLayer=_rideLayer;
-        CollisionMask=_rideMask;
+        CollisionLayer=DefaultCollisionLayer;
+        CollisionMask=DefaultCollisionMask;
     }
 }

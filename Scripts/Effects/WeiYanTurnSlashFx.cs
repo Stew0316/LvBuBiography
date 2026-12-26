@@ -10,6 +10,7 @@ public partial class WeiYanTurnSlashFx : Node3D
     private readonly ImmediateMesh _mesh = new();
     private StandardMaterial3D _material;
 
+    // 初始化魏延旋斩特效的即时网格与叠加发光材质。
     public override void _Ready()
     {
         TopLevel=true;GlobalTransform=Transform3D.Identity;
@@ -21,8 +22,10 @@ public partial class WeiYanTurnSlashFx : Node3D
         AddChild(new MeshInstance3D {Mesh=_mesh,MaterialOverride=_material,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
     }
 
+    // 清空旋斩特效网格表面。
     public void Clear()=>_mesh.ClearSurfaces();
 
+    // 按旋斩动作阶段重绘环形刀光拖尾与命中收尾闪环。
     public void Advance(CharacterActor actor)
     {
         Clear();
@@ -54,6 +57,7 @@ public partial class WeiYanTurnSlashFx : Node3D
         _mesh.SurfaceEnd();
     }
 
+    // 绘制指定起止角度的水平弧形刀光条带并支持首尾渐细。
     private void Arc(Vector3 center,float radius,float width,float start,float angle,Color color,bool taper)
     {
         if(Mathf.IsZeroApprox(angle))return;
@@ -66,6 +70,7 @@ public partial class WeiYanTurnSlashFx : Node3D
         }
     }
 
+    // 向旋斩即时网格写入一个彩色四边形。
     private void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color color)
     {
         _mesh.SurfaceSetColor(color);

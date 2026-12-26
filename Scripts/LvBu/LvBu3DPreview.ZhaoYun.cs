@@ -1,6 +1,4 @@
 using Godot;
-using System.Linq;
-using System.Threading.Tasks;
 using C = LvBuBiography.LvBuCourtyard;
 using Z = LvBuBiography.ZhaoYunSettings;
 using ZU = LvBuBiography.ZhaoYunUltimateSettings;
@@ -40,71 +38,10 @@ public partial class LvBu3DPreview
             if (_actor == _zhaoYun)
                 TriggerCombatKick(isFinal ? ZU.FinalCameraKick : ZU.RegularCameraKick);
         };
-        if (OS.GetCmdlineUserArgs().Contains(Z.CaptureArg))
-            CallDeferred(nameof(StartZhaoYunCapture));
+        SetupZhaoYunCapture();
     }
 
-    // 异步启动演武场赵云全技能实机验证截图任务。
-    private void StartZhaoYunCapture() => _ = RunZhaoYunCaptureAsync();
-
-    // 在演武场依次实机验证赵云 4 个主动技能（银龙破阵/回风扫月/七进七出/百鸟朝凤枪）并截图。
-    private async Task RunZhaoYunCaptureAsync()
-    {
-        string outDir = ProjectSettings.GlobalizePath(Z.CaptureOutput);
-        DirAccess.MakeDirRecursiveAbsolute(outDir);
-        string[] anims = _zhaoYun.Animator.GetAnimationList();
-        GD.Print($"ZHAOYUN_ARENA_VERIFY bones={_zhaoYun.Skeleton.GetBoneCount()} anims={string.Join(",", anims)} pos={_zhaoYun.Position}");
-        await ToSignal(GetTree().CreateTimer(Z.CaptureOverviewDelay), SceneTreeTimer.SignalName.Timeout);
-        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(outDir, Z.CaptureOverviewFile));
-
-        _combatAiEnabled = false;
-        _actor = _zhaoYun;
-        _zoom = C.NearSize;
-        UpdateCamera();
-        UpdateStatusAndButtons();
-
-        // 技能1 C：银龙破阵
-        _zhaoYun.ResetActor(Z.Spawn, Z.SpawnHeading);
-        _zhaoYun.FillArenaRage();
-        await ToSignal(GetTree().CreateTimer(Z.CaptureSettleDelay), SceneTreeTimer.SignalName.Timeout);
-        _zhaoYun.TryUseSkill(ZU.DragonChargeId);
-        await ToSignal(GetTree().CreateTimer(Z.CaptureChargeDelay), SceneTreeTimer.SignalName.Timeout);
-        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(outDir, Z.CaptureChargeFile));
-
-        // 技能2 E：回风扫月
-        _zhaoYun.ResetActor(Z.Spawn, Z.SpawnHeading);
-        _zhaoYun.FillArenaRage();
-        await ToSignal(GetTree().CreateTimer(Z.CaptureSettleDelay), SceneTreeTimer.SignalName.Timeout);
-        _zhaoYun.TryUseSkill(ZU.WhirlSweepId);
-        await ToSignal(GetTree().CreateTimer(Z.CaptureWhirlDelay), SceneTreeTimer.SignalName.Timeout);
-        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(outDir, Z.CaptureWhirlFile));
-
-        // 技能3 Q：盘龙卷云（前方龙卷风柱聚怪）
-        _zhaoYun.ResetActor(Z.Spawn, Z.SpawnHeading);
-        _zhaoYun.FillArenaRage();
-        await ToSignal(GetTree().CreateTimer(Z.CaptureSettleDelay), SceneTreeTimer.SignalName.Timeout);
-        _zhaoYun.TryUseSkill(ZU.TornadoId);
-        await ToSignal(GetTree().CreateTimer(Z.CaptureTornadoDelay), SceneTreeTimer.SignalName.Timeout);
-        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(outDir, Z.CaptureTornadoFile));
-
-        // 衔接技能4 F 大招：惊龙坠（在龙卷聚怪未散时直接腾空跃起，砸入龙卷风眼！）
-        await ToSignal(GetTree().CreateTimer(0.42f), SceneTreeTimer.SignalName.Timeout);
-        _zhaoYun.TryUseUltimate();
-        await ToSignal(GetTree().CreateTimer(Z.CaptureSkyApexDelay), SceneTreeTimer.SignalName.Timeout);
-        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(outDir, Z.CaptureSkyApexFile));
-
-        await ToSignal(GetTree().CreateTimer(Z.CaptureSkyImpactDelay), SceneTreeTimer.SignalName.Timeout);
-        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(outDir, Z.CaptureSkyImpactFile));
-
-        GD.Print("ZHAOYUN_ARENA_CAPTURE_DONE");
-        GetTree().Quit(0);
-    }
+    partial void SetupZhaoYunCapture();
 
     // 为演武场中的赵云挂载头顶生命与架势状态条。
     private void BuildZhaoYunHud(Control root)

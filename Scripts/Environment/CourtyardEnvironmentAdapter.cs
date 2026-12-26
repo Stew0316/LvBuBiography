@@ -72,7 +72,7 @@ public static class CourtyardEnvironmentAdapter
             CustomStageSetup = terrainRoot => OpenEastCourtyardGate(courtyardStage, terrainRoot),
             OnRestoreStoneBiome = biome =>
             {
-                if (origOuterMat is ShaderMaterial sm)
+                if (origOuterMat is ShaderMaterial sm && GodotObject.IsInstanceValid(sm))
                     sm.SetShaderParameter(C.TintParameter, biome.CourtyardTint);
             }
         };
@@ -100,17 +100,21 @@ public static class CourtyardEnvironmentAdapter
         return true;
     }
 
-    // 打开演武院东墙中段 6m 通道、裁切演武院外围底板东边界并搭建木石门柱。
+    // 打开演武院东墙中段 6m 通道、裁切演武院外围底板东边界并搭建木石门柱（幂等保护避免重复裁切）。
     private static void OpenEastCourtyardGate(Node3D stage, Node3D terrainRoot)
     {
         if (stage == null || terrainRoot == null) return;
+        const string gateOpenedMeta = "courtyard_east_gate_opened";
+        if (stage.HasMeta(gateOpenedMeta)) return;
+        stage.SetMeta(gateOpenedMeta, true);
         float extendedDepthZ = E.TerrainVisualMaxZ - E.TerrainVisualMinZ;
         foreach (Node child in stage.GetChildren())
         {
             if (child is MeshInstance3D outerMesh && outerMesh.Mesh is BoxMesh outerBox && outerBox.Size.X > 60f)
             {
-                float newSizeX = E.FieldMinX - (-outerBox.Size.X * D.Half);
-                float newCenterX = -outerBox.Size.X * D.Half + newSizeX * D.Half;
+                float westEdge = outerMesh.Position.X - outerBox.Size.X * D.Half;
+                float newSizeX = E.FieldMinX - westEdge;
+                float newCenterX = westEdge + newSizeX * D.Half;
                 outerMesh.Mesh = new BoxMesh { Size = new Vector3(newSizeX, outerBox.Size.Y, Mathf.Max(outerBox.Size.Z, extendedDepthZ)) };
                 outerMesh.Position = new Vector3(newCenterX, outerMesh.Position.Y, outerMesh.Position.Z);
                 continue;
@@ -120,8 +124,9 @@ public static class CourtyardEnvironmentAdapter
                 var outerCol = outerBody.GetChildren().OfType<CollisionShape3D>().FirstOrDefault();
                 if (outerCol?.Shape is BoxShape3D ob && ob.Size.X > 60f)
                 {
-                    float newSizeX = E.FieldMinX - (-ob.Size.X * D.Half);
-                    float newCenterX = -ob.Size.X * D.Half + newSizeX * D.Half;
+                    float westEdge = outerBody.Position.X - ob.Size.X * D.Half;
+                    float newSizeX = E.FieldMinX - westEdge;
+                    float newCenterX = westEdge + newSizeX * D.Half;
                     outerCol.Shape = new BoxShape3D { Size = new Vector3(newSizeX, ob.Size.Y, ob.Size.Z) };
                     outerBody.Position = new Vector3(newCenterX, outerBody.Position.Y, outerBody.Position.Z);
                     continue;

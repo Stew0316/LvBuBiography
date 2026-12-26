@@ -13,6 +13,7 @@ public partial class LvBu3DPreview
     private float _gourdSipTime = G.SipEffectDuration;
     private int _gourdLastCharges;
     private float _gourdShownHealth, _gourdHealStart, _gourdHealElapsed, _gourdHealDuration;
+    // 触发当前主控角色饮用葫芦回血并退出演示模式。
     private void UseGourd() { if (_paused) return; _demo = false; _actor.TryDrinkGourd(); }
     // 在葫芦上方并列显示当前主控武将的生命和架势读数。
     private void BuildGourdHud(Control root)

@@ -246,17 +246,28 @@ public partial class TopRightMenuWidget : Control
         UpdateComboVisibility();
     }
 
-    // 推进连击脉冲动画并实时刷新行囊次数与冷却。
+    private int _lastDrawnCombo = -1, _lastDrawnKills = -1, _lastDrawnTotal = -1;
+
+    // 推进连击脉冲动画并按需刷新行囊次数与连击画布（空数据时跳过无效重绘）。
     public void Advance(float delta)
     {
         int combo = _ctx?.GetComboCount?.Invoke() ?? 0;
+        int kills = _ctx?.GetKillCount?.Invoke() ?? 0;
+        int total = _ctx?.GetTotalEnemies?.Invoke() ?? 0;
         if (combo > _lastCombo) _comboPulse = 1f;
         _lastCombo = combo;
-        if (_comboPulse > 0f) _comboPulse = Mathf.Max(0f, _comboPulse - delta * 3.8f);
+        bool pulseActive = _comboPulse > 0f;
+        if (pulseActive) _comboPulse = Mathf.Max(0f, _comboPulse - delta * 3.8f);
 
         UpdateComboVisibility();
         if (IsItemsOpen) RefreshItemsPopoverContent();
-        _comboCanvas?.QueueRedraw();
+        if (pulseActive || combo != _lastDrawnCombo || kills != _lastDrawnKills || total != _lastDrawnTotal)
+        {
+            _lastDrawnCombo = combo;
+            _lastDrawnKills = kills;
+            _lastDrawnTotal = total;
+            _comboCanvas?.QueueRedraw();
+        }
     }
 
     // 切换语言后即时刷新右上三匾额、居中系统窗与行囊全部文案。
@@ -278,22 +289,25 @@ public partial class TopRightMenuWidget : Control
         _comboCanvas?.QueueRedraw();
     }
 
-    // 刷新随身行囊中葫芦与全部快捷消耗品的实时次数与描述。
+    // 刷新随身行囊中葫芦与全部快捷消耗品的实时次数与描述（内容未变时跳过赋值）。
     private void RefreshItemsPopoverContent()
     {
         var actor = _ctx?.GetActor?.Invoke();
+        bool paused = _ctx?.IsPaused?.Invoke() == true;
         if (_gourdRowBtn != null && actor != null)
         {
-            _gourdRowBtn.Text = $"{Localization.Tr(L.GourdLabel)}   [{actor.GourdCharges}/{actor.GourdCapacity}]";
-            _gourdRowBtn.Disabled = _ctx?.IsPaused?.Invoke() == true || !actor.CanDrink;
+            string gourdText = $"{Localization.Tr(L.GourdLabel)}   [{actor.GourdCharges}/{actor.GourdCapacity}]";
+            if (_gourdRowBtn.Text != gourdText) _gourdRowBtn.Text = gourdText;
+            _gourdRowBtn.Disabled = paused || !actor.CanDrink;
         }
         if (_ctx == null) return;
         for (int i = 0; i < _itemRowBtns.Count && i < _ctx.QuickItems.Length; i++)
         {
             var item = _ctx.QuickItems[i];
             string cdText = item.IsOnCooldown ? $" ({item.CooldownRemaining:0.0}s)" : "";
-            _itemRowBtns[i].Text = $"[{item.Spec.KeyLabel}] {Localization.Tr(item.Spec.NameKey)}  x{item.Charges}{cdText}\n{Localization.Tr(item.Spec.DescKey)}";
-            _itemRowBtns[i].Disabled = _ctx.IsPaused?.Invoke() == true || actor == null || actor.IsDefeated || item.Charges <= 0 || item.IsOnCooldown;
+            string itemText = $"[{item.Spec.KeyLabel}] {Localization.Tr(item.Spec.NameKey)}  x{item.Charges}{cdText}\n{Localization.Tr(item.Spec.DescKey)}";
+            if (_itemRowBtns[i].Text != itemText) _itemRowBtns[i].Text = itemText;
+            _itemRowBtns[i].Disabled = paused || actor == null || actor.IsDefeated || item.Charges <= 0 || item.IsOnCooldown;
         }
     }
 
@@ -330,8 +344,9 @@ public partial class TopRightMenuWidget : Control
             Font numF = _numberFont ?? _songtiFont;
             Font sufF = _calligraphyFont ?? _songtiFont;
 
+            float numW = splitMode ? numF.GetStringSize(numPart, HorizontalAlignment.Left, -1, numSize).X : 0f;
             float totalW = splitMode
-                ? numF.GetStringSize(numPart, HorizontalAlignment.Left, -1, numSize).X + 6f + sufF.GetStringSize(suffixPart, HorizontalAlignment.Left, -1, sufSize).X
+                ? numW + 6f + sufF.GetStringSize(suffixPart, HorizontalAlignment.Left, -1, sufSize).X
                 : sufF.GetStringSize(formatted, HorizontalAlignment.Left, -1, sufSize + 6).X;
 
             if (_comboInkBrushTex != null)
@@ -349,7 +364,6 @@ public partial class TopRightMenuWidget : Control
             if (splitMode)
             {
                 DrawCalligraphyGoldText(canvas, numF, numPart, new Vector2(startX, baseY + 2f), numSize, goldBase, goldTop);
-                float numW = numF.GetStringSize(numPart, HorizontalAlignment.Left, -1, numSize).X;
                 DrawCalligraphyGoldText(canvas, sufF, suffixPart, new Vector2(startX + numW + 6f, baseY - 2f), sufSize, goldBase, goldTop);
             }
             else
@@ -365,12 +379,7 @@ public partial class TopRightMenuWidget : Control
             int kSize = H.KillsFont + 1;
             Vector2 ks = _songtiFont.GetStringSize(killsText, HorizontalAlignment.Left, -1, kSize);
             Vector2 kpos = new(right - ks.X - 8f, killsY);
-            Color outline = new(0.02f, 0.025f, 0.03f, 0.95f);
-            canvas.DrawString(_songtiFont, kpos + new Vector2(-1.2f, 0f), killsText, HorizontalAlignment.Left, -1, kSize, outline);
-            canvas.DrawString(_songtiFont, kpos + new Vector2(1.2f, 0f), killsText, HorizontalAlignment.Left, -1, kSize, outline);
-            canvas.DrawString(_songtiFont, kpos + new Vector2(0f, -1.2f), killsText, HorizontalAlignment.Left, -1, kSize, outline);
-            canvas.DrawString(_songtiFont, kpos + new Vector2(0f, 1.4f), killsText, HorizontalAlignment.Left, -1, kSize, outline);
-            canvas.DrawString(_songtiFont, kpos, killsText, HorizontalAlignment.Left, -1, kSize, H.IvoryText);
+            HudDrawHelper.DrawOutlinedText(canvas, _songtiFont, killsText, kpos, kSize, H.IvoryText, 1.2f);
         }
     }
 
@@ -395,6 +404,11 @@ public partial class TopRightMenuWidget : Control
         return btn;
     }
 
+    private static readonly StyleBoxEmpty SharedPlaqueStyle = new()
+    {
+        ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 5, ContentMarginBottom = 5
+    };
+
     // 创建方案 1 实绘玄铁雕花牌匾按钮（底层渲染 Iron_MenuPlaque 贴图，文字统一使用思源宋体）。
     private Button CreateForgedPlaqueButton(int fontSize, float minWidth, float minHeight, HorizontalAlignment align, bool crimson)
     {
@@ -407,17 +421,16 @@ public partial class TopRightMenuWidget : Control
             FocusMode = FocusModeEnum.None,
             MouseDefaultCursorShape = CursorShape.PointingHand
         };
-        var empty = new StyleBoxEmpty { ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 5, ContentMarginBottom = 5 };
         btn.AddThemeColorOverride("font_color", H.IvoryText);
         btn.AddThemeColorOverride("font_hover_color", H.GoldHighlight);
         btn.AddThemeColorOverride("font_pressed_color", H.BronzeBright);
         btn.AddThemeColorOverride("font_disabled_color", new Color(0.55f, 0.52f, 0.48f, 0.55f));
         btn.AddThemeConstantOverride("outline_size", 3);
         btn.AddThemeColorOverride("font_outline_color", new Color(0.02f, 0.02f, 0.02f, 0.96f));
-        btn.AddThemeStyleboxOverride("normal", empty);
-        btn.AddThemeStyleboxOverride("hover", empty);
-        btn.AddThemeStyleboxOverride("pressed", empty);
-        btn.AddThemeStyleboxOverride("disabled", empty);
+        btn.AddThemeStyleboxOverride("normal", SharedPlaqueStyle);
+        btn.AddThemeStyleboxOverride("hover", SharedPlaqueStyle);
+        btn.AddThemeStyleboxOverride("pressed", SharedPlaqueStyle);
+        btn.AddThemeStyleboxOverride("disabled", SharedPlaqueStyle);
         return btn;
     }
 

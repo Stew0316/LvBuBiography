@@ -7,12 +7,11 @@ public static class WarGodSettings
 {
     public const string AwakenId = "war_god_awaken", FinishId = "war_god_finish";
     public const Key Key = Godot.Key.F;
-    public const string ReadyLabel = "武神降临  F", FinishLabel = "焚天裂地  F";
-    public const string RageFormat = "武神降临 F  {0:0}/{1:0}", DurationFormat = "焚天裂地 F  {0:0.0}s";
-    public const string RageStatus = "怒气 {0:0}/{1:0}", ActiveStatus = "武神降临 · 剩余 {0:0.0}s";
+    public const string ReadyLabel = "武神降临  F";
+    public const string RageFormat = "武神降临 F  {0:0}/{1:0}";
 
     // 怒气获取与基础/延长持续时长上限。
-    public const float MaxRage = 100f, Duration = 9f, MaxExtendedDuration = 14f;
+    public const float MaxRage = 100f, Duration = 9f, MaxExtendedDuration = 14f, ConsumableFullTolerance = 0.5f;
     public const float BasicRage = 8f, SkillRage = 12f, HurtRage = 5f, PostureBreakRage = 25f, MaxRagePerAttack = 24f;
 
     // 1. 开大瞬间「武神威压震场」：范围伤害、高破势、震退小兵、打断起手并瞬回 50% 架势。

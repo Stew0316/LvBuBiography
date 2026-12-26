@@ -85,8 +85,13 @@ public partial class DestructibleBarricade : StaticBody3D, IAttackTarget
         if (_hp > 0f) return true;
 
         IsDestroyed = true;
-        _visual.Visible = false;
-        _collider.Disabled = true;
+        _shakeTimer = 0f;
+        if (_visual != null)
+        {
+            _visual.Position = Vector3.Zero;
+            _visual.Visible = false;
+        }
+        _collider?.SetDeferred(CollisionShape3D.PropertyName.Disabled, true);
         CollisionLayer = 0;
         Destroyed?.Invoke(this);
         return true;
@@ -108,9 +113,12 @@ public partial class DestructibleBarricade : StaticBody3D, IAttackTarget
         IsDestroyed = false;
         _hp = E.BarricadeHitPoints;
         _shakeTimer = 0f;
-        _visual.Position = Vector3.Zero;
-        _visual.Visible = true;
-        _collider.Disabled = false;
+        if (_visual != null)
+        {
+            _visual.Position = Vector3.Zero;
+            _visual.Visible = true;
+        }
+        _collider?.SetDeferred(CollisionShape3D.PropertyName.Disabled, false);
         CollisionLayer = E.TerrainCollisionLayer | AttackSettings.TargetLayer;
     }
 }

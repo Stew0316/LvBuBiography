@@ -468,4 +468,7 @@ public static class LocalizationKeys
     public const string HudDirNorthWest = "hud.dir_northwest";
     public const string HudDirNorth = "hud.dir_north";
     public const string HudDirNorthEast = "hud.dir_northeast";
+    public const string HudPortraitInitialWeiYan = "hud.portrait_initial_weiyan";
+    public const string HudPortraitInitialZhaoYun = "hud.portrait_initial_zhaoyun";
+    public const string HudPortraitInitialDefault = "hud.portrait_initial_default";
 }

@@ -16,9 +16,39 @@ public interface IAttackTarget
 
 public static class AttackResolver
 {
-    // Mounted physics contacts belong to the rider, including combo capture and
-    // projectile hit sets. Never count horse and rider as separate opponents.
+    private static readonly CapsuleShape3D PooledBladeShape = new() { Radius = MountedAttackSettings.BladeRadius };
+    private static readonly PhysicsShapeQueryParameters3D PooledBladeQuery = new()
+    {
+        Shape = PooledBladeShape,
+        CollisionMask = C.TargetLayer,
+        CollideWithBodies = true,
+        CollideWithAreas = false
+    };
+    private static readonly Godot.Collections.Array<Rid> PooledBladeExclude = new();
+
+    private static readonly CylinderShape3D PooledSectorShape = new();
+    private static readonly PhysicsShapeQueryParameters3D PooledSectorQuery = new()
+    {
+        Shape = PooledSectorShape,
+        CollisionMask = C.TargetLayer,
+        CollideWithBodies = true,
+        CollideWithAreas = false
+    };
+    private static readonly Godot.Collections.Array<Rid> PooledSectorExclude = new();
+    private static readonly HashSet<ulong> PooledFoundIds = new();
+    private static readonly List<float> PooledTargetDistSq = new();
+
+    private static readonly PhysicsRayQueryParameters3D PooledSightRay = new()
+    {
+        CollisionMask = CharacterDefaults.GroundLayer,
+        CollideWithBodies = true,
+        CollideWithAreas = false
+    };
+    private static readonly Godot.Collections.Array<Rid> PooledSightExclude = new();
+
+    // 将坐骑碰撞体映射回骑手，避免把马与人计作两个目标。
     public static Node3D DamageTarget(Node3D node)=>node is HorseMount mount?mount.Rider:node;
+    // 返回受击目标的战斗判定中心点（武将用 CombatOrigin，其他节点用世界坐标）。
     public static Vector3 TargetOrigin(Node3D node)=>node is CharacterActor actor?actor.CombatOrigin:node.GlobalPosition;
     // 骑乘扫击按实际轨迹排除友军，马身与骑手只结算一次。
     // A target can take damage only once per swing, even across many physics frames.
@@ -27,19 +57,22 @@ public static class AttackResolver
     {
         if(!skill.DealsDamage)return;
         int samples=Mathf.Max(1,Mathf.CeilToInt(Mathf.Max(fromInner.DistanceTo(inner),fromTip.DistanceTo(tip))/MountedAttackSettings.SweepSpacing));
-        using var shape=new CapsuleShape3D {Radius=MountedAttackSettings.BladeRadius};
-        using var query=new PhysicsShapeQueryParameters3D {Shape=shape,CollisionMask=C.TargetLayer,
-            Exclude=new Godot.Collections.Array<Rid>{source.GetRid()},CollideWithBodies=true,CollideWithAreas=false};
+        PooledBladeExclude.Clear();
+        PooledBladeExclude.Add(source.GetRid());
+        if(source.IsMounted)PooledBladeExclude.Add(source.Mount.GetRid());
+        PooledBladeQuery.Exclude=PooledBladeExclude;
+        var space=source.GetWorld3D().DirectSpaceState;
         for(int sample=0;sample<=samples;sample++)
         {
             float fraction=(float)sample/samples;
             Vector3 a=fromInner.Lerp(inner,fraction),b=fromTip.Lerp(tip,fraction),edge=b-a;
-            shape.Height=edge.Length()+shape.Radius*2;
+            PooledBladeShape.Height=edge.Length()+PooledBladeShape.Radius*2f;
             var basis=edge.LengthSquared()>RidingSettings.Epsilon?new Basis(new Quaternion(Vector3.Up,edge.Normalized())):Basis.Identity;
-            query.Transform=new Transform3D(basis,(a+b)*CharacterDefaults.Half);
-            foreach(var result in source.GetWorld3D().DirectSpaceState.IntersectShape(query,C.MaxTargets))
+            PooledBladeQuery.Transform=new Transform3D(basis,(a+b)*CharacterDefaults.Half);
+            var results=space.IntersectShape(PooledBladeQuery,C.MaxTargets);
+            for(int r=0;r<results.Count;r++)
             {
-                if(result[C.ColliderKey].AsGodotObject() is not Node3D collider)continue;
+                if(results[r][C.ColliderKey].AsGodotObject() is not Node3D collider)continue;
                 var node=DamageTarget(collider);
                 if(node==source || !ArmyBattle.CanHit(source,node) || node is not IAttackTarget target || hitTargets.Contains(node.GetInstanceId()))continue;
                 if(node is CharacterActor actor && actor.IsDefeated)continue;
@@ -82,37 +115,51 @@ public static class AttackResolver
     public static List<Node3D> TargetsInSector(CharacterActor source, Vector3 origin, float range, float arc, float height)
     {
         var targets = new List<Node3D>();
-        var found = new HashSet<ulong>();
-        using var shape = new CylinderShape3D { Radius = range, Height = height };
-        using var query = new PhysicsShapeQueryParameters3D {
-            Shape = shape, Transform = new Transform3D(Basis.Identity, origin + Vector3.Up * height * CharacterDefaults.Half),
-            CollisionMask = C.TargetLayer, Exclude = new Godot.Collections.Array<Rid> { source.GetRid() },
-            CollideWithBodies = true, CollideWithAreas = false };
+        PooledFoundIds.Clear();
+        PooledTargetDistSq.Clear();
+        PooledSectorShape.Radius = range;
+        PooledSectorShape.Height = height;
+        PooledSectorExclude.Clear();
+        PooledSectorExclude.Add(source.GetRid());
+        if (source.IsMounted) PooledSectorExclude.Add(source.Mount.GetRid());
+        PooledSectorQuery.Transform = new Transform3D(Basis.Identity, origin + Vector3.Up * height * CharacterDefaults.Half);
+        PooledSectorQuery.Exclude = PooledSectorExclude;
         Vector3 forward = source.GlobalBasis * Vector3.Back.Rotated(Vector3.Up, source.Heading);
         forward.Y = 0; forward = forward.Normalized();
-        foreach (var result in source.GetWorld3D().DirectSpaceState.IntersectShape(query, C.MaxTargets))
+        float halfArc = Mathf.DegToRad(arc) * CharacterDefaults.Half;
+        var results = source.GetWorld3D().DirectSpaceState.IntersectShape(PooledSectorQuery, C.MaxTargets);
+        for (int r = 0; r < results.Count; r++)
         {
-            if (result[C.ColliderKey].AsGodotObject() is not Node3D collider) continue;
-            var node=DamageTarget(collider);
-            if(node==source || !ArmyBattle.CanHit(source,node) || node is not IAttackTarget target || !found.Add(node.GetInstanceId()))continue;
+            if (results[r][C.ColliderKey].AsGodotObject() is not Node3D collider) continue;
+            var node = DamageTarget(collider);
+            if (node == source || !ArmyBattle.CanHit(source, node) || node is not IAttackTarget target || !PooledFoundIds.Add(node.GetInstanceId())) continue;
             if (node is CharacterActor actor && actor.IsDefeated) continue;
-            Vector3 offset = TargetOrigin(node) - origin; offset.Y = 0;
+            Vector3 targetOrigin = TargetOrigin(node);
+            Vector3 offset = targetOrigin - origin; offset.Y = 0;
             float distance = offset.Length();
-            float allowance = Mathf.Asin(Mathf.Clamp(target.HitRadius / Mathf.Max(distance, target.HitRadius), 0, 1));
-            if (distance > target.HitRadius && forward.AngleTo(offset) > Mathf.DegToRad(arc) * CharacterDefaults.Half + allowance) continue;
-            if (HasClearPath(source, origin, node, height * CharacterDefaults.Half)) targets.Add(node);
+            float allowance = Mathf.Asin(Mathf.Clamp(target.HitRadius / Mathf.Max(distance, target.HitRadius), 0, CharacterDefaults.Unit));
+            if (distance > target.HitRadius && forward.AngleTo(offset) > halfArc + allowance) continue;
+            if (!HasClearPath(source, origin, node, height * CharacterDefaults.Half)) continue;
+            float distSq = targetOrigin.DistanceSquaredTo(origin);
+            int insertAt = targets.Count;
+            while (insertAt > 0 && PooledTargetDistSq[insertAt - 1] > distSq) insertAt--;
+            targets.Insert(insertAt, node);
+            PooledTargetDistSq.Insert(insertAt, distSq);
         }
-        targets.Sort((a, b) => TargetOrigin(a).DistanceSquaredTo(origin).CompareTo(TargetOrigin(b).DistanceSquaredTo(origin)));
         return targets;
     }
 
     // 武将与士兵共用场景遮挡检查，排除攻击者及当前目标。
     public static bool HasClearPath(PhysicsBody3D source, Vector3 origin, Node3D target, float height)
     {
-        using var ray = PhysicsRayQueryParameters3D.Create(origin + Vector3.Up * height,
-            TargetOrigin(target) + Vector3.Up * height, CharacterDefaults.GroundLayer);
-        if (target is PhysicsBody3D body) ray.Exclude = new Godot.Collections.Array<Rid> { source.GetRid(), body.GetRid() };
-        return source.GetWorld3D().DirectSpaceState.IntersectRay(ray).Count == 0;
+        PooledSightRay.From = origin + Vector3.Up * height;
+        PooledSightRay.To = TargetOrigin(target) + Vector3.Up * height;
+        PooledSightExclude.Clear();
+        PooledSightExclude.Add(source.GetRid());
+        if (target is PhysicsBody3D body) PooledSightExclude.Add(body.GetRid());
+        PooledSightRay.Exclude = PooledSightExclude;
+        using var hit = source.GetWorld3D().DirectSpaceState.IntersectRay(PooledSightRay);
+        return hit.Count == 0;
     }
 
     // 先检查阵营，再按攻防结算生命与架势，只有有效接触才触发命中反馈。
@@ -165,7 +212,9 @@ public static class AttackResolver
         Vector3 point = TargetOrigin(node) + Vector3.Up * height - direction * reach;
         var hit = new DamageInfo(source, node, kind, damage, point, direction, weight, reaction, knockback, postureDamage);
         if (!target.ReceiveHit(hit)) return false;
-        battle?.Record(source, damage, before);
+        float after = actor?.Health ?? (node as SoldierCombatant)?.Health ?? before;
+        float dealt = before > after ? before - after : damage;
+        battle?.Record(source, dealt, before);
         if (source is CharacterActor attacker && GodotObject.IsInstanceValid(attacker)) attacker.ConfirmHit(hit, stopAttacker);
         return true;
     }

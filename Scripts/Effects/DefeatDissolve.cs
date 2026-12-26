@@ -42,6 +42,12 @@ internal sealed class DefeatDissolve
                         if (source.AlbedoTexture != null) dissolve.SetShaderParameter(C.Albedo, source.AlbedoTexture);
                         dissolve.SetShaderParameter(C.Tint, source.AlbedoColor);
                     }
+                    else if (original is ShaderMaterial shaderSource)
+                    {
+                        var tex = shaderSource.GetShaderParameter(C.Albedo).AsGodotObject() as Texture2D;
+                        if (tex != null) dissolve.SetShaderParameter(C.Albedo, tex);
+                        dissolve.SetShaderParameter(C.Tint, Colors.White);
+                    }
                     dissolve.SetShaderParameter(C.StyleParam, (int)_style);
                     dissolve.SetShaderParameter(C.Center, center);
                     dissolve.SetShaderParameter(C.Forward, forward);
@@ -267,7 +273,9 @@ internal sealed class DefeatDissolve
     internal void Clear()
     {
         foreach (var (mesh, index, original) in _surfaces)
-            if (GodotObject.IsInstanceValid(mesh)) mesh.SetSurfaceOverrideMaterial(index, original);
-        _particles.Free();
+            if (GodotObject.IsInstanceValid(mesh) && mesh.Mesh != null && index < mesh.Mesh.GetSurfaceCount())
+                mesh.SetSurfaceOverrideMaterial(index, original);
+        _surfaces.Clear();
+        if (GodotObject.IsInstanceValid(_particles)) _particles.QueueFree();
     }
 }

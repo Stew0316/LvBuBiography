@@ -79,12 +79,12 @@ public partial class CharacterActor
             if (!_zyCueFired && _actionTime >= ZU.ChargeFxStartTime)
             {
                 _zyCueFired = true;
-                _zhaoYunUltimateFx?.SpawnThrust(this, _zyForward, 0f, 1.05f, 0, false, forceGhost: true, reachOverride: 3.4f);
+                _zhaoYunUltimateFx?.SpawnThrust(this, _zyForward, 0f, ZU.ChargeThrustHeight, 0, false, forceGhost: true, reachOverride: ZU.ChargeThrustReach);
             }
             if (!_zySecondaryCueFired && _actionTime >= ZU.ChargeFxEndTime)
             {
                 _zySecondaryCueFired = true;
-                _zhaoYunUltimateFx?.SpawnThrust(this, _zyForward, 0f, 1.08f, 3, true, forceGhost: true, reachOverride: 4.1f);
+                _zhaoYunUltimateFx?.SpawnThrust(this, _zyForward, 0f, ZU.ChargeFinalThrustHeight, ZU.FourFinalIndex, true, forceGhost: true, reachOverride: ZU.ChargeFinalThrustReach);
                 ZhaoYunThrustTriggered?.Invoke(true);
             }
             return;
@@ -106,7 +106,7 @@ public partial class CharacterActor
             if (!_zyCueFired && ActionPhase >= skill.ImpactPhase)
             {
                 _zyCueFired = true;
-                _zhaoYunUltimateFx?.SpawnThrust(this, _zyForward, 0f, 1.12f, 3, true, forceGhost: true, reachOverride: 4.2f);
+                _zhaoYunUltimateFx?.SpawnThrust(this, _zyForward, 0f, ZU.WhirlThrustHeight, ZU.FourFinalIndex, true, forceGhost: true, reachOverride: ZU.WhirlThrustReach);
                 ZhaoYunThrustTriggered?.Invoke(true);
             }
             return;
@@ -130,20 +130,21 @@ public partial class CharacterActor
             if (!_zyCueFired && _actionTime >= ZU.SkyChargeCueTime)
             {
                 _zyCueFired = true;
-                _zhaoYunUltimateFx?.SpawnChargeGlint(this, extraHeight: 2.8f);
+                _zhaoYunUltimateFx?.SpawnChargeGlint(this, extraHeight: ZU.SkyChargeGlintExtraHeight);
             }
             if (!_zySecondaryCueFired && _actionTime >= ZU.SkyImpactTime)
             {
                 _zySecondaryCueFired = true;
-                Vector3 impact = GlobalPosition + _zyForward * 0.65f;
+                Vector3 impact = GlobalPosition + _zyForward * ZU.SkyImpactForwardOffset;
                 _zhaoYunUltimateFx?.SpawnSkySlam(this, impact, ZU.SkyImpactRadius);
                 float damage = SkillDamage(skill);
-                foreach (var target in AttackResolver.TargetsInSector(this, impact, ZU.SkyImpactRadius, 360f, skill.HitHeight))
+                foreach (var target in AttackResolver.TargetsInSector(this, impact, ZU.SkyImpactRadius, ZU.FullCircleArcDegrees, skill.HitHeight))
                 {
-                    Vector3 pushDir = target.GlobalPosition - impact;
+                    Vector3 pushDir = AttackResolver.TargetOrigin(target) - impact;
                     pushDir.Y = 0f;
-                    pushDir = pushDir.LengthSquared() > 1e-4f ? pushDir.Normalized() : _zyForward;
-                    AttackResolver.ApplyHit(this, target, (IAttackTarget)target, AttackKind.Skill, damage, pushDir, ImpactWeight.Heavy, true);
+                    pushDir = pushDir.LengthSquared() > MultiGeneralSettings.DirectionEpsilon ? pushDir.Normalized() : _zyForward;
+                    AttackResolver.ApplyHit(this, target, (IAttackTarget)target, AttackKind.Skill, damage, pushDir, ImpactWeight.Heavy, true,
+                        postureDamage: skill.PostureDamage);
                 }
                 ZhaoYunThrustTriggered?.Invoke(true);
             }
@@ -175,14 +176,15 @@ public partial class CharacterActor
     private void ApplyZhaoYunSectorHit(CharacterSkillDefinition skill, Vector3 dir, float range, float arc, float damage, bool isFinal)
     {
         var weight = isFinal ? ImpactWeight.Heavy : ImpactWeight.Light;
+        float posture = skill.PostureDamage * (isFinal ? ZU.FourFinalRatio : ZU.FourRegularRatio);
         foreach (var target in AttackResolver.TargetsInSector(this, GlobalPosition, range, arc, skill.HitHeight))
-            AttackResolver.ApplyHit(this, target, (IAttackTarget)target, skill.HitKind, damage, dir, weight, isFinal);
+            AttackResolver.ApplyHit(this, target, (IAttackTarget)target, skill.HitKind, damage, dir, weight, isFinal, postureDamage: posture);
     }
 
     // 中断或复位时清理赵云技能序列状态与音效。
     private void CancelZhaoYunUltimate()
     {
-        _zyStageIndex = 99;
+        _zyStageIndex = ZU.CancelledStageSentinel;
         _zyCueFired = _zySecondaryCueFired = false;
         _zhaoYunUltimateFx?.CancelAction();
     }

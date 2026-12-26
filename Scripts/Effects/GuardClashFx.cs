@@ -25,23 +25,15 @@ public partial class GuardClashFx : Node3D
 
     public bool HasActiveVisual => _events.Count > 0;
 
-    // 初始化透明混合金属火星材质与格挡/弹反/拼刀独立音效通道。
+    // 初始化透明混合金属火星材质与格挡/弹反/拼刀独立音效通道（复用共享材质）。
     public override void _Ready()
     {
         TopLevel = true;
         GlobalTransform = Transform3D.Identity;
-        var material = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            VertexColorUseAsAlbedo = true,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Mix,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled
-        };
         AddChild(new MeshInstance3D
         {
             Mesh = _mesh,
-            MaterialOverride = material,
+            MaterialOverride = VfxMeshBuilder.SharedMixMaterial,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         });
         _sound = new AudioStreamPlayer3D

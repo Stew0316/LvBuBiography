@@ -17,6 +17,7 @@ public partial class MartialSkillFx : Node3D
     private Vector3 _sweepCenter, _lastDash;
     private bool _dashing;
 
+    // 初始化武技特效的即时网格与叠加发光材质。
     public override void _Ready()
     {
         TopLevel = true;
@@ -36,12 +37,14 @@ public partial class MartialSkillFx : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
 
+    // 清空横扫与突刺武技的残影条带及特效网格。
     public void Clear()
     {
         _streaks.Clear();_dashing = false;_sweepBorn = _clock - C.Life;
         _mesh.ClearSurfaces();
     }
 
+    // 根据角色当前武技阶段推进横扫弧光与突刺速度线并重绘。
     public void Advance(float delta, CharacterActor actor)
     {
         _clock += delta;
@@ -75,6 +78,7 @@ public partial class MartialSkillFx : Node3D
         Draw(actor, dash);
     }
 
+    // 绘制横扫主副弧光、突刺速度线与锋尖闪光。
     private void Draw(CharacterActor actor, bool dash)
     {
         _mesh.ClearSurfaces();
@@ -107,6 +111,7 @@ public partial class MartialSkillFx : Node3D
         _mesh.SurfaceEnd();
     }
 
+    // 按当前横扫进度绘制两端渐细的扇形刀光弧带。
     private void Arc(float radius, float width, Color color)
     {
         float start = Mathf.Max(_sweepStart, _sweepAngle - Mathf.DegToRad(C.TailDegrees));
@@ -122,6 +127,7 @@ public partial class MartialSkillFx : Node3D
         }
     }
 
+    // 向武技即时网格写入一个彩色四边形。
     private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
     {
         _mesh.SurfaceSetColor(color);

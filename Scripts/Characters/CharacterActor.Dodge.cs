@@ -28,7 +28,8 @@ public partial class CharacterActor
     private bool _dodgeBlocked;
     private DodgeFollowUp _dodgeFollowUp;
     private DodgeFx _dodgeFx;
-    private Transform3D[] _dodgeLocal, _dodgeRest;
+    private Transform3D[] _dodgeLocal, _dodgeRest, _dodgePoseScratch, _dodgeBaselineScratch;
+    private bool _dodgeRigCached;
     private int[] _dodgeParents;
     private int[][] _dodgeLegs;
     private int _dodgePelvis, _dodgeChest, _dodgeLead;
@@ -38,6 +39,7 @@ public partial class CharacterActor
     public bool TryDodge(Vector3 direction)
     {
         if (!CanDodge) return false;
+        CancelHeavyCharge(stopAudio: true);
         if (IsGuarding) CancelGuard(clearHeld: false);
         if (IsActing) InterruptAction();
         direction.Y = 0;
@@ -117,29 +119,36 @@ public partial class CharacterActor
         }
     }
 
-    // Pose the existing rig, preserving its weapon/hand binding. The feet use the
-    // same two-bone solver as walking so crouching does not sink them into the floor.
+    // 捕获闪避起手姿势，首次运行时缓存不可变的骨骼拓扑与工作数组。
     private void CaptureDodgePose()
     {
         int count = Skeleton.GetBoneCount();
-        _dodgeParents = Enumerable.Range(0, count).Select(Skeleton.GetBoneParent).ToArray();
-        _dodgeLocal = Enumerable.Range(0, count).Select(Skeleton.GetBonePose).ToArray();
-        _dodgeRest = Enumerable.Range(0, count).Select(Skeleton.GetBoneGlobalRest).ToArray();
-        _dodgePelvis = Skeleton.FindBone(D.Pelvis);
-        _dodgeChest = HitFeedbackSettings.RecoilBones.Select(Skeleton.FindBone).FirstOrDefault(i => i >= 0, -1);
-        _dodgeLegs = new[] { H.NearSuffix, H.FarSuffix }
-            .Select(suffix => H.LimbPairs.Select(prefix => Skeleton.FindBone(prefix + suffix)).ToArray())
-            .Where(chain => chain.All(i => i >= 0)).ToArray();
+        if (!_dodgeRigCached || _dodgeLocal == null || _dodgeLocal.Length != count)
+        {
+            _dodgeParents = Enumerable.Range(0, count).Select(Skeleton.GetBoneParent).ToArray();
+            _dodgeRest = Enumerable.Range(0, count).Select(Skeleton.GetBoneGlobalRest).ToArray();
+            _dodgeLocal = new Transform3D[count];
+            _dodgePoseScratch = new Transform3D[count];
+            _dodgeBaselineScratch = new Transform3D[count];
+            _dodgePelvis = Skeleton.FindBone(D.Pelvis);
+            _dodgeChest = HitFeedbackSettings.RecoilBones.Select(Skeleton.FindBone).FirstOrDefault(i => i >= 0, -1);
+            _dodgeLegs = new[] { H.NearSuffix, H.FarSuffix }
+                .Select(suffix => H.LimbPairs.Select(prefix => Skeleton.FindBone(prefix + suffix)).ToArray())
+                .Where(chain => chain.All(i => i >= 0)).ToArray();
+            _dodgeRigCached = true;
+        }
+        for (int i = 0; i < count; i++) _dodgeLocal[i] = Skeleton.GetBonePose(i);
         _dodgeLocalDirection = (Skeleton.GlobalBasis.Inverse() * DodgeDirection).Normalized();
         _dodgeLead = _dodgeLegs.Length > 1 &&
             (Skeleton.GetBoneGlobalPose(_dodgeLegs[1][^1]).Origin - Skeleton.GetBoneGlobalPose(_dodgeLegs[0][^1]).Origin).Dot(_dodgeLocalDirection) > 0 ? 1 : 0;
     }
 
+    // 按闪避进度叠加压低骨盆、躯干前倾与双腿两骨 IK 步态（复用预分配缓冲区）。
     private void ApplyDodgePose()
     {
         float weight = Mathf.SmoothStep(0, C.PoseIn, _dodgeTime) * (D.Unit - Mathf.SmoothStep(C.PoseOut, C.Duration, _dodgeTime));
-        var pose = new Transform3D[_dodgeLocal.Length];
-        var baseline = new Transform3D[_dodgeLocal.Length];
+        var pose = _dodgePoseScratch;
+        var baseline = _dodgeBaselineScratch;
         for (int bone = 0; bone < pose.Length; bone++)
         {
             int parent = _dodgeParents[bone];

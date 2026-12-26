@@ -13,23 +13,32 @@ public partial class CharacterActor : IAttackTarget
     internal float ContactHeight => IsMounted ? MountedCombatSettings.ContactHeight :
         Definition.ColliderHeight * HitFeedbackSettings.ContactHeightRatio;
     private readonly Dictionary<string, float> _cooldowns = new();
+    private readonly List<string> _cooldownKeysScratch = new();
 
+    // 查询指定招式的剩余冷却时间（秒）。
     public float GetCooldownRemaining(string id) => _cooldowns.GetValueOrDefault(id);
 
+    // 按经过时间推进闪避与全部招式冷却倒计时。
     private void TickCooldowns(float elapsed)
     {
         DodgeCooldownRemaining = Mathf.Max(0, DodgeCooldownRemaining - elapsed);
-        foreach (var id in new List<string>(_cooldowns.Keys))
+        if (_cooldowns.Count == 0) return;
+        _cooldownKeysScratch.Clear();
+        foreach (var key in _cooldowns.Keys) _cooldownKeysScratch.Add(key);
+        for (int i = 0; i < _cooldownKeysScratch.Count; i++)
         {
+            string id = _cooldownKeysScratch[i];
             float remaining = Mathf.Max(0, _cooldowns[id] - elapsed);
             if (remaining <= 0) _cooldowns.Remove(id);
             else _cooldowns[id] = remaining;
         }
     }
 
+    // 按攻击类型使用默认伤害触发一次无来源受击结算。
     public void ReceiveHit(AttackKind kind)
         => ReceiveHit(kind,kind==AttackKind.BasicAttack?BattleSettings.BasicDamage:BattleSettings.SkillDamage);
 
+    // 按攻击类型与指定伤害构造默认伤害信息并执行受击结算。
     public void ReceiveHit(AttackKind kind,float damage)
         => ReceiveHit(new DamageInfo(null, this, kind, damage,
             CombatOrigin + Vector3.Up * ContactHeight,
@@ -52,9 +61,17 @@ public partial class CharacterActor : IAttackTarget
             LosePosture(hit);
             return true;
         }
+        FinalizeDefeat(hit.Attacker as CharacterActor);
+        return true;
+    }
+
+    // 统一结算战败后的状态清理、倒地衔接与事件派发，避免普攻与格挡致死分支漂移。
+    private void FinalizeDefeat(CharacterActor killer)
+    {
         ResetBerserk();
         EndKneel();
         BreakRemaining = Posture = 0;
+        PostureBrokenActors.Remove(this);
         _hitFeedback?.ClearPostureBreak();
         ResetUltimate();
         InterruptAction();
@@ -64,8 +81,7 @@ public partial class CharacterActor : IAttackTarget
         ActualSpeed = 0;
         if (Definition.HasDefeatEffect && !IsMounted && !IsRecoveringFromFall) BeginGroundDefeat();
         RefreshMountedCombatPose();
-        Defeated?.Invoke(hit.Attacker as CharacterActor);
-        return true;
+        Defeated?.Invoke(killer);
     }
 
     // 复位战斗数值、受击表现和战败材质。

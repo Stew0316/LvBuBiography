@@ -11,13 +11,15 @@ public partial class SoldierSquad : Node3D
     [Export] public bool StartAiEnabled { get; set; } = true;
 
     public SoldierDisplay Formation { get; private set; }
+    private CharacterActor _target;
+    private System.Func<CharacterActor> _targetProvider;
 
     // 自动实例化底层 SoldierDisplay 并注入当前关卡的布阵中心与走位边界。
     public override void _Ready()
     {
         if (Formation != null) return;
         Formation = GD.Load<PackedScene>(ComponentSettings.SoldierDisplayBaseScene).Instantiate<SoldierDisplay>();
-        Formation.Name = "Formation";
+        Formation.Name = ComponentSettings.FormationNodeName;
         AddChild(Formation);
 
         Vector3 origin = UseNodePositionAsOrigin ? GlobalPosition : LvBuCourtyard.Start;
@@ -37,11 +39,13 @@ public partial class SoldierSquad : Node3D
     // 绑定兵团当前围攻的目标武将（以及可选的玩家坐骑引用）。
     public void BindTarget(CharacterActor target, HorseMount playerHorse = null)
     {
+        _target = target;
+        _targetProvider ??= () => _target;
         if (Formation == null) return;
         Formation.PlayerHorse = playerHorse;
         if (Formation.Combatants == null) return;
         foreach (var unit in Formation.Combatants)
-            unit.ControlledActor = () => target;
+            unit.ControlledActor = _targetProvider;
     }
 
     // 开启或关闭两军混战阵营编组。
@@ -52,5 +56,10 @@ public partial class SoldierSquad : Node3D
     public void ResetSquad(bool hidden = false) => Formation?.ResetPatrol(hidden);
 
     // 推进兵团 AI、走位、弓箭射击与骑兵动画。
-    public void Advance(float elapsed, bool paused = false) => Formation?.Advance(elapsed, paused);
+    public void Advance(float elapsed, bool paused = false)
+    {
+        if (paused || Formation == null) return;
+        CharacterActor target = GodotObject.IsInstanceValid(_target) ? _target : null;
+        Formation.Advance(elapsed, false, target);
+    }
 }

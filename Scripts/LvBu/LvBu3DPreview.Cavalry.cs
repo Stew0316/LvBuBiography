@@ -31,7 +31,8 @@ public partial class LvBu3DPreview
             _enemyHorse.Name=C.EnemyNode;
             AddChild(_enemyHorse);
         }
-        var choice=_opponentProfiles[_opponentPicker.Selected];
+        int selectedIndex = Mathf.Clamp(_opponentPicker.Selected, 0, _opponentProfiles.Length - 1);
+        var choice=_opponentProfiles[selectedIndex];
         if(!_duel && (created || _enemyHorse.Profile!=choice))
         {
             if(!_enemyHorse.EquipProfile(choice))throw new InvalidOperationException(C.MissingMount);
@@ -88,7 +89,7 @@ public partial class LvBu3DPreview
         row.AddChild(picker);
         foreach(var profile in choices)
             picker.AddItem(Localization.Format(L.HorseSelectorFormat,Localization.TrText(rider.Definition.DisplayName),Localization.TrText(profile.DisplayName)));
-        picker.Select(Array.IndexOf(choices,current));
+        picker.Select(Mathf.Max(0, Array.IndexOf(choices,current)));
         return picker;
     }
 
@@ -141,7 +142,7 @@ public partial class LvBu3DPreview
     {
         if(_duelButton==null)return;
         _duelButton.Text=Localization.Tr(_duel?L.CavalryLeaveDuel:L.CavalryStartDuel);
-        _switchButton.Disabled=_duel || _armyMode;
+        _switchButton.Disabled=_duel || _armyMode || _multiGeneralMode;
         if(_duel)_aiHelp.Text=Localization.Tr(L.CavalryDuelHelp);
         var profile=_horse.Profile;
         _profilePicker.Visible=_actor==_lvBu;

@@ -522,5 +522,8 @@
   "hud.dir_west": "西侧",
   "hud.dir_northwest": "西北侧",
   "hud.dir_north": "北侧",
-  "hud.dir_northeast": "东北侧"
+  "hud.dir_northeast": "东北侧",
+  "hud.portrait_initial_weiyan": "魏",
+  "hud.portrait_initial_zhaoyun": "赵",
+  "hud.portrait_initial_default": "将"
 }

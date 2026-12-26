@@ -55,9 +55,9 @@ public partial class LvBu3DPreview : Node3D
         var stage=GD.Load<PackedScene>(C.StagePath).Instantiate<Node3D>();AddChild(stage);
         _courtyardStage=stage;
         foreach(var mesh in Descendants(stage).OfType<MeshInstance3D>())
-            if(mesh.MaterialOverride is ShaderMaterial material && material.Shader.Code.Contains(C.WindParameter))_flags.Add(material);
-        var world=Descendants(stage).OfType<WorldEnvironment>().First();
-        world.Environment.GlowEnabled=true;world.Environment.GlowIntensity=C.GlowIntensity;
+            if(mesh.MaterialOverride is ShaderMaterial material && material.Shader!=null && material.Shader.Code.Contains(C.WindParameter))_flags.Add(material);
+        var world=Descendants(stage).OfType<WorldEnvironment>().FirstOrDefault();
+        if(world?.Environment!=null){world.Environment.GlowEnabled=true;world.Environment.GlowIntensity=C.GlowIntensity;}
         _horse=GetNodeOrNull<HorseMount>(HorseRunSettings.NodePath);
         _soldiers=GetNodeOrNull<SoldierDisplay>(SoldierSettings.Display);
         _horse?.ResetMount(waitForCall:true);
@@ -104,8 +104,15 @@ public partial class LvBu3DPreview : Node3D
         SetupLocalizationValidation();
     }
 
-    // 节点离树时取消语言切换事件监听。
-    public override void _ExitTree() => Localization.LanguageChanged -= RefreshLocalizedUi;
+    // 节点离树时取消语言切换、成长、环境与增援事件监听并落盘未保存的成长进度。
+    public override void _ExitTree()
+    {
+        Localization.LanguageChanged -= RefreshLocalizedUi;
+        CleanupProgressionEvents();
+        if (_environment != null) _environment.EnvironmentChanged -= RefreshEnvironmentUi;
+        if (_reinforcements != null) _reinforcements.WaveTriggered -= OnReinforcementWaveTriggered;
+        if (GodotObject.IsInstanceValid(_lvBu)) _lvBu.BindProgression(null);
+    }
 
     // 切换语言后即时刷新窗口标题、面板按钮、下拉框与所有 HUD 文案。
     private void RefreshLocalizedUi()
@@ -150,14 +157,14 @@ public partial class LvBu3DPreview : Node3D
                 :_actor.IsChargeReady?Localization.Tr(L.HeavyChargedStatus)
                 :_actor.IsChargingHeavy?Localization.Tr(L.HeavyChargingStatus)
                 :_actor.IsDodging?Localization.Tr(L.DodgeStatus)
-                :_actor.IsActing?(_actor.ActiveSkill.Lightning?Localization.TrText(LightningStatus):attackStatus)
+                :_actor.IsActing?(_actor.ActiveSkill?.Lightning==true?Localization.TrText(LightningStatus):attackStatus)
                 :_actor.IsRunning?Localization.Tr(L.CourtyardStatusRun)
                 :_actor.IsWalking?walkLabel
                 :Localization.Tr(L.CourtyardStatusIdle),
             Localization.Tr(_demo?L.CourtyardStatusDemo:L.CourtyardStatusManual),
             Localization.Tr(_slow?L.CourtyardStatusSlow:L.CourtyardNormal));
-        if(_actor.IsMounted)_status.Text=string.Join(separator,
-            Localization.Tr(L.RidingStatusPrefix)+_horse.StateLabel,
+        if(_actor.IsMounted && GodotObject.IsInstanceValid(_actor.Mount))_status.Text=string.Join(separator,
+            Localization.Tr(L.RidingStatusPrefix)+_actor.Mount.StateLabel,
             _paused?Localization.Tr(L.CourtyardStatusPaused)
                 :_actor.IsPostureBroken?Localization.Tr(L.PostureBrokenStatus)
                 :Localization.Tr(L.CourtyardStatusManual),
@@ -252,11 +259,13 @@ public partial class LvBu3DPreview : Node3D
         if(hit.Weight==ImpactWeight.Heavy && (hit.Attacker==_actor || hit.Defender==_actor))
             _hitShake=HitFeedbackSettings.CameraLife;
     }
+    // 递归遍历节点及其所有后代节点。
     private static IEnumerable<Node> Descendants(Node node)
     {
         yield return node;
         foreach(Node child in node.GetChildren())foreach(Node found in Descendants(child))yield return found;
     }
+    // 创建演武场正交摄像机并初始化视角。
     private void BuildCamera()
     {
         _camera=new Camera3D {Current=true,Projection=Camera3D.ProjectionType.Orthogonal,Near=C.CameraNear,Far=C.CameraFar};
@@ -289,11 +298,13 @@ public partial class LvBu3DPreview : Node3D
         else if(_actor.Definition.BasicCombo.Count>0)_actor.TryUseBasicAttack();
         else _actor.TryUseSkill(C.SlashSkill);
     }
+    // 释放当前主控角色的觉醒大招。
     private void UseUltimate()
     {
         if(_paused)return;
         _demo=false;_actor.TryUseUltimate();
     }
+    // 释放指定的普通主动技能，骑乘横扫时改用马上强攻。
     private void UseOrdinarySkill(string id)
     {
         if(_actor.IsMounted && id==LvBuSkillSettings.SweepId){UseMountedStrongAttack();return;}
@@ -305,7 +316,7 @@ public partial class LvBu3DPreview : Node3D
     private void ResetActor(bool demo)
     {
         if(demo || _duel) { LeaveArmies(); _multiGeneralMode=false; }
-        _horse?.ResetMount(waitForCall:true);_enemyHorse?.ResetMount(waitForCall:true);_dismountBlocked=false;
+        _horse?.ResetMount(waitForCall:true);_enemyHorse?.ResetMount(waitForCall:true);
         _actor.ResetActor(C.Start,C.Heading);
         ResetCompanion();ResetDuel(demo);
         _soldiers?.SetBattle(_lvBu,_multiGeneralMode && _zhaoYun!=null ? _zhaoYun : _weiYan,_armyMode);
@@ -323,40 +334,53 @@ public partial class LvBu3DPreview : Node3D
         ResetCombatHud();
         _cameraYaw=_duel?CavalrySettings.CameraYaw:_armyMode?ArmySettings.CameraYaw:C.CameraYaw;_zoom=C.CameraSize;UpdateCamera();_fx.Clear();_bladeFx.Clear();_zhaoYunFx?.Clear();
     }
+    // 判断两个按键中是否至少有一个当前被按下。
     private static bool Down(Key a,Key b)=>Input.IsPhysicalKeyPressed(a)||Input.IsPhysicalKeyPressed(b);
+    // 读取键盘方向输入并返回二维移动轴向量。
     private static Vector2 ReadMoveAxes()=>new((Down(Key.D,Key.Right)?1:0)-(Down(Key.A,Key.Left)?1:0),(Down(Key.S,Key.Down)?1:0)-(Down(Key.W,Key.Up)?1:0));
+    // 按当前摄像机水平朝向将输入轴转换为世界空间移动方向。
     private Vector3 MoveDirection(Vector2 axes)
     {
         if(axes.LengthSquared()<=0)return Vector3.Zero;
         Vector3 right=_camera.GlobalBasis.X,down=_camera.GlobalBasis.Z;right.Y=down.Y=0;
         return (right.Normalized()*axes.X+down.Normalized()*axes.Y).Normalized();
     }
+    // 朝当前输入方向触发闪避动作。
     private void UseDodge()
     {
         if(_paused)return;
         _demo=false;_actor.TryDodge(MoveDirection(ReadMoveAxes()));
     }
+    // 同步暂停或恢复角色音效、特效节点和训练木人桩时钟。
+    private void ApplyCombatFreezeState(bool frozen, float rate)
+    {
+        _actor?.PauseCombatAudio(frozen);
+        Companion?.PauseCombatAudio(frozen);
+        _zhaoYun?.PauseCombatAudio(frozen);
+        var mode = frozen ? ProcessModeEnum.Disabled : ProcessModeEnum.Inherit;
+        if (_fx != null) { _fx.ProcessMode = mode; _fx.PlaybackRate = rate; }
+        if (_bladeFx != null) { _bladeFx.ProcessMode = mode; _bladeFx.PlaybackRate = rate; }
+        if (_zhaoYunFx != null) { _zhaoYunFx.ProcessMode = mode; _zhaoYunFx.PlaybackRate = rate; }
+        if (_dummy != null) { _dummy.ProcessMode = ProcessModeEnum.Inherit; _dummy.PlaybackRate = frozen ? 0f : rate; }
+    }
+
     // 同步武将和士卒的战斗时钟、架势状态与震屏，混战结束后只播放收招和退场。
     public override void _PhysicsProcess(double delta)
     {
         if(_actor?.Animator==null)return;
-        if(_viewSoldiers){_soldiers.Advance((float)delta,true);return;}
+        float rate=_slow?C.SlowRate:1;
+        if(_viewSoldiers){ApplyCombatFreezeState(true,rate);_soldiers.Advance((float)delta,true);return;}
         AdvanceProgressionToast((float)delta);
-        if(_progressionOpen)return;
+        if(_progressionOpen){ApplyCombatFreezeState(true,rate);SyncEnvironmentPanelVisibility();return;}
         if (BattleEnded) { AdvanceResult((float)delta); return; }
-        _actor.PauseCombatAudio(_paused);Companion?.PauseCombatAudio(_paused);_zhaoYun?.PauseCombatAudio(_paused);
+        ApplyCombatFreezeState(_paused,rate);
         float dt=(float)delta;
         var input=ReadMoveAxes();
         if(input.LengthSquared()>0)_demo=false;
-        _fx.ProcessMode=_paused?ProcessModeEnum.Disabled:ProcessModeEnum.Inherit;
-        _bladeFx.ProcessMode=_fx.ProcessMode;
-        if(_zhaoYunFx!=null)_zhaoYunFx.ProcessMode=_fx.ProcessMode;
-        float rate=_slow?C.SlowRate:1;_fx.PlaybackRate=rate;_bladeFx.PlaybackRate=rate;
-        if(_zhaoYunFx!=null)_zhaoYunFx.PlaybackRate=rate;
         if(_soldierAiButton!=null)_soldierAiButton.Disabled=_duel;
         AdvanceScore(_paused?0:dt*rate);
         if(!_duel && !_paused)_soldiers?.Advance(dt*rate,false,_demo?null:_actor);
-        _dummy.ProcessMode=ProcessModeEnum.Inherit;_dummy.PlaybackRate=_paused?0:rate;
+        SyncEnvironmentPanelVisibility();
         if(!_paused)
         {
             Vector3 direction=Vector3.Zero;
@@ -563,7 +587,9 @@ public partial class LvBu3DPreview : Node3D
         BuildCombatHud(root);
         UpdateStatusAndButtons();
     }
+    // 切换当前角色默认皮肤的穿戴或卸下状态。
     private void ToggleSkin(){if(_actor.Definition.DefaultSkin!=null)_actor.EquipSkin(_actor.EquippedSkin==null?_actor.Definition.DefaultSkin:null);}
+    // 在指定按钮行中创建统一样式的交互按钮并绑定回调。
     private static Button AddButton(BoxContainer row,string text,Action action)
     {
         var button=new Button {Text=text,Theme=ChineseTheme(C.BodySize),CustomMinimumSize=C.ButtonMinimum,FocusMode=Control.FocusModeEnum.None};

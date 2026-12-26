@@ -108,6 +108,11 @@ public partial class CharacterActor
         RefreshNearbySoldierCrowd();
     }
 
+    private CylinderShape3D _crowdShape;
+    private PhysicsShapeQueryParameters3D _crowdQuery;
+    private Godot.Collections.Array<Rid> _crowdExclude;
+    private readonly HashSet<ulong> _crowdSeen = new();
+
     // 立即采样角色近身半径内的敌方存活士兵数并刷新围堵减速系数（武神降临免疫围堵减速）。
     internal void RefreshNearbySoldierCrowd()
     {
@@ -118,21 +123,26 @@ public partial class CharacterActor
             return;
         }
         int count = 0;
-        var seen = new HashSet<ulong>();
-        using var shape = new CylinderShape3D { Radius = S.CrowdRadius, Height = S.CrowdHeight };
-        using var query = new PhysicsShapeQueryParameters3D
+        _crowdSeen.Clear();
+        if (_crowdQuery == null)
         {
-            Shape = shape,
-            Transform = new Transform3D(Basis.Identity, CombatOrigin + Vector3.Up * S.CrowdHeight * D.Half),
-            CollisionMask = A.TargetLayer,
-            Exclude = new Godot.Collections.Array<Rid> { GetRid() },
-            CollideWithBodies = true,
-            CollideWithAreas = false
-        };
-        foreach (var result in GetWorld3D().DirectSpaceState.IntersectShape(query, A.MaxTargets))
+            _crowdShape = new CylinderShape3D { Radius = S.CrowdRadius, Height = S.CrowdHeight };
+            _crowdExclude = new Godot.Collections.Array<Rid> { GetRid() };
+            _crowdQuery = new PhysicsShapeQueryParameters3D
+            {
+                Shape = _crowdShape,
+                CollisionMask = A.TargetLayer,
+                Exclude = _crowdExclude,
+                CollideWithBodies = true,
+                CollideWithAreas = false
+            };
+        }
+        _crowdQuery.Transform = new Transform3D(Basis.Identity, CombatOrigin + Vector3.Up * S.CrowdHeight * D.Half);
+        var results = GetWorld3D().DirectSpaceState.IntersectShape(_crowdQuery, A.MaxTargets);
+        for (int i = 0; i < results.Count; i++)
         {
-            if (result[A.ColliderKey].AsGodotObject() is not SoldierCombatant soldier) continue;
-            if (soldier.IsDefeated || !seen.Add(soldier.GetInstanceId())) continue;
+            if (results[i][A.ColliderKey].AsGodotObject() is not SoldierCombatant soldier) continue;
+            if (soldier.IsDefeated || !_crowdSeen.Add(soldier.GetInstanceId())) continue;
             if (!ArmyBattle.CanHit(soldier, this)) continue;
             count++;
         }

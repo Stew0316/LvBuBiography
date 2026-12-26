@@ -75,6 +75,8 @@ public partial class CharacterActor
 
         var hitIds = new HashSet<ulong>();
         float coreDamage = SkillDamage(skill);
+        int castCoreHits = 0;
+        int castShockHits = 0;
 
         // 1. 内圈正面重砸：满额伤害 + 高破势，击穿敌将架势。
         foreach (var node in AttackResolver.TargetsInSector(this, CombatOrigin, SkillRange(skill), skill.HitArcDegrees, skill.HitHeight))
@@ -88,6 +90,7 @@ public partial class CharacterActor
                 stopAttacker: true, knockback: knock, postureDamage: skill.PostureDamage))
             {
                 EarthshakerCoreHits++;
+                castCoreHits++;
             }
         }
 
@@ -104,10 +107,11 @@ public partial class CharacterActor
                 stopAttacker: false, knockback: knock, postureDamage: E.OuterPostureDamage))
             {
                 EarthshakerShockwaveHits++;
+                castShockHits++;
             }
         }
 
-        if (EarthshakerCoreHits > 0 || EarthshakerShockwaveHits > 0)
+        if (castCoreHits > 0 || castShockHits > 0)
             HitStopRemaining = Mathf.Max(HitStopRemaining, E.ImpactHitStop);
     }
 

@@ -18,6 +18,7 @@ public partial class CharacterActor
     private bool _wolfConnected, _wolfFirstSwing, _wolfSecondDone, _wolfFinalDone;
     private WeiYanUltimateFx _wolfFx;
 
+    // 初始化魏延绝招的朝向、连击状态并启动视觉特效。
     private void BeginWolfUltimate()
     {
         ReleaseWolfTarget();
@@ -27,6 +28,7 @@ public partial class CharacterActor
         _wolfFx?.Begin(this);
     }
 
+    // 计算魏延绝招突进与追击阶段本帧的水平移动速度。
     private Vector3 WolfMovement(float step, float movementDelta)
     {
         if (_advanceBlocked) return Vector3.Zero;
@@ -47,10 +49,12 @@ public partial class CharacterActor
             AttackResolver.HasClearPath(this, GlobalPosition, _wolfTarget, HitFeedbackSettings.DefaultContactHeight);
     }
 
+    // 按绝招时间轴分阶段判定捕获、追击、终结打击与交叉斩波。
     private void AdvanceWolfUltimate(float previousTime, Vector3 from)
     {
         if (!IsWolfUltimate) return;
         var skill = ActiveSkill;
+        float baseDamage = SkillDamage(skill);
         if (!_wolfFirstSwing && _actionTime >= U.Windup) { _wolfFirstSwing = true; _wolfFx?.Cut(this, false); }
         if (!_wolfConnected && _actionTime >= U.Windup && previousTime <= U.DashEnd)
         {
@@ -62,7 +66,8 @@ public partial class CharacterActor
                 {
                     _wolfTarget = target;
                     if (AttackResolver.ApplyHit(this, target, (IAttackTarget)target, AttackKind.Skill,
-                        skill.Damage * U.FirstDamageRatio, WolfForward, ImpactWeight.Light, true, HitReaction.ComboHold))
+                        baseDamage * U.FirstDamageRatio, WolfForward, ImpactWeight.Light, true, HitReaction.ComboHold,
+                        postureDamage: skill.PostureDamage * U.FirstDamageRatio))
                     { _wolfConnected = true; break; }
                     _wolfTarget = null;
                 }
@@ -74,10 +79,12 @@ public partial class CharacterActor
             _wolfSecondDone = true; _wolfFx?.Cut(this, false);
             if (ValidWolfTarget())
                 AttackResolver.ApplyHit(this, _wolfTarget, (IAttackTarget)_wolfTarget, AttackKind.Skill,
-                    skill.Damage * U.SecondDamageRatio, WolfForward, ImpactWeight.Light, true, HitReaction.ComboHold);
+                    baseDamage * U.SecondDamageRatio, WolfForward, ImpactWeight.Light, true, HitReaction.ComboHold,
+                    postureDamage: skill.PostureDamage * U.SecondDamageRatio);
             else if (!_wolfConnected)
                 foreach (var target in AttackResolver.TargetsInSector(this, GlobalPosition, U.FollowRange, U.FollowArc, skill.HitHeight))
-                    AttackResolver.ApplyHit(this, target, (IAttackTarget)target, AttackKind.Skill, skill.Damage * U.SecondDamageRatio, WolfForward, ImpactWeight.Light);
+                    AttackResolver.ApplyHit(this, target, (IAttackTarget)target, AttackKind.Skill, baseDamage * U.SecondDamageRatio, WolfForward, ImpactWeight.Light,
+                        postureDamage: skill.PostureDamage * U.SecondDamageRatio);
         }
         if (!_wolfFinalDone && _actionTime >= U.FinalHit)
         {
@@ -87,16 +94,19 @@ public partial class CharacterActor
             {
                 hitTargets.Add(_wolfTarget.GetInstanceId());
                 AttackResolver.ApplyHit(this, _wolfTarget, (IAttackTarget)_wolfTarget, AttackKind.Skill,
-                    skill.Damage * U.FinalDamageRatio, WolfForward, ImpactWeight.Heavy, true, HitReaction.ComboFinish);
+                    baseDamage * U.FinalDamageRatio, WolfForward, ImpactWeight.Heavy, true, HitReaction.ComboFinish,
+                    postureDamage: skill.PostureDamage * U.FinalDamageRatio);
             }
             foreach (var target in AttackResolver.TargetsInSector(this, GlobalPosition, U.FollowRange, U.FollowArc, skill.HitHeight))
                 if (hitTargets.Add(target.GetInstanceId()))
-                    AttackResolver.ApplyHit(this, target, (IAttackTarget)target, AttackKind.Skill, skill.Damage * U.FinalDamageRatio, WolfForward, ImpactWeight.Heavy);
+                    AttackResolver.ApplyHit(this, target, (IAttackTarget)target, AttackKind.Skill, baseDamage * U.FinalDamageRatio, WolfForward, ImpactWeight.Heavy,
+                        postureDamage: skill.PostureDamage * U.FinalDamageRatio);
             ReleaseWolfTarget();
-            _wolfFx?.LaunchCross(this, skill.Damage * U.FinalDamageRatio, hitTargets);
+            _wolfFx?.LaunchCross(this, baseDamage * U.FinalDamageRatio, hitTargets);
         }
     }
 
+    // 解除当前被魏延绝招捕获的目标绑定。
     private void ReleaseWolfTarget()
     {
         if (GodotObject.IsInstanceValid(_wolfTarget) && _wolfTarget is CharacterActor actor && actor._comboCaptor == this)
@@ -104,12 +114,14 @@ public partial class CharacterActor
         _wolfTarget = null;
     }
 
+    // 中断魏延绝招并清理捕获关系与动作特效。
     private void CancelWolfUltimate()
     {
         ReleaseWolfTarget(); _comboCaptor = null;
         _wolfFx?.CancelAction();
     }
 
+    // 推进角色被魏延绝招捕获期间的定身与受击表现。
     private bool SimulateComboCapture(float delta, float rate)
     {
         if (!IsCapturedByCombo) { _comboCaptor = null; return false; }

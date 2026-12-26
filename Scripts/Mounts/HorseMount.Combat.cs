@@ -16,10 +16,14 @@ public partial class HorseMount : IAttackTarget
         Rider.HitStunRemaining>0 || Rider.MountedRecoil>0?Localization.Tr(L.MountedCombatHit):
         _impactLabelTime>0?Localization.Tr(_impactLabelKey):GaitLabel;
     public float HitRadius=>_bodyHalfSize.Z;
+    // 将按攻击类型触发的受击事件转发给当前骑手。
     public void ReceiveHit(AttackKind kind)=>Rider?.ReceiveHit(kind);
+    // 将带伤害值的受击事件转发给当前骑手。
     public void ReceiveHit(AttackKind kind,float damage)=>Rider?.ReceiveHit(kind,damage);
+    // 将完整伤害信息改写受击方后转发给当前骑手结算。
     public bool ReceiveHit(DamageInfo hit)=>Rider!=null && Rider.ReceiveHit(hit with {Defender=Rider});
 
+    // 缓存马颈骨骼索引与坐骑主碰撞盒的半尺寸及中心偏移。
     private void ConfigureCombatBody()
     {
         _neck=Skeleton.FindBone(C.NeckBone);

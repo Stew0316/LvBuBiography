@@ -21,7 +21,6 @@ public static class MountTransitionSettings
     public static readonly float[] SpineLeanDegrees={0,5,16,18,8,0,0};
     public static readonly float[] ForwardLeanDegrees={0,6,12,16,14,8,RidingSettings.WalkLeanDegrees};
     public const float HandReachStart=0.20f, HandReach=0.43f, HandRelease=0.67f;
-    public const string WeaponShoulder="UpperArmN", WeaponHand="HandN";
     public const float WeaponArmSpreadDegrees=18f;
     public const float SwingFootDegrees=-28f, CapeExtraDegrees=6f;
     // Dismount has its own flip, gravity-like drop, and bent-knee landing.

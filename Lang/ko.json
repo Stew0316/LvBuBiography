@@ -522,5 +522,8 @@
   "hud.dir_west": "서측",
   "hud.dir_northwest": "서북측",
   "hud.dir_north": "북측",
-  "hud.dir_northeast": "동북측"
+  "hud.dir_northeast": "동북측",
+  "hud.portrait_initial_weiyan": "위",
+  "hud.portrait_initial_zhaoyun": "조",
+  "hud.portrait_initial_default": "장"
 }

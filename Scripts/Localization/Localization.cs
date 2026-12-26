@@ -63,10 +63,8 @@ public static class Localization
         BuildSourceIndex(_defaultTable);
         _uiFont = new SystemFont { FontNames = defaultSpec.FontNames };
 
-        string initialCode = ResolveInitialLanguage(out bool fromCli);
+        string initialCode = ResolveInitialLanguage(out _);
         ApplyLanguage(FindSpec(initialCode) ?? defaultSpec, save: false, notify: false);
-        if (!fromCli && _currentSpec.Code != defaultSpec.Code)
-            TranslationServer.SetLocale(_currentSpec.GodotLocale);
     }
 
     // 切换当前界面语言，更新字体、通知所有界面刷新并按需持久化偏好。
@@ -98,8 +96,17 @@ public static class Localization
         return key;
     }
 
-    // 按键名获取当前语言格式模板并填入动态参数。
-    public static string Format(string key, params object[] args) => string.Format(Tr(key), args);
+    // 按键名获取当前语言格式模板并填入动态参数，模板格式异常时安全回退原文。
+    public static string Format(string key, params object[] args)
+    {
+        string template = Tr(key);
+        try { return string.Format(template, args); }
+        catch (FormatException ex)
+        {
+            GD.PushError($"Localization.Format failed for key '{key}': {ex.Message}");
+            return template;
+        }
+    }
 
     // 将资源或场景导出的默认简体中文文本映射为当前语言译文。
     public static string TrText(string sourceText)
@@ -109,8 +116,19 @@ public static class Localization
         return SourceTextToKey.TryGetValue(sourceText, out string key) ? Tr(key) : sourceText;
     }
 
-    // 创建绑定共享跨语言字体的控件主题，切换语言时自动更新字体族。
-    public static Theme CreateTheme(int fontSize) => new() { DefaultFont = UiFont, DefaultFontSize = fontSize };
+    private static readonly Dictionary<int, Theme> ThemeCache = new();
+
+    // 创建或复用按字号缓存的共享跨语言字体控件主题，切换语言时自动更新字体族。
+    public static Theme CreateTheme(int fontSize)
+    {
+        EnsureInitialized();
+        if (!ThemeCache.TryGetValue(fontSize, out var theme))
+        {
+            theme = new Theme { DefaultFont = UiFont, DefaultFontSize = fontSize };
+            ThemeCache[fontSize] = theme;
+        }
+        return theme;
+    }
 
     // 创建可选全部受支持语言的下拉框控件，并绑定语言切换事件。
     public static OptionButton CreateLanguagePicker(int fontSize)
@@ -278,12 +296,16 @@ public static class Localization
         return System.IO.File.Exists(globalPath) ? System.IO.File.ReadAllText(globalPath) : string.Empty;
     }
 
-    // 用默认语言基准表建立文本到键名的反向映射，支持直接翻译资源显示名。
+    // 用默认语言基准表建立文本到键名的反向映射，跳过 HUD 短名键以避免与完整技能名冲突。
     private static void BuildSourceIndex(Dictionary<string, string> defaultTable)
     {
         SourceTextToKey.Clear();
         foreach (var pair in defaultTable)
-            if (!string.IsNullOrEmpty(pair.Value) && !SourceTextToKey.ContainsKey(pair.Value))
+        {
+            if (string.IsNullOrEmpty(pair.Value) || pair.Key.StartsWith("hud.skill_short_", StringComparison.Ordinal))
+                continue;
+            if (!SourceTextToKey.ContainsKey(pair.Value))
                 SourceTextToKey[pair.Value] = pair.Key;
+        }
     }
 }

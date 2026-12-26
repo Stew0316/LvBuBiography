@@ -13,21 +13,13 @@ public partial class BerserkAura : Node3D
     private AudioStreamPlayer3D _roar;
     private float _clock, _burstAge = B.BurstLife;
 
-    // 创建狂暴特效共用的透明混合网格与狂暴怒吼声道。
+    // 创建狂暴特效共用的透明混合网格与狂暴怒吼声道（复用共享材质）。
     public override void _Ready()
     {
         TopLevel = true;
         GlobalTransform = Transform3D.Identity;
         _mesh = new ImmediateMesh();
-        var material = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            VertexColorUseAsAlbedo = true,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Mix,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled
-        };
-        AddChild(new MeshInstance3D { Mesh = _mesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        AddChild(new MeshInstance3D { Mesh = _mesh, MaterialOverride = VfxMeshBuilder.SharedMixMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         _roar = new AudioStreamPlayer3D
         {
             Stream = GD.Load<AudioStream>(B.RoarSound), VolumeDb = B.RoarVolumeDb,

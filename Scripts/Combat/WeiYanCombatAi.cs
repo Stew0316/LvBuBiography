@@ -40,7 +40,7 @@ public sealed class WeiYanCombatAi
     public void Simulate(CharacterActor actor, Node3D target, float delta, float rate, bool enabled,
         HorseMount horse = null, HorseMount otherHorse = null, MultiGeneralCoordinator coordinator = null)
     {
-        if (delta <= 0 || rate <= 0) return;
+        if (delta <= 0 || rate <= 0 || !GodotObject.IsInstanceValid(actor)) return;
         float elapsed = Mathf.Max(0, delta * rate - actor.HitStopRemaining);
         Vector3 direction = Vector3.Zero;
         bool running = false;
@@ -61,6 +61,7 @@ public sealed class WeiYanCombatAi
 
         var opponent = target as CharacterActor;
         bool validTarget = !actor.IsDefeated && actor.Battle?.Over != true &&
+            target is IAttackTarget attackTarget && GodotObject.IsInstanceValid(target) &&
             target is not SoldierCombatant { IsDefeated: true } &&
             opponent is not ({ IsDefeated: true } or { IsRecoveringFromFall: true });
 
@@ -111,20 +112,23 @@ public sealed class WeiYanCombatAi
         if (Mathf.Abs(angle) < Mathf.DegToRad(A.RearRearmAngleDegrees)) _rearEpisode = _rearPending = false;
         else if (rearThreat && !_rearEpisode) { _rearEpisode = true; _rearPending = true; }
 
-        Vector3 detour = HorseDetour(actor, target, horse);
-        if (detour == Vector3.Zero) detour = HorseDetour(actor, target, otherHorse);
-        bool clear = detour == Vector3.Zero && HasLineOfSight(actor, target);
-
         // 防御架势中的维持、弹反反击与格挡反击结算。
         if (actor.IsGuarding)
         {
-            HandleActiveGuard(actor, opponent, profile, elapsed, heading, distance, spacing, clear);
+            Vector3 guardDetour = HorseDetour(actor, target, horse);
+            if (guardDetour == Vector3.Zero) guardDetour = HorseDetour(actor, target, otherHorse);
+            bool guardClear = guardDetour == Vector3.Zero && HasLineOfSight(actor, target);
+            HandleActiveGuard(actor, opponent, profile, elapsed, heading, distance, spacing, guardClear);
             actor.Simulate(delta, direction, running, rate);
             return;
         }
 
-        // 保持已出手的招式与收招完整，不中途取消。
+        // 保持已出手的招式与收招完整，不中途取消（提前短路，避免动作期间浪费视线射线检测）。
         if (actor.IsActing || actor.IsCombatLocked) { actor.Simulate(delta, direction, running, rate); return; }
+
+        Vector3 detour = HorseDetour(actor, target, horse);
+        if (detour == Vector3.Zero) detour = HorseDetour(actor, target, otherHorse);
+        bool clear = detour == Vector3.Zero && HasLineOfSight(actor, target);
 
         // 背后进入回身斩优先逻辑（仅配置了回身斩的武将触发）。
         bool hasTurnSlash = actor.GetSkill(WeiYanSkillSettings.TurnSlashId) != null;
@@ -237,7 +241,7 @@ public sealed class WeiYanCombatAi
         bool canUseSpecial = !string.IsNullOrEmpty(specialId) && specialId != ZU.TornadoId &&
             distance >= A.WaveMinDistance && distance <= A.WaveMaxDistance &&
             actor.GetSkill(specialId) != null && actor.GetCooldownRemaining(specialId) <= 0f;
-        if (canUseSpecial && (coordinator == null || role == GeneralCombatRole.Primary || coordinator.CanUseHeavySkill(actor, isUltimate: false)) &&
+        if (canUseSpecial && (coordinator == null || coordinator.CanUseHeavySkill(actor, isUltimate: false)) &&
             actor.TryUseSkill(specialId))
         {
             coordinator?.NotifyHeavySkillUsed(actor, isUltimate: false);
@@ -307,9 +311,8 @@ public sealed class WeiYanCombatAi
         {
             if (actor.HitStopRemaining > 0f) return;
             _guardCooldown = guardCd;
-            bool countered = TryLaunchCounter(actor, opponent, clear, distance, spacing, cadence);
+            TryLaunchCounter(actor, opponent, clear, distance, spacing, cadence);
             actor.EndGuard();
-            if (countered) return;
             return;
         }
 

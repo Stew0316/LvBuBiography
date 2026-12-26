@@ -10,8 +10,8 @@ public partial class HorseMount
     // 按来袭方向寻找安全落点，致命受击也能中断上下马。
     internal void TryUnseat(Vector3 direction)
     {
-        if(Rider==null)return;
-        bool fatal=Rider.IsDefeated && Rider.Definition.HasDefeatEffect;
+        if(Rider==null || !IsInstanceValid(Rider))return;
+        bool fatal=Rider.IsDefeated;
         if(State!=MountState.Seated && !fatal)return;
         var frame=new Basis(Vector3.Up,Heading);
         var local=frame.Inverse()*direction;
@@ -31,7 +31,8 @@ public partial class HorseMount
             ReleaseRider(ground,Heading);
             return;
         }
-        // 中止未完成的翻身，否则返回原上马点的动作会阻塞战败计时。
+        // 中止未完成的翻身，否则返回原上马点的动作会阻塞战败计时；无消融特效时立即脱鞍释放。
+        if(!Rider.Definition.HasDefeatEffect){ReleaseRider(GlobalPosition);return;}
         State=MountState.Seated;
         _transitionTime=0;
     }

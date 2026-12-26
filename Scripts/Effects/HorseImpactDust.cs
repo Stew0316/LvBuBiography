@@ -11,27 +11,28 @@ public partial class HorseImpactDust : MeshInstance3D
     private sealed class Burst { public Vector3 Center,Forward; public float Age,Scale; }
     private readonly List<Burst> _bursts=new();
     private readonly ImmediateMesh _dust=new();
+    // 初始化马蹄冲击扬尘节点并复用共享透明材质。
     public override void _Ready()
     {
         TopLevel=true;
         GlobalTransform=Transform3D.Identity;
         Mesh=_dust;
         CastShadow=ShadowCastingSetting.Off;
-        MaterialOverride=new StandardMaterial3D {
-            ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency=BaseMaterial3D.TransparencyEnum.Alpha,
-            VertexColorUseAsAlbedo=true,CullMode=BaseMaterial3D.CullModeEnum.Disabled };
+        MaterialOverride=VfxMeshBuilder.SharedMixMaterial;
     }
+    // 清空所有马蹄扬尘粒子与网格几何。
     internal void Clear()
     {
         _bursts.Clear();_dust.ClearSurfaces();
     }
+    // 在落蹄位置生成一组轻重不同的扬尘粒子并重绘。
     internal void Emit(Vector3 center,Vector3 forward,bool heavy)
     {
         if(_bursts.Count>=C.MaxBursts)_bursts.RemoveAt(0);
         _bursts.Add(new Burst {Center=center,Forward=forward,Scale=heavy?CharacterDefaults.Unit:C.TrotScale});
         DrawDust();
     }
+    // 推进现有扬尘粒子生命周期、移除过期团块并刷新网格。
     internal void Advance(float elapsed)
     {
         if(_bursts.Count==0)return;
@@ -39,6 +40,7 @@ public partial class HorseImpactDust : MeshInstance3D
         _bursts.RemoveAll(b=>b.Age>=C.Lifetime);
         DrawDust();
     }
+    // 按扩散与抬升曲线绘制朝向相机的贴地扬尘团块。
     private void DrawDust()
     {
         _dust.ClearSurfaces();

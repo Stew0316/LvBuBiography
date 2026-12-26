@@ -11,17 +11,23 @@ public partial class GourdDrinkPresentation : Node3D
     private GourdPoseProfile Profile => Actor.Definition.GourdPose;
     private int[] _arm, _parents;
     private int _head;
-    private Transform3D[] _rest, _saved;
+    private Transform3D[] _rest, _saved, _poseScratch, _blendedScratch;
+    private bool _hasSavedPose;
     private Node3D _prop;
     public bool PropVisible => _prop?.Visible == true;
     public float LipError { get; private set; }
+    // 初始化葫芦饮药骨骼索引、静态缓存与模型节点。
     public override void _Ready()
     {
         _arm = new[] { Profile.UpperArm, Profile.Forearm, Profile.Hand }.Select(Rig.FindBone).ToArray();
         _head = Rig.FindBone(Profile.Head);
         if (_head < 0 || _arm.Any(i => i < 0)) { GD.PushError(CharacterDefaults.RigMissing); return; }
-        _parents = Enumerable.Range(0, Rig.GetBoneCount()).Select(Rig.GetBoneParent).ToArray();
-        _rest = Enumerable.Range(0, Rig.GetBoneCount()).Select(Rig.GetBoneGlobalRest).ToArray();
+        int count = Rig.GetBoneCount();
+        _parents = Enumerable.Range(0, count).Select(Rig.GetBoneParent).ToArray();
+        _rest = Enumerable.Range(0, count).Select(Rig.GetBoneGlobalRest).ToArray();
+        _saved = new Transform3D[count];
+        _poseScratch = new Transform3D[count];
+        _blendedScratch = new Transform3D[count];
         _prop = new Node3D { Name = P.PropName, Visible = false }; Rig.AddChild(_prop);
         var body = new StandardMaterial3D { AlbedoColor=P.BodyColor, Roughness=P.Roughness };
         void Sphere(float radius, float height, float y) => _prop.AddChild(new MeshInstance3D {
@@ -34,24 +40,29 @@ public partial class GourdDrinkPresentation : Node3D
             Position=Vector3.Up*P.GripHeight,MaterialOverride=new StandardMaterial3D {AlbedoColor=P.CordColor} });
         Actor.GourdUseChanged += OnUse;
     }
+    // 响应饮药状态变化，显隐葫芦并还原骨骼。
     private void OnUse(bool active)
     {
         if (!active) RestorePose();
         _prop.Visible=active;
     }
+    // 还原饮药前备份的骨骼姿态。
     public void RestorePose()
     {
-        if (_saved==null) return;
+        if (!_hasSavedPose || _saved==null) return;
         for(int i=0;i<_saved.Length;i++) Rig.SetBonePose(i,_saved[i]);
-        _saved=null;
+        _hasSavedPose=false;
     }
+    // 按饮药进度求解抬手举瓶与仰头姿势（复用骨骼缓冲零堆分配）。
     public void Apply(float phase)
     {
         if (_prop==null || !Actor.IsDrinking) return;
         RestorePose();
-        _saved=Enumerable.Range(0,Rig.GetBoneCount()).Select(Rig.GetBonePose).ToArray();
-        var pose=new Transform3D[_saved.Length];
-        for(int i=0;i<pose.Length;i++) pose[i]=_parents[i]<0?_saved[i]:pose[_parents[i]]*_saved[i];
+        int count = _saved.Length;
+        for(int i=0;i<count;i++) _saved[i] = Rig.GetBonePose(i);
+        _hasSavedPose = true;
+        var pose = _poseScratch;
+        for(int i=0;i<count;i++) pose[i]=_parents[i]<0?_saved[i]:pose[_parents[i]]*_saved[i];
         Vector3 forward=Actor.Definition.SourceForward.Normalized(),side=Vector3.Up.Cross(forward).Normalized();
         var frame=new Basis(side,Vector3.Up,forward);
         float weight=Mathf.SmoothStep(0,P.RaiseEnd,phase)*(1-Mathf.SmoothStep(P.LowerStart,1,phase));
@@ -59,7 +70,7 @@ public partial class GourdDrinkPresentation : Node3D
         var headTurn=new Basis(side,Mathf.DegToRad(-Profile.HeadTiltDegrees)*tilt);
         Vector3 mouth=pose[_head].Origin+headTurn*frame*Profile.MouthOffset;
         var bottleBasis=new Basis(side,-Mathf.DegToRad(Profile.TiltDegrees)*tilt)*frame;
-        var handBasis=bottleBasis*Basis.FromEuler(Profile.HandRotationDegrees*Mathf.Pi/180);
+        var handBasis=bottleBasis*Basis.FromEuler(new Vector3(Mathf.DegToRad(Profile.HandRotationDegrees.X),Mathf.DegToRad(Profile.HandRotationDegrees.Y),Mathf.DegToRad(Profile.HandRotationDegrees.Z)));
         Vector3 palm=mouth-bottleBasis*Vector3.Up*(P.LipHeight-P.GripHeight);
         Vector3 wrist=pose[_arm[2]].Origin.Lerp(palm-handBasis*Profile.PalmOffset,weight);
         handBasis=new Basis(pose[_arm[2]].Basis.Orthonormalized().GetRotationQuaternion().Slerp(handBasis.GetRotationQuaternion(),weight));
@@ -80,14 +91,14 @@ public partial class GourdDrinkPresentation : Node3D
         {
             // Fade into the solved rotations too: the IK bend plane is undefined near a straight arm.
             // Blending only its wrist target can otherwise snap the shoulder on the first/last frame.
-            var blended=(Transform3D[])_saved.Clone();
+            System.Array.Copy(_saved, _blendedScratch, count);
             foreach(int bone in _arm)
             {
                 var solved=_parents[bone]<0?pose[bone]:pose[_parents[bone]].AffineInverse()*pose[bone];
-                blended[bone].Basis=new Basis(_saved[bone].Basis.Orthonormalized().GetRotationQuaternion().Slerp(solved.Basis.Orthonormalized().GetRotationQuaternion(),weight));
-                Rig.SetBonePose(bone,blended[bone]);
+                _blendedScratch[bone].Basis=new Basis(_saved[bone].Basis.Orthonormalized().GetRotationQuaternion().Slerp(solved.Basis.Orthonormalized().GetRotationQuaternion(),weight));
+                Rig.SetBonePose(bone,_blendedScratch[bone]);
             }
-            for(int bone=0;bone<pose.Length;bone++) pose[bone]=_parents[bone]<0?blended[bone]:pose[_parents[bone]]*blended[bone];
+            for(int bone=0;bone<count;bone++) pose[bone]=_parents[bone]<0?_blendedScratch[bone]:pose[_parents[bone]]*_blendedScratch[bone];
         }
         else foreach(int bone in _arm) Rig.SetBonePose(bone,_parents[bone]<0?pose[bone]:pose[_parents[bone]].AffineInverse()*pose[bone]);
         pose[_head].Basis=headTurn*pose[_head].Basis;
@@ -96,6 +107,7 @@ public partial class GourdDrinkPresentation : Node3D
         _prop.Transform=new Transform3D(bottleBasis,grip-bottleBasis*Vector3.Up*P.GripHeight);
         LipError=(_prop.Transform*(Vector3.Up*P.LipHeight)).DistanceTo(mouth);
     }
+    // 使用铰链式两骨 IK 求解饮药手臂姿态并限制手腕转角。
     private Basis SolveHinge(Vector3 target,Vector3 pole,Basis desired,Transform3D[] pose)
     {
         int upper=_arm[0],lower=_arm[1],hand=_arm[2];
@@ -121,8 +133,11 @@ public partial class GourdDrinkPresentation : Node3D
         pose[hand]=new Transform3D(basis,target);
         return basis;
     }
+    // 退出场景树时退订成长事件并释放葫芦道具节点。
     public override void _ExitTree()
     {
+        RestorePose();
         if (GodotObject.IsInstanceValid(Actor)) Actor.GourdUseChanged-=OnUse;
+        if (GodotObject.IsInstanceValid(_prop)) _prop.QueueFree();
     }
 }

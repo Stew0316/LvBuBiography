@@ -96,9 +96,10 @@ public partial class CharacterActor
     {
         if(!IsRecoveringFromFall)return;
         FallPhase=MountFallPhase.None;
-        CollisionLayer=_rideLayer;CollisionMask=_rideMask;
+        CollisionLayer=DefaultCollisionLayer;CollisionMask=DefaultCollisionMask;
         Visual.Position=Vector3.Zero;SetHeading(Heading);
-        RestoreRidingBase();RestoreRidingMeshSeams();
+        if(_rideBase!=null)RestoreRidingBase();
+        RestoreRidingMeshSeams();
         _rideBase=null;_fallTakeoff=null;_fallHorse=null;
     }
 

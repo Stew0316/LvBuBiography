@@ -110,30 +110,39 @@ public partial class TerrainFieldBuilder : Node3D
         ArrayMesh mesh = st.Commit();
         AddChild(new MeshInstance3D { Name = "TerrainSurface", Mesh = mesh, MaterialOverride = _terrainMaterial });
 
-        // 仅针对可玩区构建与视觉顶点重合的轻量凹多边形碰撞体。
+        // 仅针对可玩区构建与视觉顶点重合的轻量凹多边形碰撞体（预采样格点数组，避免每格重复采样 4 次）。
         int playNx = Mathf.Max(1, Mathf.RoundToInt((_config.PlayableMaxX - _config.PlayableMinX) / step));
         int playNz = Mathf.Max(1, Mathf.RoundToInt((_config.PlayableMaxZ - _config.PlayableMinZ) / step));
         var playSampler = _config.PlayableHeightSampler;
+        int colStride = playNz + 1;
+        var colVerts = new Vector3[(playNx + 1) * colStride];
+        for (int ix = 0; ix <= playNx; ix++)
+        {
+            float x = _config.PlayableMinX + ix * step;
+            for (int iz = 0; iz <= playNz; iz++)
+            {
+                float z = _config.PlayableMinZ + iz * step;
+                colVerts[ix * colStride + iz] = new Vector3(x, playSampler(x, z), z);
+            }
+        }
         var faces = new Vector3[playNx * playNz * 6];
         int fi = 0;
         for (int ix = 0; ix < playNx; ix++)
         {
-            float x0 = _config.PlayableMinX + ix * step;
-            float x1 = x0 + step;
+            int row0 = ix * colStride;
+            int row1 = (ix + 1) * colStride;
             for (int iz = 0; iz < playNz; iz++)
             {
-                float z0 = _config.PlayableMinZ + iz * step;
-                float z1 = z0 + step;
-                Vector3 a = new(x0, playSampler(x0, z0), z0);
-                Vector3 b = new(x1, playSampler(x1, z0), z0);
-                Vector3 c = new(x1, playSampler(x1, z1), z1);
-                Vector3 d = new(x0, playSampler(x0, z1), z1);
+                Vector3 a = colVerts[row0 + iz];
+                Vector3 b = colVerts[row1 + iz];
+                Vector3 c = colVerts[row1 + iz + 1];
+                Vector3 d = colVerts[row0 + iz + 1];
                 faces[fi++] = a; faces[fi++] = b; faces[fi++] = c;
                 faces[fi++] = a; faces[fi++] = c; faces[fi++] = d;
             }
         }
         var body = new StaticBody3D { Name = "TerrainCollider", CollisionLayer = _config.VisionOccluderLayer, CollisionMask = 0 };
-        body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = faces, BackfaceCollision = true } });
+        body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = faces, BackfaceCollision = false } });
         AddChild(body);
     }
 
@@ -167,26 +176,34 @@ public partial class TerrainFieldBuilder : Node3D
         AddChild(body);
     }
 
-    // 按场景坐标配置点缀多面棱角天然山岩（材质随生态自动切换砂岩、苔岩或覆雪寒岩）。
+    // 按场景坐标配置点缀多面棱角天然山岩（使用 MultiMesh 合批为单次 Draw Call）。
     private void BuildRidgeBoulders()
     {
         if (_config.BoulderCoords == null || _config.BoulderCoords.Length == 0) return;
         _rockMaterial = new ShaderMaterial { Shader = GD.Load<Shader>(E.RockShaderPath) };
         ArrayMesh rockMesh = BuildSculptedRockMesh(E.RidgeBoulderRadius);
+        var mm = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            Mesh = rockMesh,
+            InstanceCount = _config.BoulderCoords.Length
+        };
         for (int i = 0; i < _config.BoulderCoords.Length; i++)
         {
             Vector2 p = _config.BoulderCoords[i];
             float y = _config.GroundHeightSampler(p.X, p.Y);
             float scale = 0.82f + (i % 3) * 0.28f;
-            AddChild(new MeshInstance3D
-            {
-                Position = new Vector3(p.X, y + E.RidgeBoulderRadius * 0.24f * scale, p.Y),
-                Scale = new Vector3(scale * 1.24f, scale * 0.78f, scale * (0.92f + (i % 2) * 0.20f)),
-                RotationDegrees = new Vector3((i % 3 - 1) * 5f, i * 53f, ((i + 1) % 3 - 1) * 4f),
-                Mesh = rockMesh,
-                MaterialOverride = _rockMaterial
-            });
+            Vector3 pos = new(p.X, y + E.RidgeBoulderRadius * 0.24f * scale, p.Y);
+            Vector3 rotRad = new(Mathf.DegToRad((i % 3 - 1) * 5f), Mathf.DegToRad(i * 53f), Mathf.DegToRad(((i + 1) % 3 - 1) * 4f));
+            Vector3 sc = new(scale * 1.24f, scale * 0.78f, scale * (0.92f + (i % 2) * 0.20f));
+            mm.SetInstanceTransform(i, new Transform3D(Basis.FromEuler(rotRad).ScaledLocal(sc), pos));
         }
+        AddChild(new MultiMeshInstance3D
+        {
+            Name = "RidgeBoulders",
+            Multimesh = mm,
+            MaterialOverride = _rockMaterial
+        });
     }
 
     // 构造多面棱角天然岩块网格，底面微收平以便稳固嵌入沙土与坡面。
@@ -273,7 +290,7 @@ public partial class TerrainFieldBuilder : Node3D
         AddChild(_tallGrassRoot);
     }
 
-    // 生成草地生态专属的低矮蓬松圆叶灌木丛（无碰撞），强化草地与沙漠/雪地的立体辨识度。
+    // 生成草地生态专属的低矮蓬松圆叶灌木丛（MultiMesh 合批为单次 Draw Call，无碰撞）。
     private void BuildMeadowBushes()
     {
         _meadowBushRoot = new Node3D { Name = "MeadowBushes", Visible = false };
@@ -289,27 +306,33 @@ public partial class TerrainFieldBuilder : Node3D
 
         ArrayMesh bushMesh = BuildSculptedRockMesh(E.MeadowBushRadius);
         var rng = new RandomNumberGenerator { Seed = E.MeadowBushRngSeed };
+        int totalInstances = _config.MeadowBushCoords.Length * 4;
+        var mm = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            Mesh = bushMesh,
+            InstanceCount = totalInstances
+        };
+        int idx = 0;
         foreach (Vector2 center in _config.MeadowBushCoords)
         {
             float baseY = _config.GroundHeightSampler(center.X, center.Y);
-            var cluster = new Node3D { Position = new Vector3(center.X, baseY, center.Y) };
             for (int i = 0; i < 4; i++)
             {
                 float ang = Mathf.Tau * i / 4f + rng.RandfRange(-0.35f, 0.35f);
                 float dist = i == 0 ? 0f : rng.RandfRange(0.28f, 0.56f);
                 float sc = i == 0 ? rng.RandfRange(0.95f, 1.25f) : rng.RandfRange(0.58f, 0.88f);
-                cluster.AddChild(new MeshInstance3D
-                {
-                    Position = new Vector3(Mathf.Cos(ang) * dist, sc * E.MeadowBushRadius * 0.42f, Mathf.Sin(ang) * dist),
-                    Scale = new Vector3(sc * 1.15f, sc * 0.85f, sc),
-                    RotationDegrees = new Vector3(rng.RandfRange(-10f, 10f), rng.RandfRange(0f, 360f), rng.RandfRange(-10f, 10f)),
-                    Mesh = bushMesh,
-                    MaterialOverride = bushMat,
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.On
-                });
+                Vector3 pos = new(center.X + Mathf.Cos(ang) * dist, baseY + sc * E.MeadowBushRadius * 0.42f, center.Y + Mathf.Sin(ang) * dist);
+                Vector3 rotRad = new(Mathf.DegToRad(rng.RandfRange(-10f, 10f)), Mathf.DegToRad(rng.RandfRange(0f, 360f)), Mathf.DegToRad(rng.RandfRange(-10f, 10f)));
+                mm.SetInstanceTransform(idx++, new Transform3D(Basis.FromEuler(rotRad).ScaledLocal(new Vector3(sc * 1.15f, sc * 0.85f, sc)), pos));
             }
-            _meadowBushRoot.AddChild(cluster);
         }
+        _meadowBushRoot.AddChild(new MultiMeshInstance3D
+        {
+            Multimesh = mm,
+            MaterialOverride = bushMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.On
+        });
         AddChild(_meadowBushRoot);
     }
 
@@ -352,10 +375,17 @@ public partial class TerrainFieldBuilder : Node3D
         };
         ArrayMesh spireMesh = BuildIceSpireMesh(E.SnowCrystalRadius, E.SnowCrystalHeight);
         var rng = new RandomNumberGenerator { Seed = E.SnowCrystalRngSeed };
+        int totalInstances = _config.SnowCrystalCoords.Length * 5;
+        var mm = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            Mesh = spireMesh,
+            InstanceCount = totalInstances
+        };
+        int idx = 0;
         foreach (Vector2 center in _config.SnowCrystalCoords)
         {
-            float baseY = _config.GroundHeightSampler(center.X, center.Y);
-            var cluster = new Node3D { Position = new Vector3(center.X, baseY - 0.06f, center.Y) };
+            float baseY = _config.GroundHeightSampler(center.X, center.Y) - 0.06f;
             for (int i = 0; i < 5; i++)
             {
                 float yaw = Mathf.Tau * i / 5f + rng.RandfRange(-0.28f, 0.28f);
@@ -363,18 +393,17 @@ public partial class TerrainFieldBuilder : Node3D
                 float hScale = i == 0 ? rng.RandfRange(0.95f, 1.32f) : rng.RandfRange(0.48f, 0.86f);
                 float rScale = i == 0 ? rng.RandfRange(0.90f, 1.15f) : rng.RandfRange(0.62f, 0.92f);
                 float offset = i == 0 ? 0f : rng.RandfRange(0.14f, 0.34f);
-                cluster.AddChild(new MeshInstance3D
-                {
-                    Position = new Vector3(Mathf.Cos(yaw) * offset, 0f, Mathf.Sin(yaw) * offset),
-                    RotationDegrees = new Vector3(tilt, Mathf.RadToDeg(yaw), rng.RandfRange(-8f, 8f)),
-                    Scale = new Vector3(rScale, hScale, rScale),
-                    Mesh = spireMesh,
-                    MaterialOverride = iceMat,
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.On
-                });
+                Vector3 pos = new(center.X + Mathf.Cos(yaw) * offset, baseY, center.Y + Mathf.Sin(yaw) * offset);
+                Vector3 rotRad = new(Mathf.DegToRad(tilt), yaw, Mathf.DegToRad(rng.RandfRange(-8f, 8f)));
+                mm.SetInstanceTransform(idx++, new Transform3D(Basis.FromEuler(rotRad).ScaledLocal(new Vector3(rScale, hScale, rScale)), pos));
             }
-            _snowCrystalRoot.AddChild(cluster);
         }
+        _snowCrystalRoot.AddChild(new MultiMeshInstance3D
+        {
+            Multimesh = mm,
+            MaterialOverride = iceMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.On
+        });
         AddChild(_snowCrystalRoot);
     }
 

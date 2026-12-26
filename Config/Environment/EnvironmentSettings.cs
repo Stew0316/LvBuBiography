@@ -186,7 +186,6 @@ public static class EnvironmentSettings
     public static readonly Vector3 FieldSpawnPoint = new(21.5f, 0.08f, 0.0f);
     public const float FieldSpawnHeading = Mathf.Pi * 0.5f;
     public static readonly Vector3 FieldEnemySpawnA = new(29.5f, 0.08f, -1.2f);
-    public static readonly Vector3 FieldEnemySpawnB = new(34.5f, 0.08f, 4.8f);
 
     // 北侧山坡与高台几何参数（海拔 +2.4m，缓坡约 18°~20° 步战与骑马皆可通行）。
     public static readonly Vector2 HighlandCenter = new(33.0f, -8.2f);
@@ -232,7 +231,6 @@ public static class EnvironmentSettings
     public const float VisionExploredFloor = 0.22f;
     public const float VisionEnemyHideThreshold = 0.26f;
     public const float VisionQuadCullMargin = 16384.0f;
-    public const float VisionOverlayRenderPriority = 10f;
     public const float EnemyAlertRevealRange = 4.2f;
     public const float NightEnemySightScale = 0.65f;
     public const float ValleyEnemySightScale = 0.78f;
@@ -497,7 +495,6 @@ public static class EnvironmentSettings
     public const float ValleyFogNoiseStrength = 0.52f;
     public const float ValleyFogEdgeWarp = 0.85f;
     public const float FogCrestHighlightBoost = 0.34f;
-    public const float FogBodyTimeBlend = 0.46f;
 
     // 棉花糖云团三层配色（背阴云腹 / 云体 / 迎光柔白顶面），按昼/暮/夜自适应切换。
     public static readonly Color DayCloudBelly = new("788ea6");
@@ -510,16 +507,13 @@ public static class EnvironmentSettings
     public static readonly Color NightCloudBody = new("6c86a3");
     public static readonly Color NightCloudCrest = new("c4daf0");
 
-    // 顶部环境调控面板布局与样式常量。
-    public const float EnvPanelTop = 18f;
+    // 左下角（小地图上方）环境调控面板布局与样式常量。
     public const float EnvPanelWidth = 420f;
     public const int EnvPanelPadX = 12;
     public const int EnvPanelPadY = 8;
     public const int EnvPanelGap = 6;
     public const int EnvTitleFont = 13;
     public const int EnvBodyFont = 12;
-    public static readonly Color EnvPanelBg = new(0.06f, 0.08f, 0.09f, 0.88f);
-    public static readonly Color EnvPanelBorder = new("7c6b49");
     public static readonly Color EnvAccent = new("e8c474");
     public static readonly Color EnvHighlandColor = new("7be495");
     public static readonly Color EnvValleyColor = new("74b9ff");

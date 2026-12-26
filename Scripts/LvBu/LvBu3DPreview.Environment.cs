@@ -23,7 +23,7 @@ public partial class LvBu3DPreview
     public EnvironmentDirector Environment => _environment;
     public bool IsInTerrainField => _inTerrainField;
 
-    // 挂载环境总控（东侧山坡山谷地形、昼夜、地表、天气与战争阴影），并构建顶部环境调控条。
+    // 挂载环境总控（东侧山坡山谷地形、昼夜、地表、天气与战争阴影），并构建左下角环境调控条。
     private void BuildEnvironment(Node3D courtyardStage, Control root)
     {
         _environment = new EnvironmentDirector();
@@ -206,7 +206,7 @@ public partial class LvBu3DPreview
     // 在「演武院中心」与「东侧野外山坡山谷地形区」之间一键往返传送（快捷键 F7）。
     public void ToggleTerrainFieldTeleport()
     {
-        if (_viewSoldiers || BattleEnded || _duel || _armyMode || _actor == null) return;
+        if (_viewSoldiers || BattleEnded || _duel || _armyMode || _multiGeneralMode || _actor == null) return;
         _demo = false;
         bool currentlyInField = _actor.GlobalPosition.X >= E.FieldMinX - 0.5f;
         _inTerrainField = !currentlyInField;
@@ -234,7 +234,14 @@ public partial class LvBu3DPreview
         RefreshEnvironmentUi();
     }
 
-    // 推进环境系统时钟、更新方案 A 战争阴影敌军显隐并刷新顶部地貌/视野摘要。
+    // 同步左下角环境调控面板的显隐状态（暂停或打开成长面板时也即时生效）。
+    private void SyncEnvironmentPanelVisibility()
+    {
+        if (_envPanel != null)
+            _envPanel.Visible = _envExpanded && !_viewSoldiers && !_duel && !_armyMode && !_progressionOpen;
+    }
+
+    // 推进环境系统时钟、更新方案 A 战争阴影敌军显隐并刷新左下角地貌/视野摘要。
     private void AdvanceEnvironment(float elapsed)
     {
         if (_environment == null) return;
@@ -242,11 +249,9 @@ public partial class LvBu3DPreview
         _inTerrainField = _actor != null && _actor.GlobalPosition.X >= E.FieldMinX - 0.5f;
         ApplySchemeAEnemyVisibility();
 
-        if (_envPanel != null)
-        {
-            _envPanel.Visible = _envExpanded && !_viewSoldiers && !_duel && !_armyMode && !_progressionOpen;
+        SyncEnvironmentPanelVisibility();
+        if (_envPanel != null && _envPanel.Visible)
             RefreshEnvironmentSummaryText();
-        }
     }
 
     // 方案 A 战争阴影敌军显隐规则：隐藏视野外未交战单位，但正在出招或进入交战/照明圈的敌将始终清晰可见。
@@ -328,7 +333,7 @@ public partial class LvBu3DPreview
         RefreshEnvironmentSummaryText();
     }
 
-    // 刷新顶部单行摘要与详细环境效果提示文字（含高地/谷底高度带与有效视野半径）。
+    // 刷新左下角单行摘要与详细环境效果提示文字（含高地/谷底高度带与有效视野半径）。
     private void RefreshEnvironmentSummaryText()
     {
         if (_envSummaryLabel == null || _environment == null) return;

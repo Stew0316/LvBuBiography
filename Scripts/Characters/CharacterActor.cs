@@ -57,8 +57,19 @@ public partial class CharacterActor : CharacterBody3D
     private MartialSkillFx _martialFx;
     private WeiYanTurnSlashFx _turnSlashFx;
     private WeiYanGroundCleaveFx _groundCleaveFx;
+    private const uint DefaultCollisionLayer = D.ActorLayer | AttackSettings.TargetLayer;
+    private const uint DefaultCollisionMask = D.GroundLayer | D.ActorLayer;
     private int _nextComboIndex;
     private bool _basicAttackQueued;
+
+    // 退出场景树时退订成长档案事件并清理消融与残留覆盖。
+    public override void _ExitTree()
+    {
+        PostureBrokenActors.Remove(this);
+        BindProgression(null);
+        _dissolve?.Clear();
+        _dissolve = null;
+    }
 
     // 校验角色和招式属性，初始化战斗数值、模型及动画。
     public override void _Ready()
@@ -76,7 +87,7 @@ public partial class CharacterActor : CharacterBody3D
         _sprintWind=new SprintWind {Name=SprintWindSettings.NodeName};AddChild(_sprintWind);
         _martialFx=new MartialSkillFx();AddChild(_martialFx);
         if(Definition.HasWarGodUltimate){_warGodAura=new WarGodAura();AddChild(_warGodAura);}
-        CollisionLayer=D.ActorLayer|AttackSettings.TargetLayer;CollisionMask=D.GroundLayer|D.ActorLayer;FloorSnapLength=Definition.FloorSnap;
+        CollisionLayer=DefaultCollisionLayer;CollisionMask=DefaultCollisionMask;FloorSnapLength=Definition.FloorSnap;
         AddChild(new CollisionShape3D {Name=D.ColliderNode,Position=Vector3.Up*Definition.ColliderHeight*D.Half,Shape=new CapsuleShape3D {Radius=Definition.ColliderRadius,Height=Definition.ColliderHeight}});
         Visual=new Node3D {Name=D.VisualNode};AddChild(Visual);
         var model=Definition.Model.Instantiate<Node3D>();
@@ -177,6 +188,7 @@ public partial class CharacterActor : CharacterBody3D
         if(_kneeling)PrepareRidingMeshSeams();
         _hitFeedback?.RebuildShells();
     }
+    // 实例化外观场景并将带蒙皮的网格重新绑定到当前角色骨架。
     private List<MeshInstance3D> AttachAppearance(PackedScene asset)
     {
         var source=asset.Instantiate<Node3D>();_model.AddChild(source);
@@ -218,11 +230,13 @@ public partial class CharacterActor : CharacterBody3D
         }
         finally {source.Free();}
     }
+    // 深度优先遍历返回节点及其全部子节点。
     private static IEnumerable<Node> Descendants(Node node)
     {
         yield return node;
         foreach(Node child in node.GetChildren())foreach(Node found in Descendants(child))yield return found;
     }
+    // 在动画播放器中解析动作名称并设置循环模式。
     private void ResolveClip(string requested,bool loop)
     {
         if(_clips.ContainsKey(requested))return;
@@ -231,12 +245,14 @@ public partial class CharacterActor : CharacterBody3D
         _clips[requested]=key;
         Animator.GetAnimation(key).LoopMode=loop?Animation.LoopModeEnum.Linear:Animation.LoopModeEnum.None;
     }
+    // 切换或重播指定动画片段并立即推进到首帧。
     private void Play(string clip,bool restart=false)
     {
         if(CurrentClip==clip && !restart)return;
         CurrentClip=clip;if(restart)Animator.Stop();
         Animator.Play(_clips[clip],restart?0:Definition.AnimationBlend);Animator.Advance(0);
     }
+    // 复制移动动画并按配置缩放手臂、腿部与骨盆的动作幅度。
     private void ConfigureLocomotionAmplitude(string clip,float armAmplitude,float legAmplitude,float bobAmplitude)
     {
         // 每个角色独立复制行走动画，也兼容模型内置动作，避免重复放大共享资源。
@@ -278,6 +294,7 @@ public partial class CharacterActor : CharacterBody3D
             }
         }
     }
+    // 为所有动作片段补齐缺失骨骼的静态初始轨道，防止切招残留姿势。
     private void CompleteAnimationTracks()
     {
         // Include skill-only bones as well as locomotion: an interrupted spin
@@ -304,11 +321,13 @@ public partial class CharacterActor : CharacterBody3D
             }
         }
     }
+    // 设置角色朝向并同步旋转视觉模型。
     public void SetHeading(float radians)
     {
         Heading=radians;
         if(Visual!=null)Visual.Rotation=new(0,radians-Mathf.Atan2(Definition.SourceForward.X,Definition.SourceForward.Z),0);
     }
+    // 按招式 ID 获取对应的招式配置。
     public CharacterSkillDefinition GetSkill(string id)=>_skills.GetValueOrDefault(id);
     // 结合招式自身倍速、成长后攻速倍率、武神降临攻速与残血狂暴攻速加成，返回本次攻击的实际播放倍速。
     private float EffectivePlaybackSpeed(CharacterSkillDefinition skill)=>skill.PlaybackSpeed*EffectiveAttackSpeed*BerserkAttackSpeedMultiplier*WarGodAttackSpeedMultiplier;
@@ -332,6 +351,7 @@ public partial class CharacterActor : CharacterBody3D
         if(IsDefeated || IsCombatLocked || IsActing || GetCooldownRemaining(id)>0 || !_skills.TryGetValue(id,out var skill))return false;
         // 专属重创只能由 TryBeginGrievous 锁定破防敌将后发动。
         if(id==Definition.GrievousSkill && _grievousTarget==null)return false;
+        CancelHeavyCharge(stopAudio:true);
         if(skill.CooldownSeconds>0)_cooldowns[id]=skill.CooldownSeconds*EffectiveCooldownScale;
         bool parryEmpower = IsParryCounterWindow && SupportsPeerlessMomentum;
         _basicAttackQueued=false;
@@ -369,11 +389,15 @@ public partial class CharacterActor : CharacterBody3D
         }
         return TryUseSkill(Definition.BasicCombo[_nextComboIndex]);
     }
+    // 复位角色位置、状态、碰撞与全部动作特效。
     public void ResetActor(Vector3 position,float heading)
     {
-        Mount?.ResetMount();
+        if(GodotObject.IsInstanceValid(Mount))Mount.ResetMount();
+        ResetDefeat();
         EndMountedFall();
         ResetBattle();
+        CollisionLayer=DefaultCollisionLayer;
+        CollisionMask=DefaultCollisionMask;
         IsSprinting=false;_sprintWind?.Clear();
         _martialFx?.Clear();_advanceHitTargets.Clear();_advanceBlocked=false;
         _turnSlashFx?.Clear();
@@ -390,6 +414,8 @@ public partial class CharacterActor : CharacterBody3D
     {
         if(delta<=0 || playbackRate<=0)return;
         if(IsMounted)return; // The mount owns movement and the rider's animation clock.
+        try
+        {
         _gourdPresentation?.RestorePose();
         _wolfFx?.Advance(delta*playbackRate,this);
         _zhaoYunUltimateFx?.Advance(delta*playbackRate);
@@ -455,12 +481,14 @@ public partial class CharacterActor : CharacterBody3D
             {
                 if(IsWolfUltimate)ReleaseWolfTarget();
                 ActiveSkill=null;_parryCounterEmpowered=false;SetDashPierceCollision(false);ClearGrievous();
-                if(TryConsumeQueuedHeavy())return;
-                if(_basicAttackQueued)TryUseBasicAttack();
-                else
+                if(!TryConsumeQueuedHeavy())
                 {
-                    if(_lastComboStep>0)_deriveWindow=HeavyAttackSettings.DeriveWindowSeconds;
-                    Play(Definition.IdleAnimation);
+                    if(_basicAttackQueued)TryUseBasicAttack();
+                    else
+                    {
+                        if(_lastComboStep>0)_deriveWindow=HeavyAttackSettings.DeriveWindowSeconds;
+                        Play(Definition.IdleAnimation);
+                    }
                 }
             }
         }
@@ -483,8 +511,12 @@ public partial class CharacterActor : CharacterBody3D
         _warGodAura?.Advance(delta*playbackRate,this);
         _groundCleaveFx?.Advance(delta*playbackRate,this);
         _earthshakerFx?.Advance(delta*playbackRate,this);
-        _wolfFx?.Draw(this);
-        _zhaoYunUltimateFx?.Draw();
         _hitFeedback?.ApplyPose();
+        }
+        finally
+        {
+            _wolfFx?.Draw(this);
+            _zhaoYunUltimateFx?.Draw();
+        }
     }
 }

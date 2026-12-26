@@ -119,6 +119,11 @@ public partial class CharacterActor
             if (_deriveWindow <= 0f) _lastComboStep = 0;
         }
         if (!_holdingHeavy) return false;
+        if (IsActing)
+        {
+            CancelHeavyCharge(stopAudio: true);
+            return false;
+        }
         _heavyHoldTime += elapsed;
         if (!IsChargingHeavy && _heavyHoldTime >= H.ChargeStartSeconds)
         {

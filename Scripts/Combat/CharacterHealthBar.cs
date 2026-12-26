@@ -180,8 +180,8 @@ public partial class CharacterHealthBar : Control
         DrawRect(healthTrack, F.Track);
 
         float maxHealth = Actor.EffectiveMaxHealth;
-        float actualRatio = Mathf.Clamp(Actor.Health / maxHealth, 0f, D.Unit);
-        float shownRatio = Mathf.Clamp(_displayedHealth / maxHealth, 0f, D.Unit);
+        float actualRatio = maxHealth > 0f ? Mathf.Clamp(Actor.Health / maxHealth, 0f, D.Unit) : 0f;
+        float shownRatio = maxHealth > 0f ? Mathf.Clamp(_displayedHealth / maxHealth, 0f, D.Unit) : 0f;
         if (IsHealAnimating && actualRatio > shownRatio)
         {
             float targetWidth = Mathf.Max(F.BarBorder, innerWidth * actualRatio);
@@ -220,13 +220,32 @@ public partial class CharacterHealthBar : Control
         }
 
         DrawRect(frame, rimColor, false, F.BarBorder);
+        if (Actor.IsPostureBroken) DrawBreakSeal();
+    }
 
-        if (!Actor.IsPostureBroken) return;
+    private readonly Vector2[] _sealCornersScratch = new Vector2[4];
+    private readonly Vector2[] _sealOutlineScratch = new Vector2[5];
+    private int _lastBarHp = -1, _lastBarMaxHp = -1, _lastBarPosture = -1, _lastBarMaxPosture = -1;
+    private bool _lastBarBerserk, _lastBarBroken, _lastBarHasPosture;
+    private ArmySide _lastBarSide = (ArmySide)(-1);
+    private string _lastBarLang = string.Empty;
+
+    // 绘制破防菱形印记（复用顶点数组避免逐帧分配）。
+    private void DrawBreakSeal()
+    {
         var x = Vector2.Right * F.SealRadius;
         var y = Vector2.Up * F.SealRadius;
-        Vector2[] corners = { _sealCenter + y, _sealCenter + x, _sealCenter - y, _sealCenter - x };
-        DrawColoredPolygon(corners, F.Seal);
-        DrawPolyline(new[] { corners[0], corners[1], corners[2], corners[3], corners[0] }, F.Gold.Lerp(F.Shine, Actor.PosturePulse), F.Outline, true);
+        _sealCornersScratch[0] = _sealCenter + y;
+        _sealCornersScratch[1] = _sealCenter + x;
+        _sealCornersScratch[2] = _sealCenter - y;
+        _sealCornersScratch[3] = _sealCenter - x;
+        _sealOutlineScratch[0] = _sealCornersScratch[0];
+        _sealOutlineScratch[1] = _sealCornersScratch[1];
+        _sealOutlineScratch[2] = _sealCornersScratch[2];
+        _sealOutlineScratch[3] = _sealCornersScratch[3];
+        _sealOutlineScratch[4] = _sealCornersScratch[0];
+        DrawColoredPolygon(_sealCornersScratch, F.Seal);
+        DrawPolyline(_sealOutlineScratch, F.Gold.Lerp(F.Shine, Actor.PosturePulse), F.Outline, true);
     }
 
     // 计算头顶锚点的三维世界位置，破防单膝跪地时随身体高度平滑下移。
@@ -249,37 +268,71 @@ public partial class CharacterHealthBar : Control
         if (!Visible) return;
 
         bool hasPosture = Actor.MaxPosture > 0;
-        Size = new Vector2(F.PanelWidth, hasPosture ? F.PanelHeight : F.SingleBarHeight);
+        if (hasPosture != _lastBarHasPosture)
+        {
+            _lastBarHasPosture = hasPosture;
+            Size = new Vector2(F.PanelWidth, hasPosture ? F.PanelHeight : F.SingleBarHeight);
+        }
         Position = (Camera.UnprojectPosition(anchor) - Vector2.Right * F.BarCenterOffset).Round();
 
         float depth = (anchor - Camera.GlobalPosition).Dot(-Camera.GlobalBasis.Z);
         int baseOrder = Mathf.Clamp(F.MaxBarZIndex - Mathf.RoundToInt(depth * F.DepthZScale), 0, F.MaxBarZIndex);
         ZIndex = baseOrder + (Actor.IsPostureBroken ? F.BreakZBoost : 0);
 
-        string displayName = Localization.TrText(Actor.Definition.DisplayName);
-        _nameLabel.Text = Actor.IsBerserk
-            ? Localization.Format(L.BerserkNameFormat, displayName, Localization.Tr(L.BerserkBadge))
-            : displayName;
-        _nameLabel.Modulate = Actor.IsBerserk
-            ? BerserkFxSettings.BadgeColor
-            : Actor.Battle?.SideOf(Actor) switch
-            {
-                ArmySide.Blue => ArmySettings.Blue,
-                ArmySide.Red => ArmySettings.Red,
-                _ => Colors.White
-            };
-        _healthValue.Text = Localization.Format(L.PostureValueFormat, Mathf.Ceil(_displayedHealth), Actor.EffectiveMaxHealth);
+        ArmySide side = Actor.Battle?.SideOf(Actor) ?? ArmySide.None;
+        string lang = Localization.CurrentLanguage;
+        bool nameDirty = Actor.IsBerserk != _lastBarBerserk || side != _lastBarSide || lang != _lastBarLang;
+        if (nameDirty)
+        {
+            _lastBarBerserk = Actor.IsBerserk;
+            _lastBarSide = side;
+            _lastBarLang = lang;
+            string displayName = Localization.TrText(Actor.Definition.DisplayName);
+            _nameLabel.Text = Actor.IsBerserk
+                ? Localization.Format(L.BerserkNameFormat, displayName, Localization.Tr(L.BerserkBadge))
+                : displayName;
+            _nameLabel.Modulate = Actor.IsBerserk
+                ? BerserkFxSettings.BadgeColor
+                : side switch
+                {
+                    ArmySide.Blue => ArmySettings.Blue,
+                    ArmySide.Red => ArmySettings.Red,
+                    _ => Colors.White
+                };
+        }
+
+        int shownHp = Mathf.CeilToInt(_displayedHealth);
+        int maxHp = Mathf.CeilToInt(Actor.EffectiveMaxHealth);
+        int posture = Mathf.CeilToInt(Actor.Posture);
+        int maxPosture = Mathf.CeilToInt(Actor.MaxPosture);
+        bool lowWarning = hasPosture && Actor.Posture > 0 && Actor.PostureRatio <= PostureSettings.WarningRatio;
+        bool visualDirty = nameDirty || IsHealAnimating || lowWarning || Actor.IsPostureBroken ||
+            Actor.IsPostureBroken != _lastBarBroken;
+
+        if (shownHp != _lastBarHp || maxHp != _lastBarMaxHp || nameDirty)
+        {
+            _lastBarHp = shownHp;
+            _lastBarMaxHp = maxHp;
+            _healthValue.Text = Localization.Format(L.PostureValueFormat, shownHp, maxHp);
+            visualDirty = true;
+        }
 
         _postureValue.Visible = hasPosture;
         if (hasPosture)
         {
-            _postureValue.Text = Localization.Format(L.PostureValueFormat, Mathf.Ceil(Actor.Posture), Actor.MaxPosture);
-            bool lowWarning = Actor.Posture > 0 && Actor.PostureRatio <= PostureSettings.WarningRatio;
+            if (posture != _lastBarPosture || maxPosture != _lastBarMaxPosture || nameDirty)
+            {
+                _lastBarPosture = posture;
+                _lastBarMaxPosture = maxPosture;
+                _postureValue.Text = Localization.Format(L.PostureValueFormat, posture, maxPosture);
+                visualDirty = true;
+            }
             _postureValue.Modulate = Actor.IsPostureBroken ? F.Warning :
                 lowWarning ? F.Warning.Lerp(F.Shine, Actor.PosturePulse) : F.Gold;
         }
 
+        _lastBarBroken = Actor.IsPostureBroken;
         _seal.Visible = Actor.IsPostureBroken;
-        QueueRedraw();
+        if (visualDirty) QueueRedraw();
     }
 }

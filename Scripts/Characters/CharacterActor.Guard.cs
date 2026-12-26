@@ -215,16 +215,7 @@ public partial class CharacterActor
         {
             CancelGuard(clearHeld: true);
             if (Definition.HasDefeatEffect && !IsMounted) CaptureDefeatPose();
-            EndKneel();
-            BreakRemaining = Posture = 0f;
-            _hitFeedback?.ClearPostureBreak();
-            ResetUltimate();
-            InterruptAction();
-            _hitStunRemaining = _knockRemaining = 0f;
-            Velocity = Vector3.Zero;
-            ActualSpeed = 0f;
-            if (Definition.HasDefeatEffect && !IsMounted && !IsRecoveringFromFall) BeginGroundDefeat();
-            Defeated?.Invoke(hit.Attacker as CharacterActor);
+            FinalizeDefeat(hit.Attacker as CharacterActor);
             return true;
         }
 

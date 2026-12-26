@@ -16,7 +16,6 @@ public static class ZhaoYunUltimateSettings
 
     public const Key DragonChargeKey = Key.C;
     public const Key WhirlSweepKey = Key.E;
-    public const Key TornadoKey = Key.Q;
 
     // 派生「龙胆四连刺」(JJJK / JJJJK) 四段节拍
     public static readonly float[] FourHitTimes = { 0.24f, 0.46f, 0.68f, 1.24f };
@@ -57,7 +56,16 @@ public static class ZhaoYunUltimateSettings
     public const float SkyChargeCueTime = 0.84f;
     public const float SkyImpactTime = 1.14f;
     public const float SkyImpactRadius = 4.80f;
-    public const float SkySlamCameraKick = 0.54f;
+    public const float SkyChargeGlintExtraHeight = 2.80f;
+    public const float SkyImpactForwardOffset = 0.65f;
+    public const float FullCircleArcDegrees = 360f;
+    public const float ChargeThrustHeight = 1.05f;
+    public const float ChargeThrustReach = 3.40f;
+    public const float ChargeFinalThrustHeight = 1.08f;
+    public const float ChargeFinalThrustReach = 4.10f;
+    public const float WhirlThrustHeight = 1.12f;
+    public const float WhirlThrustReach = 4.20f;
+    public const int CancelledStageSentinel = 99;
 
     // 通用位移窗、攻击范围与震屏
     public const float RegularRange = 3.30f;

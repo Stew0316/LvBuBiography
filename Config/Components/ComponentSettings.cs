@@ -23,6 +23,13 @@ public static class ComponentSettings
     public const string ExplosiveOilBarrelScene = "res://Components/Environment/ExplosiveOilBarrel.tscn";
     public const string DestructibleBarricadeScene = "res://Components/Environment/DestructibleBarricade.tscn";
 
+    // 武将、兵团与专属特效子节点名称常量。
+    public const string ActorNodeName = "Actor";
+    public const string FormationNodeName = "Formation";
+    public const string LvBuLightningFxNodeName = "LvBuLightningFx";
+    public const string WeiYanBladeFxNodeName = "WeiYanBladeFx";
+    public const string ZhaoYunSpearFxNodeName = "ZhaoYunSpearFx";
+
     // 可复用实战战斗 HUD 预制体（Components/UI/）。
     public const string CombatHudComponentScene = "res://Components/UI/CombatHud.tscn";
 

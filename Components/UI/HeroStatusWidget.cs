@@ -38,11 +38,43 @@ public partial class HeroStatusWidget : Control
         QueueRedraw();
     }
 
-    // 推进破防闪烁与武神光效时钟并请求重绘。
+    private readonly Vector2[] _plateScratch = new Vector2[5];
+    private readonly Vector2[] _plateShadowScratch = new Vector2[5];
+    private readonly Vector2[] _barOuterScratch = new Vector2[5];
+    private readonly Vector2[] _barOuterClosedScratch = new Vector2[6];
+    private readonly Vector2[] _barTrackScratch = new Vector2[5];
+    private CharacterActor _lastDrawnActor;
+    private int _lastShownHp = -1, _lastMaxHp = -1, _lastPosture = -1, _lastMaxPosture = -1, _lastStacks = -1, _lastLevel = -1;
+    private string _lastHeroLang = string.Empty;
+
+    // 推进破防闪烁与武神光效时钟，并在状态数值变化或存在脉冲动画时请求重绘。
     public void Advance(float delta)
     {
         _clock += delta;
-        QueueRedraw();
+        var actor = _ctx?.GetActor?.Invoke();
+        if (actor == null) return;
+        bool animated = actor.IsPostureBroken || actor.IsUltimateActive;
+        int shownHp = Mathf.CeilToInt(_ctx.GetDisplayedHealth?.Invoke() ?? actor.Health);
+        int maxHp = Mathf.CeilToInt(Mathf.Max(1f, actor.EffectiveMaxHealth));
+        int posture = Mathf.CeilToInt(actor.Posture);
+        int maxPosture = Mathf.CeilToInt(actor.MaxPosture);
+        int stacks = actor.PeerlessStacks;
+        int level = actor.Definition.HasWarGodUltimate ? (_ctx.GetProgression?.Invoke()?.Level ?? 1) : 1;
+        string lang = Localization.CurrentLanguage;
+        if (animated || actor != _lastDrawnActor || shownHp != _lastShownHp || maxHp != _lastMaxHp ||
+            posture != _lastPosture || maxPosture != _lastMaxPosture || stacks != _lastStacks ||
+            level != _lastLevel || lang != _lastHeroLang)
+        {
+            _lastDrawnActor = actor;
+            _lastShownHp = shownHp;
+            _lastMaxHp = maxHp;
+            _lastPosture = posture;
+            _lastMaxPosture = maxPosture;
+            _lastStacks = stacks;
+            _lastLevel = level;
+            _lastHeroLang = lang;
+            QueueRedraw();
+        }
     }
 
     // 绘制方案 1 锻铁雕花风格的武将状态区（尖尾重铁血条架势条 + 链连战意红珠 + 破框立绘头像 + 玄铁盾形等级徽章）。
@@ -135,21 +167,17 @@ public partial class HeroStatusWidget : Control
         DrawLevelShieldBadge(new Vector2(center.X - 33f, center.Y + 21f), $"Lv.{level}");
     }
 
-    // 绘制带外投影、锻铁底纹与左上卷云金属高光的武将信息承托背板。
+    // 绘制带外投影、锻铁底纹与左上卷云金属高光的武将信息承托背板（复用顶点数组避免每帧分配）。
     private void DrawForgedBackingPlate(Vector2 center, float barX, float barW)
     {
-        Vector2[] plate =
-        {
-            new(center.X + 18f, 30f),
-            new(barX + barW + 10f, 30f),
-            new(barX + barW + 18f, 40f),
-            new(barX + barW - 14f, 114f),
-            new(center.X + 18f, 114f)
-        };
-        var shadow = new Vector2[plate.Length];
-        for (int i = 0; i < plate.Length; i++) shadow[i] = plate[i] + new Vector2(3f, 4f);
-        DrawColoredPolygon(shadow, H.DropShadowOuter);
-        DrawColoredPolygon(plate, new Color(0.055f, 0.054f, 0.058f, 0.88f));
+        _plateScratch[0] = new(center.X + 18f, 30f);
+        _plateScratch[1] = new(barX + barW + 10f, 30f);
+        _plateScratch[2] = new(barX + barW + 18f, 40f);
+        _plateScratch[3] = new(barX + barW - 14f, 114f);
+        _plateScratch[4] = new(center.X + 18f, 114f);
+        for (int i = 0; i < 5; i++) _plateShadowScratch[i] = _plateScratch[i] + new Vector2(3f, 4f);
+        DrawColoredPolygon(_plateShadowScratch, H.DropShadowOuter);
+        DrawColoredPolygon(_plateScratch, new Color(0.055f, 0.054f, 0.058f, 0.88f));
 
         if (_railTex != null)
         {
@@ -157,10 +185,10 @@ public partial class HeroStatusWidget : Control
             DrawTextureRect(_railTex, texRect, false, new Color(0.68f, 0.65f, 0.60f, 0.28f));
         }
 
-        DrawPolyline(new[] { plate[0], plate[1], plate[2], plate[3], plate[4] }, new Color(0.16f, 0.14f, 0.11f, 0.96f), 3.0f, true);
-        DrawPolyline(new[] { plate[0], plate[1], plate[2], plate[3], plate[4] }, H.BronzeBorder, 1.4f, true);
+        DrawPolyline(_plateScratch, new Color(0.16f, 0.14f, 0.11f, 0.96f), 3.0f, true);
+        DrawPolyline(_plateScratch, H.BronzeBorder, 1.4f, true);
         // 11 点钟左上锐利暖金斜光
-        DrawLine(plate[0] + new Vector2(2f, 1.5f), plate[1] + new Vector2(-2f, 1.5f), H.Specular11OClock, 1.3f, true);
+        DrawLine(_plateScratch[0] + new Vector2(2f, 1.5f), _plateScratch[1] + new Vector2(-2f, 1.5f), H.Specular11OClock, 1.3f, true);
     }
 
     // 绘制方案 1 尖尾锻铁双层重框状态条（深槽内阴 + 矿彩渐变 + 11 点钟细高光 + 右端菱尖铁饰）。
@@ -173,25 +201,23 @@ public partial class HeroStatusWidget : Control
         float y1 = y0 + rect.Size.Y;
         float ym = (y0 + y1) * 0.5f;
 
-        Vector2[] outer =
-        {
-            new(x0 - 2f, y0 - 2.5f),
-            new(x1 + 3f, y0 - 2.5f),
-            new(x1 + tip + 3.5f, ym),
-            new(x1 + 3f, y1 + 2.5f),
-            new(x0 - 2f, y1 + 2.5f)
-        };
-        Vector2[] outerClosed = { outer[0], outer[1], outer[2], outer[3], outer[4], outer[0] };
+        var outer = _barOuterScratch;
+        outer[0] = new(x0 - 2f, y0 - 2.5f);
+        outer[1] = new(x1 + 3f, y0 - 2.5f);
+        outer[2] = new(x1 + tip + 3.5f, ym);
+        outer[3] = new(x1 + 3f, y1 + 2.5f);
+        outer[4] = new(x0 - 2f, y1 + 2.5f);
+        var outerClosed = _barOuterClosedScratch;
+        outerClosed[0] = outer[0]; outerClosed[1] = outer[1]; outerClosed[2] = outer[2];
+        outerClosed[3] = outer[3]; outerClosed[4] = outer[4]; outerClosed[5] = outer[0];
         DrawColoredPolygon(outer, new Color(0.08f, 0.075f, 0.070f, 0.98f));
 
-        Vector2[] track =
-        {
-            new(x0, y0),
-            new(x1, y0),
-            new(x1 + tip - 1.5f, ym),
-            new(x1, y1),
-            new(x0, y1)
-        };
+        var track = _barTrackScratch;
+        track[0] = new(x0, y0);
+        track[1] = new(x1, y0);
+        track[2] = new(x1 + tip - 1.5f, ym);
+        track[3] = new(x1, y1);
+        track[4] = new(x0, y1);
         DrawColoredPolygon(track, new Color(0.035f, 0.032f, 0.035f, 0.96f));
 
         float fw = Mathf.Clamp(ratio, 0f, 1f) * rect.Size.X;
@@ -279,21 +305,16 @@ public partial class HeroStatusWidget : Control
         Color accent = isWeiYan ? new Color(0.45f, 0.78f, 0.50f, 1f) : new Color(0.76f, 0.88f, 1.0f, 1f);
         DrawCircle(c, r + 3f, H.ForgedIronDark);
         DrawCircle(c, r - 2f, bg);
-        string initial = isWeiYan ? "魏" : isZhaoYun ? "赵" : "将";
+        string initial = Localization.Tr(isWeiYan
+            ? LocalizationKeys.HudPortraitInitialWeiYan
+            : isZhaoYun ? LocalizationKeys.HudPortraitInitialZhaoYun : LocalizationKeys.HudPortraitInitialDefault);
         Vector2 s = _songtiFont.GetStringSize(initial, HorizontalAlignment.Left, -1, 30);
         DrawOutlinedText(_songtiFont, initial, c + new Vector2(-s.X * 0.5f, s.Y * 0.32f), 30, ultimateActive ? H.GoldHighlight : accent);
         DrawArc(c, r + 1.0f, 0f, Mathf.Tau, 48, H.BronzeBorder, 3.2f, true);
         DrawArc(c, r + 1.5f, -Mathf.Pi * 0.95f, -Mathf.Pi * 0.25f, 24, H.Specular11OClock, 1.5f, true);
     }
 
-    // 绘制带 4 向深黑描边的清晰端游文字。
+    // 绘制带 4 向深黑描边的清晰端游文字（委托共享绘制辅助）。
     private void DrawOutlinedText(Font font, string text, Vector2 pos, int fontSize, Color color)
-    {
-        Color o = new(0.02f, 0.02f, 0.02f, 0.94f);
-        DrawString(font, pos + new Vector2(-1.1f, 0f), text, HorizontalAlignment.Left, -1, fontSize, o);
-        DrawString(font, pos + new Vector2(1.1f, 0f), text, HorizontalAlignment.Left, -1, fontSize, o);
-        DrawString(font, pos + new Vector2(0f, -1.1f), text, HorizontalAlignment.Left, -1, fontSize, o);
-        DrawString(font, pos + new Vector2(0f, 1.3f), text, HorizontalAlignment.Left, -1, fontSize, o);
-        DrawString(font, pos, text, HorizontalAlignment.Left, -1, fontSize, color);
-    }
+        => HudDrawHelper.DrawOutlinedText(this, font, text, pos, fontSize, color, 1.1f);
 }

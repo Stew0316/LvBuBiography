@@ -83,7 +83,6 @@ public partial class SoldierCombatant
         _striking = false;
         _wait = Mathf.Max(_wait, A.DelayAfterHit);
         RestMotion();
-        if (IsDefeated) _shot?.Cancel();
     }
 
     // 统一沿用玩家闪避、受击停顿、坐骑承伤与战败判定。
@@ -136,13 +135,17 @@ public partial class SoldierCombatant
         return true;
     }
 
-    // 被木桩或其他士卒挡住时短暂记住绕行侧，减少左右交替抖动。
+    private int _detourCursor;
+
+    // 被木桩或其他士卒挡住时短暂记住绕行侧，并限制单帧绕行探测次数避免多兵种高密度扫掠尖峰。
     private bool MoveAround(Vector3 motion)
     {
         if (Step(motion)) return true;
         float side = _detourTime > 0 ? _detour : (_profile.Role == A.Role.Spear ? -S.Full : S.Full);
-        foreach (float angle in A.Detours)
+        int probes = Mathf.Min(2, A.Detours.Length);
+        for (int p = 0; p < probes; p++)
         {
+            float angle = A.Detours[(_detourCursor + p) % A.Detours.Length];
             if (!Step(motion.Rotated(Vector3.Up, angle * side)))
             {
                 if (!Step(motion.Rotated(Vector3.Up, -angle * side))) continue;
@@ -150,8 +153,10 @@ public partial class SoldierCombatant
             }
             _detour = side;
             _detourTime = A.AvoidTime;
+            _detourCursor = (_detourCursor + p) % A.Detours.Length;
             return true;
         }
+        _detourCursor = (_detourCursor + 1) % A.Detours.Length;
         return false;
     }
 
@@ -258,9 +263,17 @@ public partial class SoldierCombatant
     // 决策、在途投射物和表现共用演武场时钟，返回实际行程驱动马的步态。
     internal float Fight(float dt, CharacterActor player)
     {
-        if (!_active || IsDefeated) return 0;
+        if (!_active) return 0;
+        if (IsDefeated)
+        {
+            if (_shot is { Flying: true } && _shot.Advance(dt, out var dyingDir) is Node3D dyingStruck)
+                DealDamage(dyingStruck, dyingDir);
+            return 0;
+        }
         if (Battle != null) return FightArmy(dt);
-        if (player == null || player.IsDefeated || player.IsRecoveringFromFall)
+        if (_shot is { Flying: true } && _shot.Advance(dt, out var incoming) is Node3D struck)
+            DealDamage(struck, incoming);
+        if (!GodotObject.IsInstanceValid(player) || player.IsDefeated || player.IsRecoveringFromFall)
         {
             if (_target != null) StopFighting();
             return 0;
@@ -272,7 +285,6 @@ public partial class SoldierCombatant
         }
         Vector3 toward = player.CombatOrigin - GlobalPosition;
         toward.Y = 0;
-        if (_shot is { Flying: true } && _shot.Advance(dt, out var incoming) == player) DealDamage(player, incoming);
         _detourTime -= dt;
         _wait -= dt;
         _opening -= dt;

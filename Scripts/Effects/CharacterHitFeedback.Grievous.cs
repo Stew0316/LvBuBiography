@@ -120,6 +120,7 @@ public partial class CharacterHitFeedback
     // 敌将脚下的金色收缩环与上升金芒：半径随破防剩余时间缩小，临近结束转为橙红并加快脉动。
     private void DrawBreakWindow(Vector3 right, Vector3 up)
     {
+        if (Actor == null || !GodotObject.IsInstanceValid(Actor)) return;
         float remain = Mathf.Clamp(Actor.BreakRemaining / PostureSettings.BreakSeconds, 0f, D.Unit);
         float pulse = D.Unit + G.WindowPulseAmount * Mathf.Sin(Actor.PosturePulse * Mathf.Tau + remain * G.WindowPulseRate);
         float radius = Mathf.Lerp(G.WindowMinRadius, G.WindowRadius, remain) * pulse;
@@ -221,7 +222,8 @@ public partial class CharacterHitFeedback
             }
         }
 
-        Vector3 ground = new(_grievousOrigin.X, Actor.GlobalPosition.Y + G.ShockHeight, _grievousOrigin.Z);
+        float groundY = Actor != null && GodotObject.IsInstanceValid(Actor) ? Actor.GlobalPosition.Y : _grievousOrigin.Y;
+        Vector3 ground = new(_grievousOrigin.X, groundY + G.ShockHeight, _grievousOrigin.Z);
         float fatalScale = _grievousFatal ? G.FatalShockScale : D.Unit;
         float radius = G.ShockStartRadius + G.ShockExpand * spread * fatalScale;
         float thick = G.ShockThickness * fade;
@@ -234,7 +236,7 @@ public partial class CharacterHitFeedback
             GrievousTri(ground + d0 * radius, ground + d1 * (radius + thick), ground + d1 * radius, inner, outer, inner);
         }
 
-        Vector3 crackBase = new(_grievousOrigin.X, Actor.GlobalPosition.Y + G.CrackHeight, _grievousOrigin.Z);
+        Vector3 crackBase = new(_grievousOrigin.X, groundY + G.CrackHeight, _grievousOrigin.Z);
         float crackLen = G.CrackReach * spread * fatalScale;
         float crackWidth = G.CrackWidth * fade;
         Color crackCore = new(G.CrackHot.Lerp(G.CrackCool, t), fade);

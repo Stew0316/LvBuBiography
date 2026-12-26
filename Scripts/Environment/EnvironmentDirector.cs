@@ -46,6 +46,9 @@ public partial class EnvironmentDirector : Node3D
     // 通用场景初始化入口：任意新关卡传入 EnvironmentSceneConfig、灯光根节点与镜头即可直接复用全套昼夜/地形/天气/战争阴影系统。
     public void Initialize(EnvironmentSceneConfig config, Node3D lightingRoot, Camera3D camera)
     {
+        if (GodotObject.IsInstanceValid(_field)) _field.QueueFree();
+        if (GodotObject.IsInstanceValid(_weatherFx)) _weatherFx.QueueFree();
+        if (GodotObject.IsInstanceValid(_vision)) _vision.QueueFree();
         Name = E.DirectorNodeName;
         Active = this;
         _config = config ?? new EnvironmentSceneConfig();
@@ -56,12 +59,21 @@ public partial class EnvironmentDirector : Node3D
         for (int i = 0; i < E.WeatherPresets.Length; i++)
             _weatherIntensities[i] = E.WeatherPresets[i].DefaultIntensity;
 
-        if (lightingRoot != null)
+        if (GodotObject.IsInstanceValid(lightingRoot))
         {
-            _worldEnv = FindDescendants(lightingRoot).OfType<WorldEnvironment>().FirstOrDefault();
-            var lights = FindDescendants(lightingRoot).OfType<DirectionalLight3D>().ToArray();
-            _sunLight = lights.FirstOrDefault(l => l.Name == C.SunName) ?? lights.FirstOrDefault();
-            _fillLight = lights.FirstOrDefault(l => l != _sunLight);
+            _worldEnv = null;
+            _sunLight = null;
+            _fillLight = null;
+            foreach (var node in FindDescendants(lightingRoot))
+            {
+                if (_worldEnv == null && node is WorldEnvironment we) _worldEnv = we;
+                else if (node is DirectionalLight3D light)
+                {
+                    if (light.Name == C.SunName) _sunLight = light;
+                    else if (_sunLight == null) _sunLight = light;
+                    else if (_fillLight == null) _fillLight = light;
+                }
+            }
         }
 
         _stoneOnlyNodes.Clear();
@@ -72,7 +84,7 @@ public partial class EnvironmentDirector : Node3D
         if (_config.BiomeSwapGroundMeshes != null)
         {
             foreach (var mesh in _config.BiomeSwapGroundMeshes)
-                if (mesh != null) _swapGroundMeshes.Add((mesh, mesh.MaterialOverride));
+                if (GodotObject.IsInstanceValid(mesh)) _swapGroundMeshes.Add((mesh, mesh.MaterialOverride));
         }
 
         _field = new TerrainFieldBuilder();
@@ -83,8 +95,8 @@ public partial class EnvironmentDirector : Node3D
         _visionLights.AddRange(_field.VisionLightSources);
 
         _weatherFx = new WeatherFx();
-        AddChild(_weatherFx);
         _weatherFx.Configure(_config.GroundHeightSampler);
+        AddChild(_weatherFx);
 
         _vision = new BattlefieldVision();
         AddChild(_vision);
@@ -180,7 +192,7 @@ public partial class EnvironmentDirector : Node3D
     public void Advance(float elapsed, Node3D observer)
     {
         _field?.Advance(elapsed);
-        Vector3 anchor = observer?.GlobalPosition ?? Vector3.Zero;
+        Vector3 anchor = GodotObject.IsInstanceValid(observer) ? observer.GlobalPosition : Vector3.Zero;
         _weatherFx?.Advance(elapsed, anchor);
         _vision?.Advance(elapsed, observer, E.GetTime(TimeOfDay), E.GetWeather(Weather), _visionLights,
             IsInsideTree() ? GetWorld3D().DirectSpaceState : null, WeatherIntensity);

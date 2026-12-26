@@ -21,6 +21,7 @@ public partial class SprintWind : Node3D
     public int StreakCount => _streaks.Count;
     public bool Emitting { get; private set; }
 
+    // 初始化冲刺风线特效的随机数生成器、材质与网格节点。
     public override void _Ready()
     {
         TopLevel = true;
@@ -38,6 +39,7 @@ public partial class SprintWind : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
 
+    // 清空所有冲刺风线并重置发射状态。
     public void Clear()
     {
         _streaks.Clear(); _mesh.ClearSurfaces(); _emitTime = 0; Emitting = false;
@@ -72,6 +74,7 @@ public partial class SprintWind : Node3D
         Draw();
     }
 
+    // 朝向相机重绘所有活跃的弯曲冲刺风线。
     private void Draw()
     {
         _mesh.ClearSurfaces();
@@ -99,6 +102,7 @@ public partial class SprintWind : Node3D
         }
         _mesh.SurfaceEnd();
     }
+    // 向风线即时网格写入单个带颜色的顶点。
     private void Vertex(Vector3 point, Color color)
     { _mesh.SurfaceSetColor(color); _mesh.SurfaceAddVertex(point); }
 }

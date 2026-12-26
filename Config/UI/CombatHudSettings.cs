@@ -41,6 +41,7 @@ public readonly record struct QuickItemSpec(
     string Id,
     string NameKey,
     string DescKey,
+    string IconPath,
     Key Hotkey,
     string KeyLabel,
     int MaxCharges,
@@ -63,26 +64,18 @@ public static class CombatHudSettings
     // 方案 1（玄铁双龙 · 方天战戟座）与方案 3（对称锻铁双龙座 + 赤焰龙髓漩涡）模块化高精透明贴图与动态着色器路径。
     public const string TexIronDragonGourdRing = "res://Resource/UI/CombatHud/Iron_DragonGourdRing_V3.png";
     public const string TexOrbVortexScheme3 = "res://Resource/UI/CombatHud/Orb_VortexScheme3.png";
-    public const string TexIronFiveClawDragon = "res://Resource/UI/CombatHud/Iron_FiveClawDragon.png";
     public const string TexIronHanBanner = "res://Resource/UI/CombatHud/Iron_HanBanner.png";
-    public const string TexIronHalberdWingLeft = "res://Resource/UI/CombatHud/Iron_HalberdWingLeft.png";
     public const string TexIronHalberdWingRight = "res://Resource/UI/CombatHud/Iron_HalberdWingRight.png";
     public const string TexIronSlotFrame = "res://Resource/UI/CombatHud/Iron_SlotFrame.png";
     public const string TexIronMenuPlaque = "res://Resource/UI/CombatHud/Iron_MenuPlaque.png";
     public const string TexIronMenuPlaqueCrimson = "res://Resource/UI/CombatHud/Iron_MenuPlaque_Crimson.png";
     public const string TexIronActionBarRail = "res://Resource/UI/CombatHud/Iron_ActionBarRail.png";
-    public const string ModelHunyuanDragon = "res://Resource/UI/CombatHud/Hunyuan_GoldenDragon.glb";
-    public const string ModelImperialSeal = "res://Resource/UI/CombatHud/ImperialSealCube.glb";
     public const string ShaderDragonMarrowOrb = "res://Config/Effects/DragonMarrowOrb.gdshader";
-    public const string ShaderDragon3DScale = "res://Config/Effects/Dragon3DScale.gdshader";
-    public const string ShaderDragonPearl = "res://Config/Effects/DragonPearl.gdshader";
-    public const string ShaderImperialSeal = "res://Config/Effects/ImperialSeal.gdshader";
     public const string ShaderHanBanner = "res://Config/Effects/HanBanner.gdshader";
 
     // 1:1 写实手绘立绘、小地图外框、武神圆印与技能/物品图标路径。
     public const string TexPortraitLvBu = "res://Resource/UI/CombatHud/Portrait_LvBu.png";
     public const string TexMinimapFrame = "res://Resource/UI/CombatHud/Minimap_Frame.png";
-    public const string TexConsolePlate = "res://Resource/UI/CombatHud/Console_Plate.png";
     public const string TexUltimateWarGod = "res://Resource/UI/CombatHud/Ultimate_WarGod.png";
     public const string TexComboInkBrush = "res://Resource/UI/CombatHud/Combo_InkBrush.png";
     public const string TexSkillSweep = "res://Resource/UI/CombatHud/Skill_Sweep.png";
@@ -93,15 +86,6 @@ public static class CombatHudSettings
     public const string TexSkillZhaoYun = "res://Resource/UI/CombatHud/Skill_ZhaoYun.png";
     public const string TexItemTonic = "res://Resource/UI/CombatHud/Item_Tonic.png";
     public const string TexItemWine = "res://Resource/UI/CombatHud/Item_Wine.png";
-    public const string TexParchmentScroll = "res://Resource/UI/CombatHud/Parchment_Scroll.png";
-    public const string TexItemTonicRound = "res://Resource/UI/CombatHud/Item_Tonic_Round.png";
-    public const string TexItemWineRound = "res://Resource/UI/CombatHud/Item_Wine_Round.png";
-    public const string TexSkillSweepRound = "res://Resource/UI/CombatHud/Skill_Sweep_Round.png";
-    public const string TexSkillDashRound = "res://Resource/UI/CombatHud/Skill_Dash_Round.png";
-    public const string TexSkillEarthshakerRound = "res://Resource/UI/CombatHud/Skill_Earthshaker_Round.png";
-    public const string TexSkillThunderRound = "res://Resource/UI/CombatHud/Skill_Thunder_Round.png";
-    public const string TexSkillWeiYanRound = "res://Resource/UI/CombatHud/Skill_WeiYan_Round.png";
-    public const string TexSkillZhaoYunRound = "res://Resource/UI/CombatHud/Skill_ZhaoYun_Round.png";
 
     // 方案 3 对称锻铁双龙圆座（Iron_DragonGourdRing_V3.png）与玄铁槽位框的精确镂空归一化参数（由抠图工具实测得出）。
     public const float DragonRingAspect = 425f / 388f;
@@ -194,17 +178,20 @@ public static class CombatHudSettings
         return sys;
     }
 
-    // 创建基于思源宋体的标准控件主题，用于按钮、弹窗标题与地理铭牌。
+    private static readonly System.Collections.Generic.Dictionary<int, Theme> SongtiThemeCache = new();
+
+    // 创建或复用按字号缓存的思源宋体标准控件主题，不污染 Localization 共享主题缓存。
     public static Theme CreateSongtiTheme(int fontSize)
     {
-        var theme = Localization.CreateTheme(fontSize);
-        theme.DefaultFont = GetSongtiFont();
-        theme.DefaultFontSize = fontSize;
+        if (!SongtiThemeCache.TryGetValue(fontSize, out var theme))
+        {
+            theme = new Theme { DefaultFont = GetSongtiFont(), DefaultFontSize = fontSize };
+            SongtiThemeCache[fontSize] = theme;
+        }
         return theme;
     }
 
     // 体系 A（旧金暗铜 + 锻打玄铁 + 墨玉朱玉 + 11 点钟统一光影）核心色板。
-    public static readonly Color ObsidianBg = new(0.055f, 0.055f, 0.060f, 0.90f);
     public static readonly Color ObsidianDeep = new(0.036f, 0.035f, 0.038f, 0.95f);
     public static readonly Color ForgedIronDark = new(0.095f, 0.092f, 0.096f, 0.96f);
     public static readonly Color BronzeBorder = new(0.76f, 0.63f, 0.39f, 0.92f);
@@ -223,9 +210,7 @@ public static class CombatHudSettings
     public static readonly Color GoldHighlight = new(0.99f, 0.89f, 0.56f, 1.0f);
     public static readonly Color CooldownMask = new(0.03f, 0.035f, 0.045f, 0.78f);
     public static readonly Color SlotBg = new(0.065f, 0.065f, 0.072f, 0.95f);
-    public static readonly Color SlotDisabledBg = new(0.048f, 0.050f, 0.056f, 0.78f);
     public static readonly Color ModalParchmentBg = new(0.145f, 0.125f, 0.098f, 0.96f);
-    public static readonly Color ModalParchmentInset = new(0.20f, 0.17f, 0.13f, 0.42f);
 
     // 左上角：武将双翎破框头像 + 锻铁尖尾血条/架势条 + 链连朱红战意珠尺寸。
     public const float HeroLeft = 16f;
@@ -250,20 +235,9 @@ public static class CombatHudSettings
     public const float MinimapBottom = 14f;
     public const float MinimapSize = 178f;
     public const float MinimapCaptionHeight = 28f;
-    public const float MinimapBevel = 28f;
     public const int MinimapCaptionFont = 12;
-    public static readonly Color MinimapBgDay = new(0.18f, 0.24f, 0.16f, 0.84f);
-    public static readonly Color MinimapBgDesert = new(0.38f, 0.28f, 0.16f, 0.86f);
-    public static readonly Color MinimapBgSnow = new(0.46f, 0.54f, 0.62f, 0.86f);
-    public static readonly Color MinimapBgStone = new(0.19f, 0.21f, 0.20f, 0.86f);
-    public static readonly Color MinimapHighlandTint = new(0.95f, 0.90f, 0.74f, 0.20f);
-    public static readonly Color MinimapValleyTint = new(0.05f, 0.09f, 0.14f, 0.34f);
-    public static readonly Color MinimapFogOverlay = new(0.03f, 0.05f, 0.09f, 0.64f);
-    public static readonly Color MinimapWallColor = new(0.84f, 0.78f, 0.64f, 0.86f);
     public static readonly Color MinimapLightDot = new(1.0f, 0.64f, 0.22f, 0.95f);
     public static readonly Color MinimapEnemyDot = new(0.92f, 0.24f, 0.19f, 1.0f);
-    public static readonly Color MinimapSoldierDot = new(0.86f, 0.35f, 0.28f, 0.72f);
-    public static readonly Color MinimapPlayerArrow = new(1.0f, 0.89f, 0.50f, 1.0f);
 
     // 中下方：最左双龙五爪金龙赤焰炉 + 左物品槽 + 中枢同高飘扬「漢」旗 + 右可伸缩多技能槽 + 末尾武神与右月牙戟尖布局常量。
     public const float ActionBarBottom = 18f;
@@ -292,7 +266,6 @@ public static class CombatHudSettings
     public const float VortexSipSpinDecayRate = 2.4f;
     public const int SlotKeyFont = 12;
     public const int SlotNameFont = 11;
-    public const int CooldownFont = 18;
     public const int GrievousPromptFont = 14;
 
     // 右上角：横排三块玄铁雕花牌匾 + 居中 War3 军帐系统弹窗 + 下方水墨连击/击破。
@@ -304,17 +277,16 @@ public static class CombatHudSettings
     public const float SystemModalWidth = 316f;
     public const float ItemsPopupWidth = 324f;
     public const int MenuButtonFont = 14;
-    public const int ComboNumFont = 34;
-    public const int ComboLabelFont = 18;
     public const int KillsFont = 13;
 
-    // 快捷消耗品槽位定义（当前配置 2 个；后续扩展到 3~4 个时左翼自动无缝伸展，无需改 UI 代码）。
+    // 快捷消耗品槽位定义（当前配置 2 个；后续扩展到 3~4 个时左翼自动无缝伸展，图标由 IconPath 驱动无需改 UI 代码）。
     public static readonly QuickItemSpec[] QuickItems =
     {
         new(
             Id: "posture_tonic",
             NameKey: LocalizationKeys.HudItemTonicName,
             DescKey: LocalizationKeys.HudItemTonicDesc,
+            IconPath: TexItemTonic,
             Hotkey: Key.Key1,
             KeyLabel: "1",
             MaxCharges: 3,
@@ -327,6 +299,7 @@ public static class CombatHudSettings
             Id: "rage_wine",
             NameKey: LocalizationKeys.HudItemWineName,
             DescKey: LocalizationKeys.HudItemWineDesc,
+            IconPath: TexItemWine,
             Hotkey: Key.Key2,
             KeyLabel: "2",
             MaxCharges: 2,

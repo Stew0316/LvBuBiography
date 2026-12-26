@@ -14,19 +14,18 @@ public partial class WeiYanGroundCleaveFx : Node3D
     private float _heading, _range, _arc, _age;
     private bool _active, _struck;
 
+    // 初始化魏延裂地斩特效网格与音效节点（复用共享透明材质）。
     public override void _Ready()
     {
         TopLevel = true; GlobalTransform = Transform3D.Identity;
-        var material = new StandardMaterial3D {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
-        AddChild(new MeshInstance3D { Mesh = _mesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        AddChild(new MeshInstance3D { Mesh = _mesh, MaterialOverride = VfxMeshBuilder.SharedMixMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         _sound = new AudioStreamPlayer3D { UnitSize = HitFeedbackSettings.SoundUnitSize,
             VolumeDb = HitFeedbackSettings.SoundVolumeDb, MaxDistance = HitFeedbackSettings.SoundMaxDistance };
         AddChild(_sound);
         _chargeSound = GD.Load<AudioStream>(C.ChargeSound); _impactSound = GD.Load<AudioStream>(C.ImpactSound);
     }
 
+    // 启动裂地斩蓄力预警扇区并播放蓄力音效。
     public void Start(CharacterActor actor, CharacterSkillDefinition skill)
     {
         if (skill.Id != WeiYanSkillSettings.GroundCleaveId) return;
@@ -36,6 +35,7 @@ public partial class WeiYanGroundCleaveFx : Node3D
         _sound.Position = _origin; _sound.Stream = _chargeSound; _sound.Play();
     }
 
+    // 切换裂地斩至砸地冲击阶段并播放重击音效。
     public void Strike()
     {
         if (!_active || _struck) return;
@@ -43,10 +43,13 @@ public partial class WeiYanGroundCleaveFx : Node3D
         _sound.Stream = _impactSound; _sound.Play();
     }
 
+    // 暂停或恢复裂地斩音效播放。
     public void SetAudioPaused(bool paused) { if (_sound != null) _sound.StreamPaused = paused; }
 
+    // 中断裂地斩特效并清空网格与音效。
     public void Cancel() { _active = false; _mesh.ClearSurfaces(); _sound?.Stop(); }
 
+    // 按蓄力与砸地阶段推进并绘制预警扇区、地裂、烟尘与刀光。
     public void Advance(float delta, CharacterActor actor)
     {
         _mesh.ClearSurfaces();
@@ -110,7 +113,9 @@ public partial class WeiYanGroundCleaveFx : Node3D
         _mesh.SurfaceEnd();
     }
 
+    // 计算相对技能朝向偏移指定角度后的水平前向向量。
     private Vector3 Forward(float offset) => Vector3.Back.Rotated(Vector3.Up, _heading + offset);
+    // 在技能扇形角度范围内绘制贴地弧形条带。
     private void Arc(float radius, float width, Color color)
     {
         for (int i = 0; i < C.Segments; i++)
@@ -119,11 +124,13 @@ public partial class WeiYanGroundCleaveFx : Node3D
             Quad(_origin + a * radius, _origin + b * radius, _origin + b * (radius - width), _origin + a * (radius - width), color);
         }
     }
+    // 在两点之间绘制指定宽度的贴地直线条带。
     private void Line(Vector3 a, Vector3 b, float width, Color color)
     {
         Vector3 side = Vector3.Up.Cross(b - a).Normalized() * width;
         Quad(a - side, a + side, b + side, b - side, color);
     }
+    // 向裂地斩即时网格追加一个彩色四边形。
     private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
     {
         _mesh.SurfaceSetColor(color);

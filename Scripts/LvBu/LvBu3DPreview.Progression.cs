@@ -38,7 +38,13 @@ public partial class LvBu3DPreview
     private string _toastTitleKey = string.Empty, _toastSubKey = string.Empty;
     private object[] _toastTitleArgs = Array.Empty<object>(), _toastSubArgs = Array.Empty<object>();
 
+    private sealed record LocalizedToastKey(string Key);
+
     private bool _zhangFeiStreakAwarded;
+    private bool _progressionModalDirty = true;
+    private bool _progressionSaveDirty;
+    private float _progressionSaveTimer;
+    private readonly bool[] _progressionTabDirty = { true, true, true };
 
     public CharacterProgression Progression => _progression;
     public bool IsProgressionOpen => _progressionOpen;
@@ -56,9 +62,13 @@ public partial class LvBu3DPreview
     // 检测当前启动参数是否属于第七阶段专属验证或截图会话。
     private static bool IsPhase7ValidationSession()
     {
+#if DEBUG
         var args = OS.GetCmdlineUserArgs();
         return args.Contains(Phase7ValidationSettings.ValidateArg) ||
                args.Contains(Phase7ValidationSettings.CaptureArg);
+#else
+        return false;
+#endif
     }
 
     // 初始化吕布成长档案、绑定战斗事件与成长提示，正常游玩时自动读写本地存档。
@@ -91,25 +101,73 @@ public partial class LvBu3DPreview
         RefreshProgressionUi();
     }
 
+    // 节点离树时退订成长档案与实战事件，并立即落盘尚未保存的成长进度。
+    private void CleanupProgressionEvents()
+    {
+        FlushProgressionSave();
+        if (_progression != null)
+        {
+            _progression.Changed -= OnProgressionDataChanged;
+            _progression.LeveledUp -= OnProgressionLeveledUp;
+            _progression.ComprehensionMastered -= OnComprehensionMastered;
+            _progression.EquipmentUnlocked -= OnEquipmentUnlocked;
+        }
+        if (GodotObject.IsInstanceValid(_lvBu))
+        {
+            _lvBu.HitLanded -= OnProgressionHitLanded;
+            _lvBu.GrievousLanded -= OnProgressionGrievousLanded;
+            _lvBu.GuardBlocked -= OnProgressionGuardBlocked;
+            _lvBu.PerfectParried -= OnProgressionPerfectParried;
+        }
+        if (GodotObject.IsInstanceValid(_weiYan))
+        {
+            _weiYan.PostureBroken -= OnWeiYanPostureBrokenForProgression;
+            _weiYan.Defeated -= OnWeiYanDefeatedForProgression;
+        }
+        if (GodotObject.IsInstanceValid(_zhaoYun))
+        {
+            _zhaoYun.PostureBroken -= OnZhaoYunPostureBrokenForProgression;
+            _zhaoYun.Defeated -= OnZhaoYunDefeatedForProgression;
+        }
+    }
+
     // 订阅吕布与敌将的破防、重创、格挡、战败等实战事件以实时累计经验与名将领悟。
     private void HookProgressionCombatEvents()
     {
         _lvBu.HitLanded += OnProgressionHitLanded;
         _lvBu.GrievousLanded += OnProgressionGrievousLanded;
-        _lvBu.GuardBlocked += _ => OnProgressionGuardTriggered();
-        _lvBu.PerfectParried += _ => OnProgressionGuardTriggered();
+        _lvBu.GuardBlocked += OnProgressionGuardBlocked;
+        _lvBu.PerfectParried += OnProgressionPerfectParried;
 
         if (_weiYan != null)
         {
-            _weiYan.PostureBroken += () => OnEnemyGeneralPostureBroken(_weiYan, P.CompWeiYan);
-            _weiYan.Defeated += attacker => OnEnemyGeneralDefeated(_weiYan, attacker, P.CompWeiYan);
+            _weiYan.PostureBroken += OnWeiYanPostureBrokenForProgression;
+            _weiYan.Defeated += OnWeiYanDefeatedForProgression;
         }
         if (_zhaoYun != null)
         {
-            _zhaoYun.PostureBroken += () => OnEnemyGeneralPostureBroken(_zhaoYun, P.CompZhaoYun);
-            _zhaoYun.Defeated += attacker => OnEnemyGeneralDefeated(_zhaoYun, attacker, P.CompZhaoYun);
+            _zhaoYun.PostureBroken += OnZhaoYunPostureBrokenForProgression;
+            _zhaoYun.Defeated += OnZhaoYunDefeatedForProgression;
         }
     }
+
+    // 吕布普通格挡成功时触发典韦领悟进度累计。
+    private void OnProgressionGuardBlocked(Vector3 _) => OnProgressionGuardTriggered();
+
+    // 吕布完美格挡成功时触发典韦领悟进度累计。
+    private void OnProgressionPerfectParried(Vector3 _) => OnProgressionGuardTriggered();
+
+    // 魏延破防时推进其名将领悟进度。
+    private void OnWeiYanPostureBrokenForProgression() => OnEnemyGeneralPostureBroken(_weiYan, P.CompWeiYan);
+
+    // 魏延战败时结算名将领悟与高额经验。
+    private void OnWeiYanDefeatedForProgression(CharacterActor attacker) => OnEnemyGeneralDefeated(_weiYan, attacker, P.CompWeiYan);
+
+    // 赵云破防时推进其名将领悟进度。
+    private void OnZhaoYunPostureBrokenForProgression() => OnEnemyGeneralPostureBroken(_zhaoYun, P.CompZhaoYun);
+
+    // 赵云战败时结算名将领悟与高额经验。
+    private void OnZhaoYunDefeatedForProgression(CharacterActor attacker) => OnEnemyGeneralDefeated(_zhaoYun, attacker, P.CompZhaoYun);
 
     // 吕布重击/蓄力命中敌将时推进关羽领悟「青龙蓄锋」进度。
     private void OnProgressionHitLanded(DamageInfo hit)
@@ -119,14 +177,19 @@ public partial class LvBu3DPreview
             _progression.AddComprehensionProgress(P.CompGuanYu, P.GuanYuHeavyHitProgress);
     }
 
-    // 吕布发动专属重创命中敌将时奖励经验并推进该敌将及关羽领悟进度。
+    // 吕布发动专属重创命中敌将时奖励经验并推进该敌将及关羽领悟进度（批处理合并单次刷新）。
     private void OnProgressionGrievousLanded(CharacterActor victim)
     {
         if (_progression == null || !_progressionCombatHooksEnabled || _demo || victim == null) return;
-        _progression.AddExperience(P.XpPerGrievousStrike);
-        if (victim == _weiYan) _progression.AddComprehensionProgress(P.CompWeiYan, P.GeneralGrievousProgress);
-        else if (victim == _zhaoYun) _progression.AddComprehensionProgress(P.CompZhaoYun, P.GeneralGrievousProgress);
-        _progression.AddComprehensionProgress(P.CompGuanYu, P.GuanYuHeavyHitProgress);
+        _progression.BeginBatchUpdate();
+        try
+        {
+            _progression.AddExperience(P.XpPerGrievousStrike);
+            if (victim == _weiYan) _progression.AddComprehensionProgress(P.CompWeiYan, P.GeneralGrievousProgress);
+            else if (victim == _zhaoYun) _progression.AddComprehensionProgress(P.CompZhaoYun, P.GeneralGrievousProgress);
+            _progression.AddComprehensionProgress(P.CompGuanYu, P.GuanYuHeavyHitProgress);
+        }
+        finally { _progression.EndBatchUpdate(); }
     }
 
     // 吕布成功普通格挡或完美弹反时推进典韦领悟「恶来铁躯」进度。
@@ -140,62 +203,106 @@ public partial class LvBu3DPreview
     private void OnEnemyGeneralPostureBroken(CharacterActor enemy, string compId)
     {
         if (_progression == null || !_progressionCombatHooksEnabled || _demo || _lvBu.IsDefeated) return;
-        _progression.AddExperience(P.XpPerPostureBreak);
-        _progression.AddComprehensionProgress(compId, P.GeneralBreakProgress);
+        _progression.BeginBatchUpdate();
+        try
+        {
+            _progression.AddExperience(P.XpPerPostureBreak);
+            _progression.AddComprehensionProgress(compId, P.GeneralBreakProgress);
+        }
+        finally { _progression.EndBatchUpdate(); }
     }
 
-    // 敌将战败时结算高额经验、记录击败名将解锁装备并直接完成该名将领悟。
+    // 敌将战败时结算高额经验、记录击败名将解锁装备并直接完成该名将领悟（批处理合并单次刷新）。
     private void OnEnemyGeneralDefeated(CharacterActor enemy, CharacterActor attacker, string compId)
     {
         if (_progression == null || !_progressionCombatHooksEnabled || _demo) return;
         if (attacker != null && attacker != _lvBu && _actor != _lvBu) return;
-        _progression.RecordGeneralDefeat();
-        _progression.AddExperience(P.XpPerGeneralDefeat);
-        _progression.AddComprehensionProgress(compId, P.GeneralDefeatProgress);
-        _progression.AddComprehensionProgress(P.CompZhangFei, P.ZhangFeiGeneralDefeatProgress);
-        if (_multiGeneralMode) _progression.AddComprehensionProgress(P.CompLiuBei, P.LiuBeiMultiSurviveProgress);
+        _progression.BeginBatchUpdate();
+        try
+        {
+            _progression.RecordGeneralDefeat();
+            _progression.AddExperience(P.XpPerGeneralDefeat);
+            _progression.AddComprehensionProgress(compId, P.GeneralDefeatProgress);
+            _progression.AddComprehensionProgress(P.CompZhangFei, P.ZhangFeiGeneralDefeatProgress);
+            if (_multiGeneralMode) _progression.AddComprehensionProgress(P.CompLiuBei, P.LiuBeiMultiSurviveProgress);
+        }
+        finally { _progression.EndBatchUpdate(); }
     }
 
     // 吕布击破敌方士卒时奖励经验，连击达到门槛时推进张飞领悟「燕人咆哮」。
     private void NotifyProgressionSoldierKill(int currentStreak)
     {
         if (_progression == null || !_progressionCombatHooksEnabled || _demo || _actor != _lvBu) return;
-        _progression.AddExperience(P.XpPerSoldierKill);
-        if (!_zhangFeiStreakAwarded && currentStreak >= P.ZhangFeiStreakThreshold)
+        _progression.BeginBatchUpdate();
+        try
         {
-            _zhangFeiStreakAwarded = true;
-            _progression.AddComprehensionProgress(P.CompZhangFei, P.ComprehensionMaxProgress);
+            _progression.AddExperience(P.XpPerSoldierKill);
+            if (!_zhangFeiStreakAwarded && currentStreak >= P.ZhangFeiStreakThreshold)
+            {
+                _zhangFeiStreakAwarded = true;
+                _progression.AddComprehensionProgress(P.CompZhangFei, P.ComprehensionMaxProgress);
+            }
         }
+        finally { _progression.EndBatchUpdate(); }
     }
 
     // 两军混战获胜时奖励额外经验并推进刘备领悟「仁德蓄势」。
     private void NotifyProgressionArmyVictory()
     {
         if (_progression == null || !_progressionCombatHooksEnabled || _demo) return;
-        _progression.AddExperience(P.XpPerArmyVictory);
-        _progression.AddComprehensionProgress(P.CompLiuBei, P.LiuBeiArmyWinProgress);
+        _progression.BeginBatchUpdate();
+        try
+        {
+            _progression.AddExperience(P.XpPerArmyVictory);
+            _progression.AddComprehensionProgress(P.CompLiuBei, P.LiuBeiArmyWinProgress);
+        }
+        finally { _progression.EndBatchUpdate(); }
     }
 
-    // 成长数据变更后自动刷新界面并按需持久化到本地档案。
+    // 成长数据变更后标记延迟防抖存档，并按需刷新当前可见 UI（面板隐藏时不重建内部节点）。
     private void OnProgressionDataChanged()
     {
-        if (_progressionAutoSave) _progression.SaveToFile(P.SavePath);
+        if (_progressionAutoSave)
+        {
+            _progressionSaveDirty = true;
+            _progressionSaveTimer = 1.5f;
+        }
+        MarkProgressionTabsDirty();
         RefreshProgressionUi();
         UpdateStatusAndButtons();
     }
 
-    // 升级时弹出多语言升级祝贺提示条。
+    // 将三个成长页签与弹窗主体标记为需要重建。
+    private void MarkProgressionTabsDirty()
+    {
+        _progressionModalDirty = true;
+        _progressionTabDirty[0] = _progressionTabDirty[1] = _progressionTabDirty[2] = true;
+    }
+
+    // 立即将挂起的成长变更原子写入本地存档。
+    private void FlushProgressionSave()
+    {
+        if (!_progressionSaveDirty || !_progressionAutoSave || _progression == null) return;
+        _progressionSaveDirty = false;
+        _progressionSaveTimer = 0f;
+        _progression.SaveToFile(P.SavePath);
+    }
+
+    // 升级时弹出多语言升级祝贺提示条并立即落盘。
     private void OnProgressionLeveledUp(int newLevel, int gainedPoints)
-        => ShowProgressionToast(L.GrowthToastLevelTitle, new object[] { newLevel }, L.GrowthToastLevelSub, new object[] { gainedPoints });
+    {
+        FlushProgressionSave();
+        ShowProgressionToast(L.GrowthToastLevelTitle, new object[] { newLevel }, L.GrowthToastLevelSub, new object[] { gainedPoints });
+    }
 
-    // 名将领悟达成时弹出多语言领悟提示条。
+    // 名将领悟达成时弹出多语言领悟提示条（缓存键名以支持实时切语）。
     private void OnComprehensionMastered(GeneralComprehensionSpec spec)
-        => ShowProgressionToast(L.GrowthToastCompTitle, new object[] { Localization.Tr(spec.NameKey) },
-            L.GrowthToastCompSub, new object[] { Localization.Tr(spec.SourceKey), P.ComprehensionUnlockSkillPoints });
+        => ShowProgressionToast(L.GrowthToastCompTitle, new object[] { new LocalizedToastKey(spec.NameKey) },
+            L.GrowthToastCompSub, new object[] { new LocalizedToastKey(spec.SourceKey), P.ComprehensionUnlockSkillPoints });
 
-    // 装备解锁时弹出多语言装备解锁提示条。
+    // 装备解锁时弹出多语言装备解锁提示条（缓存键名以支持实时切语）。
     private void OnEquipmentUnlocked(EquipmentItemSpec spec)
-        => ShowProgressionToast(L.GrowthToastEquipTitle, new object[] { Localization.Tr(spec.NameKey) },
+        => ShowProgressionToast(L.GrowthToastEquipTitle, new object[] { new LocalizedToastKey(spec.NameKey) },
             L.GrowthToastEquipSub, Array.Empty<object>());
 
     // 打开或关闭武将成长面板，打开时自动暂停演武战斗以安心加点与换装。
@@ -205,7 +312,7 @@ public partial class LvBu3DPreview
         SetProgressionPanelVisible(!_progressionOpen);
     }
 
-    // 显式设置成长面板的开关状态并同步刷新所有页签数据。
+    // 显式设置成长面板的开关状态并按需懒刷新页签数据，关闭时同步落盘存档。
     public void SetProgressionPanelVisible(bool visible)
     {
         if (_progressionBackdrop == null) return;
@@ -219,13 +326,18 @@ public partial class LvBu3DPreview
             _progressionBackdrop.MoveToFront();
             RefreshProgressionUi();
         }
+        else
+        {
+            FlushProgressionSave();
+        }
     }
 
-    // 切换成长面板右侧功能页签（0 技能树 / 1 装备 / 2 名将领悟）。
+    // 切换成长面板右侧功能页签（0 技能树 / 1 装备 / 2 名将领悟），按需懒重建目标页签。
     public void SelectProgressionTab(int tabIndex)
     {
         _progressionTab = Mathf.Clamp(tabIndex, P.TabSkillIndex, P.TabComprehensionIndex);
         RefreshProgressionTabVisibility();
+        if (_progressionOpen) RebuildActiveProgressionTabIfDirty();
     }
 
     // 在右上角战绩下方构建紧凑型等级、经验与「成长 I」入口卡片，避免挤占底栏按钮空间。
@@ -352,9 +464,14 @@ public partial class LvBu3DPreview
         _progressionToast.Modulate = new Color(Colors.White, 0f);
     }
 
-    // 推进成长提示条淡入淡出计时器。
+    // 推进成长提示条淡入淡出计时器以及成长存档防抖落盘计时器。
     private void AdvanceProgressionToast(float elapsed)
     {
+        if (_progressionSaveDirty && _progressionAutoSave)
+        {
+            _progressionSaveTimer -= elapsed;
+            if (_progressionSaveTimer <= 0f) FlushProgressionSave();
+        }
         if (_progressionToast == null || _progressionToastTimer <= 0f) return;
         _progressionToastTimer = Mathf.Max(0f, _progressionToastTimer - elapsed);
         if (_progressionToastTimer <= 0f)
@@ -369,15 +486,25 @@ public partial class LvBu3DPreview
         _progressionToast.Modulate = new Color(Colors.White, Mathf.Clamp(alpha, 0f, D.Unit));
     }
 
+    // 解析提示条动态参数中的延迟多语言键，保证切换语言时即时刷新完整文案。
+    private static object[] ResolveToastArgs(object[] rawArgs)
+    {
+        if (rawArgs == null || rawArgs.Length == 0) return Array.Empty<object>();
+        var resolved = new object[rawArgs.Length];
+        for (int i = 0; i < rawArgs.Length; i++)
+            resolved[i] = rawArgs[i] is LocalizedToastKey loc ? Localization.Tr(loc.Key) : rawArgs[i];
+        return resolved;
+    }
+
     // 按当前语言刷新提示条标题与副标题内容。
     private void RefreshProgressionToastText()
     {
         if (_progressionToastTitle == null || _progressionToastSub == null) return;
         _progressionToastTitle.Text = _toastTitleArgs.Length > 0
-            ? Localization.Format(_toastTitleKey, _toastTitleArgs)
+            ? Localization.Format(_toastTitleKey, ResolveToastArgs(_toastTitleArgs))
             : Localization.Tr(_toastTitleKey);
         _progressionToastSub.Text = _toastSubArgs.Length > 0
-            ? Localization.Format(_toastSubKey, _toastSubArgs)
+            ? Localization.Format(_toastSubKey, ResolveToastArgs(_toastSubArgs))
             : Localization.Tr(_toastSubKey);
     }
 
@@ -438,7 +565,11 @@ public partial class LvBu3DPreview
 
         _progTrialXpBtn = AddButton(headerRow, string.Empty, () => _progression.AddExperience(P.TrialXpGrant));
         _progRespecBtn = AddButton(headerRow, string.Empty, () => _progression.ResetSkillTree());
-        _progResetAllBtn = AddButton(headerRow, string.Empty, () => _progression.ResetToDefault());
+        _progResetAllBtn = AddButton(headerRow, string.Empty, () =>
+        {
+            _zhangFeiStreakAwarded = false;
+            _progression.ResetToDefault();
+        });
         _progCloseBtn = AddButton(headerRow, string.Empty, () => SetProgressionPanelVisible(false));
 
         // 经验进度条行。
@@ -580,10 +711,10 @@ public partial class LvBu3DPreview
             _progressionBadgeXp.Value = nextXp > 0 ? _progression.Experience : 1;
         }
         if (_progressionBadge != null)
-            _progressionBadge.Visible = !_duel && !_demo;
+            _progressionBadge.Visible = _combatHud == null && !_duel && !_demo;
 
         if (_progressionToastTimer > 0f) RefreshProgressionToastText();
-        if (_progHeaderTitle == null) return;
+        if (_progHeaderTitle == null || !_progressionOpen) return;
 
         _progHeaderTitle.Text = Localization.Tr(L.GrowthPanelTitle);
         _progHeaderMeta.Text = Localization.Format(L.GrowthHeaderMeta,
@@ -609,11 +740,23 @@ public partial class LvBu3DPreview
         _progTabCompBtn.Text = Localization.Format(L.GrowthTabComprehension,
             _progression.EquippedComprehensions.Count, _progression.MaxComprehensionSlots);
 
-        RebuildStatsSidebar();
-        RebuildSkillTreeTab();
-        RebuildEquipmentTab();
-        RebuildComprehensionTab();
+        if (_progressionModalDirty)
+        {
+            RebuildStatsSidebar();
+            _progressionModalDirty = false;
+        }
+        RebuildActiveProgressionTabIfDirty();
         RefreshProgressionTabVisibility();
+    }
+
+    // 仅重建当前打开且标脏的成长页签，避免隐藏页签反复销毁与重建大量控件。
+    private void RebuildActiveProgressionTabIfDirty()
+    {
+        if (!_progressionTabDirty[_progressionTab]) return;
+        _progressionTabDirty[_progressionTab] = false;
+        if (_progressionTab == P.TabSkillIndex) RebuildSkillTreeTab();
+        else if (_progressionTab == P.TabEquipmentIndex) RebuildEquipmentTab();
+        else RebuildComprehensionTab();
     }
 
     // 重建左侧七维核心属性总览、韧性成长阶段标签以及战前 Q 槽位绝技选择区。
@@ -970,5 +1113,9 @@ public partial class LvBu3DPreview
     }
 
     // 切换语言后同步刷新成长按钮、徽章、提示条以及成长面板全部文案。
-    private void RefreshLocalizedProgression() => RefreshProgressionUi();
+    private void RefreshLocalizedProgression()
+    {
+        MarkProgressionTabsDirty();
+        RefreshProgressionUi();
+    }
 }

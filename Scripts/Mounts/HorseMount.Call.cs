@@ -71,13 +71,20 @@ public partial class HorseMount
         return false;
     }
 
+    // 将水平前向向量换算为匹配马匹源朝向的偏航角。
     private static float ModelYaw(Vector3 forward)=>Mathf.Atan2(forward.X,forward.Z)-Mathf.Atan2(R.SourceForward.X,R.SourceForward.Z);
+    // 将三维向量投影到水平面以忽略高度分量。
     private static Vector3 Flat(Vector3 v)=>new(v.X,0,v.Z);
 
+    // 判断指定召马出生点是否完全位于当前摄像机视野之外。
     private static bool OutsideView(Camera3D camera,Vector3 start)
     {
+        var point=start+Vector3.Up*R.LabelPosition.Y*D.Half;
+        if(camera.Projection==Camera3D.ProjectionType.Perspective && camera.IsPositionBehind(point))return true;
         var screen=camera.GetViewport().GetVisibleRect();
-        var center=camera.UnprojectPosition(start+Vector3.Up*R.LabelPosition.Y*D.Half);
+        var center=camera.UnprojectPosition(point);
+        if(camera.Projection==Camera3D.ProjectionType.Perspective)
+            return !screen.HasPoint(center);
         // Orthographic projection. Include the head and tail even while turning.
         float pixelsPerMetre=screen.Size.Y/camera.Size;
         var up=camera.GlobalBasis.Y;
@@ -86,6 +93,7 @@ public partial class HorseMount
             C.ScreenPadding*pixelsPerMetre,vertical*pixelsPerMetre,C.ScreenPadding*pixelsPerMetre,vertical*pixelsPerMetre));
     }
 
+    // 结束当前召马流程并重置速度、路线与待机步态。
     private void EndCall(bool blocked)
     {
         _caller=null;_via=null;CallBlocked=blocked;
@@ -115,7 +123,9 @@ public partial class HorseMount
             // strip is reserved for the raised entrance stone, stepped over below.
             box.Size=new Vector3(LocalBody.Size.X+line.Length(),LocalBody.Size.Y-C.MaxStep,
                 LocalBody.Size.Z+C.RouteMargin);
-            var center=Flat(a+line*D.Half)+frame*_bodyCenter+Vector3.Up*(C.MaxStep*D.Half);
+            var mid=Flat(a+line*D.Half);
+            float groundY=_callArea.UseEntranceSill?0f:_callArea.GroundHeightSampler(mid.X,mid.Z);
+            var center=new Vector3(mid.X,groundY,mid.Z)+frame*_bodyCenter+Vector3.Up*(C.MaxStep*D.Half);
             query.Transform=new Transform3D(frame,center);
             return space.IntersectShape(query,1).Count==0;
         }
@@ -153,6 +163,7 @@ public partial class HorseMount
         foreach(float width in C.BypassOffsets)
         {
             var bend=start.Lerp(target,fraction)+lateral*width;
+            bend.Y=_callArea.UseEntranceSill?0f:_callArea.GroundHeightSampler(bend.X,bend.Z);
             if(Clear(start,bend) && FinishFrom(bend,true))return true;
         }
         return false;
@@ -171,6 +182,7 @@ public partial class HorseMount
         return C.GroundGap+Mathf.Lerp(_callArea.EntranceTopY,distance>0?_callArea.OuterFloorY:0,Mathf.SmoothStep(0,C.StrideRamp,gap));
     }
 
+    // 逐帧推进召马寻路、转向、奔跑接近与受阻判定。
     private void AdvanceCall(float elapsed)
     {
         _callClock+=elapsed;_routeDelay-=elapsed;

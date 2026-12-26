@@ -522,5 +522,8 @@
   "hud.dir_west": "West",
   "hud.dir_northwest": "Northwest",
   "hud.dir_north": "North",
-  "hud.dir_northeast": "Northeast"
+  "hud.dir_northeast": "Northeast",
+  "hud.portrait_initial_weiyan": "W",
+  "hud.portrait_initial_zhaoyun": "Z",
+  "hud.portrait_initial_default": "G"
 }

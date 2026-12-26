@@ -8,6 +8,8 @@
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <Compile Remove="Build/**/*.cs" />
+    <Compile Remove="Config/Validation/**/*.cs" Condition="'$(Configuration)' != 'Debug'" />
+    <Compile Include="Build/Validation/LvBu3DPreview.ZhaoYunCapture.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.ZhaoYunCapture.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.MountedImpactValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.MountedImpactValidation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.CavalryValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.CavalryValidation.cs')" />
     <Compile Include="Build/Validation/LvBu3DPreview.HorseCallValidation.cs" Condition="'$(Configuration)' == 'Debug' And Exists('Build/Validation/LvBu3DPreview.HorseCallValidation.cs')" />

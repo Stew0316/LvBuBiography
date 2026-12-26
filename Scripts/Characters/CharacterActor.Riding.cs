@@ -9,8 +9,11 @@ namespace LvBuBiography;
 public partial class CharacterActor
 {
     public HorseMount Mount { get; private set; }
-    public bool IsMounted => Mount!=null;
-    private Transform3D[] _rideBase, _rideRest;
+    public bool IsMounted => Mount != null && GodotObject.IsInstanceValid(Mount);
+    private Transform3D[] _rideBase, _rideRest, _ridePoseScratch;
+    private readonly Vector3[] _motionPoints3 = new Vector3[3];
+    private readonly Vector3[] _motionPoints5 = new Vector3[5];
+    private static readonly float[] SeatSettleKeys = { T.SeatArrival, T.SeatCompression, 1f };
     private int[][] _rideLegs;
     private Vector3[] _rideSoles;
     private bool _mirroredRide;
@@ -24,12 +27,14 @@ public partial class CharacterActor
     private float _boardingHeading, _boardingSide;
     private bool _boardingEntering;
     private Vector3 _ridePalmLocal;
+    // 返回骑乘状态下指定脚底接触点的世界坐标。
     public Vector3 RidingSoleWorld(int index)=>Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_rideLegs[index][2])*_rideSoles[index];
     public Vector3 RidingPalmWorld=>Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_rideReinArm[2])*_ridePalmLocal;
 
     // 进入骑乘并将角色碰撞交给坐骑。
     internal void BeginRiding(HorseMount mount)
     {
+        if (IsMounted) return;
         EndKneel();
         InterruptAction();_gourdPresentation?.RestorePose();_hitFeedback?.RestorePose();
         Play(Definition.IdleAnimation,true);
@@ -52,26 +57,27 @@ public partial class CharacterActor
         _rideWeaponShoulder=_mountedAttackArm[0];_rideWeaponHand=_mountedAttackArm[2];
         _rideWeaponBasis=Skeleton.GetBoneGlobalPose(_rideWeaponHand).Basis;
         _ridePalmLocal=_mirroredRide?W.ReinPalm:_rideRest[_rideReinArm[2]].AffineInverse()*CharacterHandedPose.SourceGrip;
-        _rideLayer=CollisionLayer;_rideMask=CollisionMask;
+        _rideLayer=DefaultCollisionLayer;_rideMask=DefaultCollisionMask;
         PrepareRidingMeshSeams();
     }
     // 按下马类型归还碰撞和动作控制，或继续播放受击落马。
     internal void EndRiding(Vector3 position,float? fallHeading=null)
     {
         if(Mount==null)return;
-        if(fallHeading.HasValue){BeginMountedFall(position,fallHeading.Value);return;}
+        if(fallHeading.HasValue && GodotObject.IsInstanceValid(Mount)){BeginMountedFall(position,fallHeading.Value);return;}
         _hitFeedback?.RestorePose();
         ClearMountedAttack();
-        float heading=Mount.Heading;Mount=null;
-        CollisionLayer=_rideLayer;CollisionMask=_rideMask;GlobalPosition=position;Velocity=Vector3.Zero;ActualSpeed=0;
-        for(int i=0;i<_rideBase.Length;i++)Skeleton.SetBonePose(i,_rideBase[i]);
-        _rideBase=null;RestoreRidingMeshSeams();SetHeading(heading);Play(Definition.IdleAnimation,true);
+        float heading=GodotObject.IsInstanceValid(Mount)?Mount.Heading:Heading;Mount=null;
+        CollisionLayer=DefaultCollisionLayer;CollisionMask=DefaultCollisionMask;GlobalPosition=position;Velocity=Vector3.Zero;ActualSpeed=0;
+        if(_rideBase!=null){for(int i=0;i<_rideBase.Length;i++)Skeleton.SetBonePose(i,_rideBase[i]);_rideBase=null;}
+        RestoreRidingMeshSeams();SetHeading(heading);Play(Definition.IdleAnimation,true);
     }
     // 恢复骑乘和倒地姿势共用的基础骨架。
     private void RestoreRidingBase()
     {
         for(int i=0;i<_rideBase.Length;i++)Skeleton.SetBonePose(i,_rideBase[i]);
     }
+    // 按鞍座姿态、朝向与内倾角对齐骑手视觉节点和骨盆位置。
     private void SetRidingFrame(Vector3 pelvis,float heading,float inwardLean=0)
     {
         SetHeading(heading);
@@ -82,12 +88,35 @@ public partial class CharacterActor
         Visual.GlobalBasis=new Basis(facing,Mathf.DegToRad(inwardLean))*Visual.GlobalBasis;
         GlobalPosition+=pelvis-Skeleton.GlobalTransform*Skeleton.GetBoneGlobalPose(_ridePelvis).Origin;
     }
-    internal Vector3 SeatedPelvis=>Mount.SaddleTransform.Origin+Mount.SaddleTransform.Basis.Orthonormalized().Y*C.SeatPelvisClearance;
-    // 按坐骑时钟更新骑姿、攻击和狭窄场地下的战败表现。
+    // 将当前骨骼全局姿态写入可复用缓冲区，避免每次 IK 求解分配全骨骼数组。
+    private Transform3D[] FillRidePoseScratch()
+    {
+        int count = Skeleton.GetBoneCount();
+        if (_ridePoseScratch == null || _ridePoseScratch.Length != count)
+            _ridePoseScratch = new Transform3D[count];
+        for (int i = 0; i < count; i++) _ridePoseScratch[i] = Skeleton.GetBoneGlobalPose(i);
+        return _ridePoseScratch;
+    }
+
+    // 返回骑乘端坐时的骨盆世界坐标（复用单次鞍座变换查询）。
+    internal Vector3 SeatedPelvis
+    {
+        get
+        {
+            var saddle = Mount.SaddleTransform;
+            return saddle.Origin + saddle.Basis.Orthonormalized().Y * C.SeatPelvisClearance;
+        }
+    }
+    // 按坐骑时钟更新骑姿、攻击、狂暴、无双战意与狭窄场地下的战败表现。
     internal void UpdateRidingPose(float elapsed)
     {
-        if(Mount==null)return;
-        _rideClock+=elapsed;TickCooldowns(elapsed);TickUltimate(elapsed);AdvanceMountedAttack(elapsed);
+        if(!IsMounted)return;
+        _rideClock+=elapsed;
+        TickCooldowns(elapsed);
+        TickUltimate(elapsed);
+        AdvanceBerserk(elapsed);
+        AdvancePeerlessMomentum(elapsed);
+        AdvanceMountedAttack(elapsed);
         if(IsDefeated && Definition.HasDefeatEffect)AdvanceDefeat(elapsed);
         _mountedSkillPreviousOrigin=CombatOrigin;
         _martialFx?.Advance(elapsed,this);_warGodAura?.Advance(elapsed,this);
@@ -111,6 +140,7 @@ public partial class CharacterActor
         SolveRidingPalm(MountedReinContact(Mount.ModelContactWorld(_mirroredRide?W.ReinPoint:T.RidingPalmModel)));
         Velocity=Vector3.Zero;ActualSpeed=Mount.ActualSpeed;
     }
+    // 采样上下马起止时的骨盆与脚底参考位置。
     internal void PrepareMountMotion(Vector3 ground,float mountSide,bool entering)
     {
         _boardingEntering=entering;_boardingGround=ground;_boardingSide=mountSide;_boardingHeading=entering?Heading:Mount.Heading;
@@ -128,6 +158,7 @@ public partial class CharacterActor
         GlobalTransform=original;Visual.Transform=visual;
         if(!entering)UpdateRidingPose(0);
     }
+    // 将上下马局部路径点按登马侧与马匹朝向转换到世界坐标。
     private Vector3 MotionPoint(Vector3 point)
     {
         point.X*=_boardingSide;
@@ -135,21 +166,27 @@ public partial class CharacterActor
     }
     private Vector3 GroundPelvis=>_boardingGround+Vector3.Up*(_rideRest[_ridePelvis].Origin-Definition.SourceFoot).Y*Definition.ModelScale;
     private Vector3 TakeoffPelvis=>GroundPelvis-new Basis(Vector3.Up,Mount.Heading)*Vector3.Right*(_boardingSide*T.CrouchSide)-Vector3.Up*T.CrouchDrop;
+    // 将数值归一化并钳制到指定区间的进度比例。
     private static float Between(float value,float from,float to)=>Mathf.Clamp((value-from)/(to-from),0,1);
+    // 计算三次贝塞尔曲线在指定参数处的插值点。
     private static Vector3 Bezier(Vector3 a,Vector3 b,Vector3 c,Vector3 d,float t)
     {
         float u=1-t;return u*u*u*a+3*u*u*t*b+3*u*t*t*c+t*t*t*d;
     }
+    // 计算上下马翻身过程中骨盆的世界坐标轨迹。
     internal Vector3 MountMotionPelvis(float phase)
     {
         if(!_boardingEntering)return ExitPelvis(1-phase);
         if(phase<T.AlignEnd)return _boardingStartPelvis.Lerp(GroundPelvis,Mathf.SmoothStep(0,T.AlignEnd,phase));
         if(phase<T.Takeoff)return GroundPelvis.Lerp(TakeoffPelvis,Mathf.SmoothStep(T.AlignEnd,T.Takeoff,phase));
-        var arrival=SeatedPelvis+Vector3.Up*T.SeatArrivalLift;
+        var seated=SeatedPelvis;
+        var arrival=seated+Vector3.Up*T.SeatArrivalLift;
         if(phase<T.SeatArrival)
             return Bezier(TakeoffPelvis,MotionPoint(T.FlightControlA),MotionPoint(T.FlightControlB),arrival,Between(phase,T.Takeoff,T.SeatArrival));
-        return SampleMotion(new[]{T.SeatArrival,T.SeatCompression,1},new[]{arrival,SeatedPelvis-Vector3.Up*T.SeatSquash,SeatedPelvis},phase);
+        _motionPoints3[0]=arrival;_motionPoints3[1]=seated-Vector3.Up*T.SeatSquash;_motionPoints3[2]=seated;
+        return SampleMotion(SeatSettleKeys,_motionPoints3,phase);
     }
+    // 计算下马翻身与落地缓冲阶段的骨盆世界坐标轨迹。
     private Vector3 ExitPelvis(float time)
     {
         var edge=MotionPoint(T.ExitEdge);var touchdown=GroundPelvis-Vector3.Up*T.ExitCrouch;
@@ -176,11 +213,32 @@ public partial class CharacterActor
         }
         return points[^1];
     }
-    private static float Gesture(float[] keys,float[] values,float time)=>SampleMotion(keys,values.Select(value=>new Vector3(value,0,0)).ToArray(),time).X;
+    // 对标量关键帧数组执行零分配 Hermite 样条插值。
+    private static float Gesture(float[] keys,float[] values,float time)
+    {
+        if(time<=keys[0])return values[0];
+        if(time>=keys[^1])return values[^1];
+        for(int i=1;i<keys.Length;i++)
+        {
+            if(time>keys[i])continue;
+            int a=i-1,b=i;float span=keys[b]-keys[a],t=(time-keys[a])/span,t2=t*t,t3=t2*t;
+            float ma=a==0?(values[b]-values[a])/span:(values[b]-values[a-1])/(keys[b]-keys[a-1]);
+            float mb=b==keys.Length-1?0f:(values[b+1]-values[a])/(keys[b+1]-keys[a]);
+            return (2*t3-3*t2+1)*values[a]+(t3-2*t2+t)*span*ma+(-2*t3+3*t2)*values[b]+(t3-t2)*span*mb;
+        }
+        return values[^1];
+    }
+    // 推进上下马过渡姿态、共享状态倒计时与脚镫/缰绳 IK 接触。
     internal void ApplyMountMotion(float phase,float elapsed)
     {
+        if(!IsMounted)return;
         AdvanceMountedStagger(AdvanceHitFeedback(elapsed,CharacterDefaults.Unit));
-        _rideClock+=elapsed;TickCooldowns(elapsed);TickUltimate(elapsed);RestoreRidingBase();
+        _rideClock+=elapsed;
+        TickCooldowns(elapsed);
+        TickUltimate(elapsed);
+        AdvanceBerserk(elapsed);
+        AdvancePeerlessMomentum(elapsed);
+        RestoreRidingBase();
         float time=_boardingEntering?phase:1-phase;
         var keys=_boardingEntering?T.GestureKeys:T.ExitGestureKeys;
         float yaw=Gesture(keys,_boardingEntering?T.YawDegrees:T.ExitYawDegrees,time);
@@ -207,9 +265,16 @@ public partial class CharacterActor
             if(_boardingEntering)
             {
                 ground=_boardingStartSoles[leg].Lerp(ground,Mathf.SmoothStep(0,T.AlignEnd,time));
-                target=leg==support
-                    ?SampleMotion(T.SupportKeys,new[]{ground,MotionPoint(T.SupportTuck),contact},time)
-                    :SampleMotion(T.FreeKeys,new[]{ground,MotionPoint(T.FreeTuck),MotionPoint(T.FreeOver),MotionPoint(T.FreeAcross),contact},time);
+                if(leg==support)
+                {
+                    _motionPoints3[0]=ground;_motionPoints3[1]=MotionPoint(T.SupportTuck);_motionPoints3[2]=contact;
+                    target=SampleMotion(T.SupportKeys,_motionPoints3,time);
+                }
+                else
+                {
+                    _motionPoints5[0]=ground;_motionPoints5[1]=MotionPoint(T.FreeTuck);_motionPoints5[2]=MotionPoint(T.FreeOver);_motionPoints5[3]=MotionPoint(T.FreeAcross);_motionPoints5[4]=contact;
+                    target=SampleMotion(T.FreeKeys,_motionPoints5,time);
+                }
             }
             else if(leg==support)
             {
@@ -220,7 +285,11 @@ public partial class CharacterActor
                     target=MotionPoint(T.SupportTuck).Lerp(ground,fall*fall);
                 }
             }
-            else target=SampleMotion(T.ExitFreeKeys,new[]{contact,MotionPoint(T.ExitFreeLift),MotionPoint(T.ExitFreeOver),MotionPoint(T.ExitFreeNear),ground},time);
+            else
+            {
+                _motionPoints5[0]=contact;_motionPoints5[1]=MotionPoint(T.ExitFreeLift);_motionPoints5[2]=MotionPoint(T.ExitFreeOver);_motionPoints5[3]=MotionPoint(T.ExitFreeNear);_motionPoints5[4]=ground;
+                target=SampleMotion(T.ExitFreeKeys,_motionPoints5,time);
+            }
             float swing=_boardingEntering?Mathf.SmoothStep(T.Takeoff,T.FreeKeys[2],time)*(1-Mathf.SmoothStep(T.FreeKeys[3],T.FreePlant,time)):
                 Mathf.SmoothStep(0,T.ExitFreeKeys[1],time)*(1-Mathf.SmoothStep(T.ExitTurn,T.ExitTouchdown,time));
             SolveRidingFoot(leg,target,T.SwingFootDegrees*(leg==support?0:swing));
@@ -241,6 +310,7 @@ public partial class CharacterActor
         SolveRidingPalm(hand);Velocity=Vector3.Zero;ActualSpeed=0;
         _martialFx?.Advance(elapsed,this);_warGodAura?.Advance(elapsed,this);
     }
+    // 在上下马翻身期间外展持武手臂并保持武器竖直。
     private void PoseVaultWeapon(float weight)
     {
         // Keep the halberd outside the torso and upright while the body turns under it.
@@ -252,9 +322,10 @@ public partial class CharacterActor
         int parent=Skeleton.GetBoneParent(_rideWeaponHand);
         Skeleton.SetBonePose(_rideWeaponHand,Skeleton.GetBoneGlobalPose(parent).AffineInverse()*hand);
     }
+    // 求解骑乘时脚底到马镫的两骨 IK。
     private void SolveRidingFoot(int leg,Vector3 contact,float pitch)
     {
-        var pose=Enumerable.Range(0,Skeleton.GetBoneCount()).Select(Skeleton.GetBoneGlobalPose).ToArray();
+        var pose=FillRidePoseScratch();
         Vector3 forward=Definition.SourceForward.Normalized(),side=Vector3.Up.Cross(forward).Normalized();
         var frame=new Basis(side,Vector3.Up,forward);
         var chain=_rideLegs[leg];float sign=Mathf.Sign((_rideRest[chain[0]].Origin-_rideRest[_ridePelvis].Origin).Dot(side));
@@ -263,14 +334,16 @@ public partial class CharacterActor
         Vector3 target=Skeleton.GlobalTransform.AffineInverse()*contact-basis*_rideSoles[leg];
         SolveHandChain(chain,target,frame*pole,basis,_rideRest,pose);ApplyRideChain(chain,pose);
     }
+    // 求解骑乘时控缰手掌到缰绳锚点的两骨 IK。
     private void SolveRidingPalm(Vector3 contact)
     {
-        var pose=Enumerable.Range(0,Skeleton.GetBoneCount()).Select(Skeleton.GetBoneGlobalPose).ToArray();
+        var pose=FillRidePoseScratch();
         Vector3 forward=Definition.SourceForward.Normalized(),side=Vector3.Up.Cross(forward).Normalized();
         Basis basis=pose[_rideReinArm[2]].Basis;
         Vector3 target=Skeleton.GlobalTransform.AffineInverse()*contact-basis*_ridePalmLocal;
         SolveHandChain(_rideReinArm,target,new Basis(side,Vector3.Up,forward)*(_mirroredRide?W.Elbow:C.LeftElbowPole),basis,_rideRest,pose);ApplyRideChain(_rideReinArm,pose);
     }
+    // 绕指定轴增量旋转骑乘骨架中的单个骨骼。
     private void RotateRideBone(int bone,Vector3 axis,float radians)
     {
         if(bone<0)return;
@@ -278,6 +351,7 @@ public partial class CharacterActor
         int parent=Skeleton.GetBoneParent(bone);
         Skeleton.SetBonePose(bone,parent<0?global:Skeleton.GetBoneGlobalPose(parent).AffineInverse()*global);
     }
+    // 将求解后的全局骨骼链姿态写回局部骨骼变换。
     private void ApplyRideChain(int[] chain,Transform3D[] pose)
     {
         foreach(int bone in chain)

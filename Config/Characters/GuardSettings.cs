@@ -69,8 +69,4 @@ public static class GuardSettings
 
     // 界面标签与状态提示。
     public const string GuardLabel = "防御 / 弹反  L";
-    public const string GuardingLabel = "防御中  L";
-    public const string GuardingStatus = "架戟防御";
-    public const string ParryStatus = "完美格挡";
-    public const string ClashStatus = "拼刀交锋";
 }

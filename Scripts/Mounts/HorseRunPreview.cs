@@ -12,6 +12,7 @@ public partial class HorseRunPreview : Node3D
     private double _elapsed;
     public float PlaybackRate { get; set; } = HorseRunSettings.NormalRate;
 
+    // 查找马匹步态动画播放器、设置循环模式并创建头顶步态标签。
     public override void _Ready()
     {
         _player = FindChildren(HorseRunSettings.DescendantPattern, nameof(AnimationPlayer), true, false)
@@ -55,6 +56,7 @@ public partial class HorseRunPreview : Node3D
         _player.Play(HorseRunSettings.Gaits[_gait], blend ? HorseRunSettings.BlendSeconds : 0);
     }
 
+    // 在物理帧中推进马匹步态预览时钟与动画。
     public override void _PhysicsProcess(double delta) => AdvancePreview(delta);
 
     // One clock controls both the clip and the three-second presentation slots.

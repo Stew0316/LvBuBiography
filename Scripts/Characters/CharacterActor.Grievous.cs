@@ -29,10 +29,10 @@ public partial class CharacterActor
         return heavyOrDerive && ActionPhase >= ActiveSkill.ImpactPhase;
     }
 
-    // 在攻击者周围查找最近的、步战且处于破防跪地中的敌将。
+    // 在攻击者周围查找最近的、步战且处于破防跪地中的敌将（无破防角色时 O(1) 短路避免物理查询）。
     public CharacterActor FindGrievousTarget()
     {
-        if (!SupportsGrievous || IsMounted || IsDefeated || IsPostureBroken || !IsInsideTree()) return null;
+        if (PostureBrokenActors.Count == 0 || !SupportsGrievous || IsMounted || IsDefeated || IsPostureBroken || !IsInsideTree()) return null;
         foreach (var node in AttackResolver.TargetsInSector(this, CombatOrigin, G.TriggerRange, G.QueryArcDegrees, G.QueryHeight))
             if (node is CharacterActor { IsPostureBroken: true, IsDefeated: false, IsMounted: false } foe) return foe;
         return null;

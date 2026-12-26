@@ -8,6 +8,7 @@ namespace LvBuBiography;
 
 public partial class CharacterActor
 {
+    // 在待机及招式起收阶段向外微调持武肩臂角度以避免穿模。
     private void ConfigureIdleWeaponArm()
     {
         if(Mathf.IsZeroApprox(Definition.IdleWeaponArmOutwardDegrees))return;

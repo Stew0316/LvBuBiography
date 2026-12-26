@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 using P = LvBuBiography.PostureSettings;
 using D = LvBuBiography.CharacterDefaults;
 
@@ -7,6 +8,7 @@ namespace LvBuBiography;
 
 public partial class CharacterActor
 {
+    private static readonly HashSet<CharacterActor> PostureBrokenActors = new();
     public float Posture { get; private set; }
     public float MaxPosture => EffectiveMaxPosture;
     public float BreakRemaining { get; private set; }
@@ -26,6 +28,7 @@ public partial class CharacterActor
         EndKneel();
         Posture = MaxPosture;
         _postureClock = _disengage = _soldierPressure = BreakRemaining = PostureGrace = 0;
+        PostureBrokenActors.Remove(this);
     }
 
     // 以武力和防御调整最终生命伤害，木桩、旧角色与坐骑碰撞保留原有标定。
@@ -116,7 +119,7 @@ public partial class CharacterActor
     // 快捷消耗品（如凝神散）调用：按指定值回复架势，若已满或无法恢复则返回 false。
     public bool TryRestorePosture(float amount)
     {
-        if (MaxPosture <= 0f || IsDefeated || IsPostureBroken || amount <= 0f || Posture >= MaxPosture - 0.5f)
+        if (MaxPosture <= 0f || IsDefeated || IsPostureBroken || amount <= 0f || Posture >= MaxPosture - P.ConsumableFullTolerance)
             return false;
         Posture = Mathf.Min(MaxPosture, Posture + amount);
         return true;
@@ -126,6 +129,7 @@ public partial class CharacterActor
     private void TriggerPostureBreak(CharacterActor breaker)
     {
         BreakRemaining = P.BreakSeconds;
+        PostureBrokenActors.Add(this);
         CancelGuard(clearHeld: false);
         InterruptAction();
         _hitStunRemaining = _knockRemaining = 0;
@@ -163,6 +167,7 @@ public partial class CharacterActor
             BreakRemaining = Mathf.Max(0, BreakRemaining - elapsed);
             if (!IsPostureBroken)
             {
+                PostureBrokenActors.Remove(this);
                 EndKneel();
                 Posture = MaxPosture * P.StandRatio;
                 PostureGrace = P.Protection;

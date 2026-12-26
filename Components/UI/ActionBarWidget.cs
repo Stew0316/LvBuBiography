@@ -249,19 +249,40 @@ public partial class ActionBarWidget : Control
         _dragonOrbMat.SetShaderParameter("vortex_angle", _vortexAngleRad);
     }
 
+    private CharacterActor _cachedSkillsActor;
+    private string _cachedSpecialSkillId;
+    private SkillSlotData[] _cachedActiveSkills = System.Array.Empty<SkillSlotData>();
+    private readonly List<float> _radialAnglesScratch = new(32);
+    private static readonly float[] RadialCorners = { -Mathf.Pi * 0.25f, Mathf.Pi * 0.25f, Mathf.Pi * 0.75f, Mathf.Pi * 1.25f };
+
     // 推进大招发光、战火「漢」旗阵风时钟、赤焰龙髓漩涡微旋脉动、动态槽位数布局与重绘。
     public void Advance(float delta)
     {
-        _clock += delta;
-        _hanBannerMat?.SetShaderParameter("banner_time", _clock);
+        if (delta > 0f)
+        {
+            _clock += delta;
+            _hanBannerMat?.SetShaderParameter("banner_time", _clock);
+        }
 
         var actor = _ctx?.GetActor?.Invoke();
         AdvanceVortexRotation(delta, actor);
         if (actor != null)
-            RebuildLayout(_ctx.QuickItems.Length, ResolveActiveSkills(actor).Length);
+            RebuildLayout(_ctx.QuickItems.Length, GetCachedActiveSkills(actor).Length);
 
         QueueRedraw();
         _dragonOverlay?.QueueRedraw();
+    }
+
+    // 缓存当前武将的主动技能槽数组，避免每帧 Advance/_Draw/_GuiInput 重复分配。
+    private SkillSlotData[] GetCachedActiveSkills(CharacterActor actor)
+    {
+        string specialId = actor.ActiveSpecialSkillId;
+        if (_cachedSkillsActor == actor && _cachedSpecialSkillId == specialId && _cachedActiveSkills.Length > 0)
+            return _cachedActiveSkills;
+        _cachedSkillsActor = actor;
+        _cachedSpecialSkillId = specialId;
+        _cachedActiveSkills = ResolveActiveSkills(actor);
+        return _cachedActiveSkills;
     }
 
     // 处理物品槽、技能槽与武神圆印的鼠标点击，空白区域透传至 3D 战场（最左金龙球由原生回复按钮直接响应点击）。
@@ -284,7 +305,7 @@ public partial class ActionBarWidget : Control
             }
         }
 
-        var skills = ResolveActiveSkills(actor);
+        var skills = GetCachedActiveSkills(actor);
         for (int i = 0; i < _skillRects.Length && i < skills.Length; i++)
         {
             if (_skillRects[i].HasPoint(pos))
@@ -340,8 +361,8 @@ public partial class ActionBarWidget : Control
         if (actor == null || _songtiFont == null) return;
         bool paused = _ctx.IsPaused?.Invoke() == true;
 
-        // 1. 敌将破防可发动专属重创时，于操作台正上方浮现脉冲提示条。
-        if (actor.FindGrievousTarget() != null && !actor.IsMounted && !paused)
+        // 1. 敌将破防可发动专属重创时，于操作台正上方浮现脉冲提示条（先判断暂停与骑乘短路）。
+        if (!paused && !actor.IsMounted && actor.FindGrievousTarget() != null)
             DrawGrievousBanner();
 
         // 2. 底部外投影、右端月牙戟尖护翼与贯通锻铁雕花底轨。
@@ -358,15 +379,16 @@ public partial class ActionBarWidget : Control
         DrawRect(_railRect, H.BronzeBorder, false, 1.4f);
         DrawLine(_railRect.Position + new Vector2(2f, 1.5f), new Vector2(_railRect.End.X - 2f, _railRect.Position.Y + 1.5f), H.Specular11OClock, 1.2f, true);
 
-        // 3. 左翼可伸缩物品槽（360° 冷却遮罩，无冷却数字）。
+        // 3. 左翼可伸缩物品槽（360° 冷却遮罩，按配置 IconPath 动态加载图标以支持 3~4+ 槽位扩展）。
         for (int i = 0; i < _itemRects.Length && i < _ctx.QuickItems.Length; i++)
         {
-            Texture2D icon = i == 0 ? _tonicTex : _wineTex;
-            DrawQuickItemSlot(_itemRects[i], _ctx.QuickItems[i], icon, actor, paused);
+            var quickItem = _ctx.QuickItems[i];
+            Texture2D icon = H.LoadHudTexture(quickItem.Spec.IconPath);
+            DrawQuickItemSlot(_itemRects[i], quickItem, icon, actor, paused);
         }
 
         // 4. 右翼可伸缩主动技能槽（360° 冷却遮罩，无冷却数字）。
-        var skills = ResolveActiveSkills(actor);
+        var skills = GetCachedActiveSkills(actor);
         for (int i = 0; i < _skillRects.Length && i < skills.Length; i++)
             DrawSkillSlot(_skillRects[i], skills[i], actor, paused);
 
@@ -510,26 +532,26 @@ public partial class ActionBarWidget : Control
         float endAngle = -Mathf.Pi * 0.5f + Mathf.Tau;
         float startAngle = endAngle - ratio * Mathf.Tau;
 
-        var angles = new List<float>(40) { startAngle };
-        float[] corners = { -Mathf.Pi * 0.25f, Mathf.Pi * 0.25f, Mathf.Pi * 0.75f, Mathf.Pi * 1.25f };
-        for (int i = 0; i < corners.Length; i++)
+        _radialAnglesScratch.Clear();
+        _radialAnglesScratch.Add(startAngle);
+        for (int i = 0; i < RadialCorners.Length; i++)
         {
-            if (corners[i] > startAngle + 0.001f && corners[i] < endAngle - 0.001f)
-                angles.Add(corners[i]);
+            if (RadialCorners[i] > startAngle + 0.001f && RadialCorners[i] < endAngle - 0.001f)
+                _radialAnglesScratch.Add(RadialCorners[i]);
         }
         const int arcSamples = 24;
         for (int i = 1; i < arcSamples; i++)
         {
             float a = Mathf.Lerp(startAngle, endAngle, (float)i / arcSamples);
-            angles.Add(a);
+            _radialAnglesScratch.Add(a);
         }
-        angles.Add(endAngle);
-        angles.Sort();
+        _radialAnglesScratch.Add(endAngle);
+        _radialAnglesScratch.Sort();
 
-        var poly = new Vector2[angles.Count + 1];
+        var poly = new Vector2[_radialAnglesScratch.Count + 1];
         poly[0] = center;
-        for (int i = 0; i < angles.Count; i++)
-            poly[i + 1] = RayIntersectRectEdge(center, hx, hy, angles[i]);
+        for (int i = 0; i < _radialAnglesScratch.Count; i++)
+            poly[i + 1] = RayIntersectRectEdge(center, hx, hy, _radialAnglesScratch[i]);
 
         DrawColoredPolygon(poly, H.CooldownMask);
 
@@ -629,16 +651,9 @@ public partial class ActionBarWidget : Control
         canvas.DrawString(_numFont, box.Position + new Vector2((w - ks.X) * 0.5f, h * 0.78f), key, HorizontalAlignment.Left, -1, H.SlotKeyFont - 1, H.IvoryText);
     }
 
-    // 绘制带 4 向深黑厚描边的清晰端游文字。
+    // 绘制带 4 向深黑厚描边的清晰端游文字（委托共享绘制辅助）。
     private static void DrawOutlinedText(Control canvas, Font font, string text, Vector2 pos, int fontSize, Color color)
-    {
-        Color o = new(0.02f, 0.02f, 0.025f, 0.95f);
-        canvas.DrawString(font, pos + new Vector2(-1.2f, 0f), text, HorizontalAlignment.Left, -1, fontSize, o);
-        canvas.DrawString(font, pos + new Vector2(1.2f, 0f), text, HorizontalAlignment.Left, -1, fontSize, o);
-        canvas.DrawString(font, pos + new Vector2(0f, -1.2f), text, HorizontalAlignment.Left, -1, fontSize, o);
-        canvas.DrawString(font, pos + new Vector2(0f, 1.4f), text, HorizontalAlignment.Left, -1, fontSize, o);
-        canvas.DrawString(font, pos, text, HorizontalAlignment.Left, -1, fontSize, color);
-    }
+        => HudDrawHelper.DrawOutlinedText(canvas, font, text, pos, fontSize, color, 1.2f);
 
     // 置于液球之上的顶层双龙圆环、动态红心刻度珠与阵风火星覆层控件（不拦截鼠标，确保回复球原生点击生效）。
     private sealed partial class DragonRingOverlay : Control

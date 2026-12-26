@@ -12,9 +12,6 @@ public readonly record struct GeneralAttributeProfile(
 
 public static class GeneralAttributeSettings
 {
-    public const string HealthName = "生命", MightName = "武力", DefenseName = "防御";
-    public const string PostureName = "架势", TenacityName = "韧性", BreakPowerName = "破势", RecoveryName = "恢复";
-
     public static readonly GeneralAttributeProfile LvBu = new(
         MaxHealth: 1000f,
         Might: 100f,

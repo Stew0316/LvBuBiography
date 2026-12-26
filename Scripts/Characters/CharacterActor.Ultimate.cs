@@ -12,7 +12,7 @@ public partial class CharacterActor
     public bool IsUltimateActive => UltimateRemaining > 0;
     public bool IsUltimateSequence => IsWolfUltimate || IsZhaoYunUltimate || IsUltimateActive || ActiveSkill?.Id == U.AwakenId || ActiveSkill?.Id == U.FinishId;
     public bool CanUseUltimate => SupportsUltimate && !IsDefeated && !IsActing && (IsUltimateActive || Rage >= U.MaxRage) &&
-        (IsMounted ? Definition.HasWarGodUltimate && CanUseMountedSkill(IsUltimateActive ? U.FinishId : U.AwakenId) : !IsCombatLocked);
+        (IsMounted ? Definition.HasWarGodUltimate && CanUseMountedSkill(IsUltimateActive ? U.FinishId : U.AwakenId) : !IsCombatLocked && (!IsGuarding || IsParryCounterWindow));
 
     public float WarGodAttackSpeedMultiplier => IsUltimateActive ? U.AttackSpeedMultiplier : D.Unit;
     public float WarGodMoveSpeedMultiplier => IsUltimateActive ? U.MoveSpeedMultiplier : D.Unit;
@@ -34,7 +34,7 @@ public partial class CharacterActor
     // 快捷消耗品（如烈火酒）调用：补充指定怒气，若已满或处于大招期间则返回 false。
     public bool TryAddRage(float amount)
     {
-        if (!SupportsUltimate || IsDefeated || IsUltimateSequence || amount <= 0f || Rage >= U.MaxRage - 0.5f)
+        if (!SupportsUltimate || IsDefeated || IsUltimateSequence || amount <= 0f || Rage >= U.MaxRage - U.ConsumableFullTolerance)
             return false;
         Rage = Mathf.Min(U.MaxRage, Rage + amount);
         return true;

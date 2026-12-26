@@ -94,7 +94,7 @@ public partial class CharacterActor
         _advanceHitTargets.Clear();_rageFromAttack=0;_advanceBlocked=false;_impacted=false;
         _mountedSkillMotion=cast;_mountedSkillPreviousOrigin=CombatOrigin;
         ActiveSkill=skill??(strong?_mountedStrongSkill:BeginMountedCut(step));
-        if(skill?.CooldownSeconds>0)_cooldowns[skill.Id]=skill.CooldownSeconds;
+        if(skill?.CooldownSeconds>0)_cooldowns[skill.Id]=skill.CooldownSeconds*EffectiveCooldownScale;
         SkillStarted?.Invoke(ActiveSkill);
     }
     // 清空连段、方向锁定和命中记录。
@@ -112,24 +112,26 @@ public partial class CharacterActor
         // The horse keeps moving through hit feedback; the action clock consumes hit stop.
         float remaining=AdvanceHitFeedback(elapsed,CharacterDefaults.Unit);
         AdvanceMountedStagger(remaining);
+        bool posed=false;
         while(remaining>RidingSettings.Epsilon && IsMountedAttacking)
         {
             if(_mountedRecovering)
             {
                 float step=Mathf.Min(remaining,M.RecoverySeconds-_mountedRecoveryTime);
-                remaining-=step;_mountedRecoveryTime+=step;PoseRider();
+                remaining-=step;_mountedRecoveryTime+=step;PoseRider();posed=true;
                 if(_mountedRecoveryTime>=M.RecoverySeconds)
                 {
                     bool basic=_basicAttackQueued,strong=_mountedQueuedStrong;
                     ClearMountedAttack();
                     if(basic || strong)StartMountedMotion(0,strong,null);
+                    posed=false;
                 }
                 continue;
             }
             var motion=MountedMotion;
             float tick=Mathf.Min(remaining,Mathf.Min(M.PoseStep,motion.Seconds-_actionTime));remaining-=tick;
             float previous=ActionPhase;_actionTime=Mathf.Min(motion.Seconds,_actionTime+tick);ActionPhase=_actionTime/motion.Seconds;
-            PoseRider();
+            PoseRider();posed=true;
             if(IsMountedCasting)ResolveMountedSkill(previous);
             else ResolveMountedContact(motion,previous);
             if(_actionTime>=motion.Seconds)
@@ -139,9 +141,10 @@ public partial class CharacterActor
                 else if(_basicAttackQueued && !_mountedStrong && _mountedAttackStep<MountedBasics.Length-1)
                     StartMountedMotion(_mountedAttackStep+1,false,_mountedPose);
                 else {_mountedRecovering=true;_mountedRecoveryTime=0;_mountedRecoveryPose=_mountedPose;_mountedHasSample=false;}
+                posed=false;
             }
         }
-        PoseRider();
+        if(!posed)PoseRider();
     }
     // 按实际刀刃轨迹检测本次挥击并采样拖尾。
     private void ResolveMountedContact(MountedStrikeMotion motion,float previous)
@@ -162,14 +165,65 @@ public partial class CharacterActor
         }
         if(!sampled)_mountedHasSample=false;
     }
-    // 插值握点、刀刃方向和上身动作。
-    private static MountedStrikePose SampleMountedPose(float[] keys,MountedStrikePose[] poses,float phase)=>new(
-        SampleMotion(keys,poses.Select(p=>p.Grip).ToArray(),phase),
-        SampleMotion(keys,poses.Select(p=>p.Blade).ToArray(),phase),
-        Gesture(keys,poses.Select(p=>p.Turn).ToArray(),phase),
-        Gesture(keys,poses.Select(p=>p.Lean).ToArray(),phase),
-        Gesture(keys,poses.Select(p=>p.Bank).ToArray(),phase),
-        Mathf.Clamp(Gesture(keys,poses.Select(p=>p.FreeHand).ToArray(),phase),0,1));
+    private readonly MountedStrikePose[] _recoveryPosesScratch = new MountedStrikePose[3];
+
+    // 零分配读取骑战关键帧姿态（支持覆盖第 0 帧而不克隆原数组）。
+    private static MountedStrikePose PoseAt(MountedStrikePose[] poses, MountedStrikePose? firstOverride, int index)
+        => index == 0 && firstOverride.HasValue ? firstOverride.Value : poses[index];
+
+    // 零分配插值握点、刀刃方向和上身动作（直接索引关键帧数组，无 LINQ/数组拷贝）。
+    private static MountedStrikePose SampleMountedPose(float[] keys, MountedStrikePose[] poses, MountedStrikePose? firstOverride, float phase)
+    {
+        int last = keys.Length - 1;
+        if (phase <= keys[0])
+        {
+            var p = PoseAt(poses, firstOverride, 0);
+            return new(p.Grip, p.Blade, p.Turn, p.Lean, p.Bank, Mathf.Clamp(p.FreeHand, 0f, 1f));
+        }
+        if (phase >= keys[last])
+        {
+            var p = PoseAt(poses, firstOverride, last);
+            return new(p.Grip, p.Blade, p.Turn, p.Lean, p.Bank, Mathf.Clamp(p.FreeHand, 0f, 1f));
+        }
+        for (int i = 1; i <= last; i++)
+        {
+            if (phase > keys[i]) continue;
+            int a = i - 1, b = i;
+            float span = keys[b] - keys[a], t = (phase - keys[a]) / span, t2 = t * t, t3 = t2 * t;
+            float h00 = 2f * t3 - 3f * t2 + 1f;
+            float h10 = (t3 - 2f * t2 + t) * span;
+            float h01 = -2f * t3 + 3f * t2;
+            float h11 = (t3 - t2) * span;
+            var pa = PoseAt(poses, firstOverride, a);
+            var pb = PoseAt(poses, firstOverride, b);
+            var pPrev = a > 0 ? PoseAt(poses, firstOverride, a - 1) : pa;
+            var pNext = b < last ? PoseAt(poses, firstOverride, b + 1) : pb;
+            float invSpanA = a == 0 ? 1f / span : 1f / (keys[b] - keys[a - 1]);
+            float invSpanB = b < last ? 1f / (keys[b + 1] - keys[a]) : 0f;
+
+            Vector3 mGripA = (a == 0 ? pb.Grip - pa.Grip : pb.Grip - pPrev.Grip) * invSpanA;
+            Vector3 mGripB = b < last ? (pNext.Grip - pa.Grip) * invSpanB : Vector3.Zero;
+            Vector3 grip = h00 * pa.Grip + h10 * mGripA + h01 * pb.Grip + h11 * mGripB;
+
+            Vector3 mBladeA = (a == 0 ? pb.Blade - pa.Blade : pb.Blade - pPrev.Blade) * invSpanA;
+            Vector3 mBladeB = b < last ? (pNext.Blade - pa.Blade) * invSpanB : Vector3.Zero;
+            Vector3 blade = h00 * pa.Blade + h10 * mBladeA + h01 * pb.Blade + h11 * mBladeB;
+
+            float InterpScalar(float va, float vb, float vPrev, float vNext)
+            {
+                float ma = (a == 0 ? vb - va : vb - vPrev) * invSpanA;
+                float mb = b < last ? (vNext - va) * invSpanB : 0f;
+                return h00 * va + h10 * ma + h01 * vb + h11 * mb;
+            }
+            float turn = InterpScalar(pa.Turn, pb.Turn, pPrev.Turn, pNext.Turn);
+            float lean = InterpScalar(pa.Lean, pb.Lean, pPrev.Lean, pNext.Lean);
+            float bank = InterpScalar(pa.Bank, pb.Bank, pPrev.Bank, pNext.Bank);
+            float freeHand = Mathf.Clamp(InterpScalar(pa.FreeHand, pb.FreeHand, pPrev.FreeHand, pNext.FreeHand), 0f, 1f);
+            return new(grip, blade, turn, lean, bank, freeHand);
+        }
+        var end = PoseAt(poses, firstOverride, last);
+        return new(end.Grip, end.Blade, end.Turn, end.Lean, end.Bank, Mathf.Clamp(end.FreeHand, 0f, 1f));
+    }
 
     // 以持械一侧和角色前方建立局部坐标系。
     private Basis MountedPoseFrame()
@@ -200,14 +254,14 @@ public partial class CharacterActor
         if(_mountedRecovering)
         {
             float phase=_mountedRecoveryTime/M.RecoverySeconds;
-            _mountedPose=SampleMountedPose(M.RecoveryKeys,new[]{_mountedRecoveryPose,M.RecoveryLift,neutralPose},phase);
+            _recoveryPosesScratch[0]=_mountedRecoveryPose;_recoveryPosesScratch[1]=M.RecoveryLift;_recoveryPosesScratch[2]=neutralPose;
+            _mountedPose=SampleMountedPose(M.RecoveryKeys,_recoveryPosesScratch,null,phase);
             weight=1-Mathf.SmoothStep(M.RecoveryBlendOut,1,phase);
         }
         else
         {
-            var motion=MountedMotion;var poses=(MountedStrikePose[])motion.Poses.Clone();
-            poses[0]=_mountedFromIdle?neutralPose:_mountedEntryPose;
-            _mountedPose=SampleMountedPose(motion.Keys,poses,ActionPhase);
+            var motion=MountedMotion;
+            _mountedPose=SampleMountedPose(motion.Keys,motion.Poses,_mountedFromIdle?neutralPose:_mountedEntryPose,ActionPhase);
             weight=_mountedFromIdle?Mathf.SmoothStep(0,M.ArmBlendIn,ActionPhase):1;
         }
         float sign=Mathf.Sign(frame.X.Dot(Vector3.Up.Cross(frame.Z)));
@@ -217,7 +271,7 @@ public partial class CharacterActor
         Vector3 grip=pelvis+frame*_mountedPose.Grip/Definition.ModelScale;
         Vector3 direction=(frame*_mountedPose.Blade).Normalized();
         Basis hand=new Basis(new Quaternion(neutralDirection,direction))*neutral.Basis;
-        var pose=Enumerable.Range(0,Skeleton.GetBoneCount()).Select(Skeleton.GetBoneGlobalPose).ToArray();
+        var pose=FillRidePoseScratch();
         SolveHandChain(_mountedAttackArm,grip-hand*_mountedPalmLocal,frame*M.ElbowPole,hand,_rideRest,pose);
         foreach(int bone in _mountedAttackArm)
         {

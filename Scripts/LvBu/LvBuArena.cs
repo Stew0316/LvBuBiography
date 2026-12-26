@@ -45,6 +45,7 @@ public partial class LvBuArena : Node3D
     partial void SetupValidation();
     partial void ProcessValidation();
 
+    // 创建带可选自发光效果的标准材质。
     private static StandardMaterial3D Material(Color color, float emission = 0)
     {
         var material = new StandardMaterial3D {AlbedoColor=color, Roughness=C.Roughness, Metallic=C.Metalness};
@@ -52,18 +53,22 @@ public partial class LvBuArena : Node3D
         return material;
     }
 
+    // 创建并挂载指定网格和材质的网格实例节点。
     private MeshInstance3D Mesh(Node3D parent, Mesh mesh, Vector3 position, Material material)
     {
         var node = new MeshInstance3D {Mesh=mesh,Position=position,MaterialOverride=material}; parent.AddChild(node);return node;
     }
 
+    // 生成指定半径与高度的圆柱体网格。
     private CylinderMesh Cylinder(float radius,float height) => new() {TopRadius=radius,BottomRadius=radius,Height=height,RadialSegments=C.CircleSegments};
 
+    // 在指定高度添加圆环装饰网格。
     private void Ring(Node3D parent,float radius,float y,Material material,float width=C.RingWidth)
     {
         Mesh(parent,new TorusMesh {InnerRadius=radius-width,OuterRadius=radius+width,Rings=C.CircleSegments,RingSegments=C.RingSegments},new(0,y,0),material);
     }
 
+    // 构建天空、雾效、辉光及主辅方向光环境。
     private void BuildEnvironment()
     {
         var skyMaterial = new ProceduralSkyMaterial {SkyTopColor=C.SkyTop,SkyHorizonColor=C.SkyHorizon,GroundBottomColor=C.Background,GroundHorizonColor=C.SkyHorizon,SkyEnergyMultiplier=C.SkyEnergy,GroundEnergyMultiplier=C.SkyEnergy};
@@ -76,6 +81,7 @@ public partial class LvBuArena : Node3D
         AddChild(new DirectionalLight3D {RotationDegrees=C.FillRotation,LightColor=E.Electric,LightEnergy=C.FillEnergy});
     }
 
+    // 构建圆形演武台地基、纹饰环、石柱与旗帜。
     private void BuildArena()
     {
         var stone=Material(C.Stone);var dark=Material(C.StoneEdge);var gold=Material(C.Gold,C.RingEmission);var muted=Material(C.MutedGold);
@@ -109,6 +115,7 @@ public partial class LvBuArena : Node3D
         }
     }
 
+    // 创建吕布角色节点、碰撞体并缓存骨架关键骨骼。
     private void BuildPlayer()
     {
         _player=new CharacterBody3D();AddChild(_player);
@@ -123,22 +130,26 @@ public partial class LvBuArena : Node3D
             _bones[name]=index;_rest[name]=_skeleton.GetBoneGlobalRest(index).Basis;_localRest[name]=_skeleton.GetBoneRest(index);
         }
     }
+    // 递归查找模型节点树中的第一个骨架节点。
     private static Skeleton3D FindSkeleton(Node node)
     {
         if(node is Skeleton3D skeleton)return skeleton;
         foreach(Node child in node.GetChildren()){var found=FindSkeleton(child);if(found!=null)return found;}return null;
     }
 
+    // 创建演武台正交摄像机并初始化镜头位置。
     private void BuildCamera()
     {
         _camera=new Camera3D {Projection=Camera3D.ProjectionType.Orthogonal,Size=_zoom,Far=C.CameraFar,Current=true};AddChild(_camera);UpdateCamera(0);
     }
 
+    // 创建指定位置、字号与颜色的界面文本标签。
     private Label Label(Control parent,string text,Vector2 position,int size,Color color)
     {
         var label=new Label {Text=text,Position=position,MouseFilter=Control.MouseFilterEnum.Ignore};
         label.AddThemeFontSizeOverride(C.FontSizeKey,size);label.AddThemeColorOverride(C.FontColorKey,color);parent.AddChild(label);return label;
     }
+    // 创建带边框样式的操作按钮并绑定点击事件。
     private Button Button(Control parent,string text,Vector2 position,Action action)
     {
         var button=new Button {Text=text,Position=position,Size=new(C.UiWidth,C.ButtonHeight),FocusMode=Control.FocusModeEnum.None};
@@ -211,11 +222,13 @@ public partial class LvBuArena : Node3D
         }
     }
 
+    // 重置演武角色位置、朝向、镜头与演示状态。
     private void Reset()
     {
         _headView=false;
-        _player.Position=Vector3.Zero;_player.Velocity=Vector3.Zero;_visual.Rotation=Vector3.Zero;_yaw=C.CameraYaw;_pitch=C.CameraPitch;_zoom=C.CameraSize;_attack=-1;_demo=false;RefreshDemo();
+        _player.Position=Vector3.Zero;_player.Velocity=Vector3.Zero;_visual.Rotation=new(0,C.ModelYaw,0);_yaw=C.CameraYaw;_pitch=C.CameraPitch;_zoom=C.CameraSize;_attack=-1;_demo=false;RefreshDemo();
     }
+    // 在全身视角与头部特写视角之间切换。
     private void ToggleHeadView()
     {
         _headView=!_headView;_zoom=_headView?C.HeadCameraSize:C.CameraSize;
@@ -223,11 +236,13 @@ public partial class LvBuArena : Node3D
         _follow=_player.Position+(_headView?C.HeadCameraTarget:C.CameraTarget);
         UpdateCamera(0);
     }
+    // 发起普通斩击或雷电重击并更新攻击计数。
     private void StartAttack(bool thunder)
     {
         if(_attack>=0)return;_attack=0;_thunder=thunder;_impacted=false;_attacks++;if(thunder)_thunders++;
     }
 
+    // 物理帧更新角色移动、演示循环、骨骼动画、镜头与状态文案。
     public override void _PhysicsProcess(double delta)
     {
         float dt=(float)delta;_time+=dt;ProcessValidation();
@@ -248,13 +263,16 @@ public partial class LvBuArena : Node3D
         UpdateCamera(dt);
         _status.Text=Localization.Tr(_attack>=0?(_thunder?L.ArenaThunder:L.ArenaSlashing):moving?L.ArenaMoving:L.ArenaReady);
     }
+    // 判断两个按键中是否至少有一个当前被按下。
     private static bool Down(Key first,Key second)=>Input.IsPhysicalKeyPressed(first)||Input.IsPhysicalKeyPressed(second);
 
+    // 按给定欧拉角弧度调整指定骨骼的姿态旋转。
     private void Pose(string name,Vector3 radians)
     {
         var basis=_rest[name];var rotation=Basis.FromEuler(radians);_skeleton.SetBonePoseRotation(_bones[name],(_localRest[name].Basis*basis.Inverse()*rotation*basis).GetRotationQuaternion());
     }
 
+    // 驱动呼吸、行走、披风翎羽摆动以及斩击挥戟动画与特效触发。
     private void Animate(float dt,bool moving)
     {
         foreach(var entry in _bones){var rest=_localRest[entry.Key];_skeleton.SetBonePoseRotation(entry.Value,rest.Basis.GetRotationQuaternion());_skeleton.SetBonePosePosition(entry.Value,rest.Origin);}
@@ -293,6 +311,7 @@ public partial class LvBuArena : Node3D
         if(_attack>length)_attack=-1;
     }
 
+    // 平滑跟随角色并更新正交摄像机的朝向、缩放与水平偏移。
     private void UpdateCamera(float dt)
     {
         _follow=_follow.Lerp(_player.Position+(_headView?C.HeadCameraTarget:C.CameraTarget),Mathf.Min(1,C.CameraFollow*dt));

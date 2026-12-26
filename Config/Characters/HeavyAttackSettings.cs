@@ -11,7 +11,6 @@ public static class HeavyAttackSettings
     public const string UppercutId = "halberd_uppercut", SpinSweepId = "halberd_spin_sweep";
     public const string HeavyStrikeId = "halberd_heavy_strike", ChargedHeavyId = "halberd_charged_heavy";
     public const string DeriveSweepId = "halberd_derive_sweep", DeriveSlamId = "halberd_derive_slam";
-    public const string ChargeClip = "AttackChargeHold";
 
     // 按住超过 ChargeStart 进入蓄力姿态，达到 FullCharge 完成蓄力，达到 MaxCharge 自动斩出。
     public const float ChargeStartSeconds = 0.22f, FullChargeSeconds = 0.68f, MaxChargeSeconds = 1.15f;
@@ -20,8 +19,7 @@ public static class HeavyAttackSettings
     // 派生触发规则：第 2 段接重击触发旋风横扫（轻→轻→重），第 3～5 段接重击触发裂空突劈（轻→轻→轻→重）。
     public const int DeriveSweepStep = 2, DeriveSlamMinStep = 3, DeriveSlamMaxStep = 5;
 
-    public const string HeavyLabel = "重击 / 蓄力  K", ChargingLabel = "蓄力中  {0:0}%", ChargedLabel = "蓄力已满 · 松开斩出";
-    public const string ChargingStatus = "重击蓄力", ChargedReadyStatus = "蓄力已满";
+    public const string HeavyLabel = "重击 / 蓄力  K";
     public const string ChargeSound = "res://Resource/Audio/Combat/CleaveCharge.wav";
     public const string ReadySound = "res://Resource/Audio/Combat/HitHeavy.wav";
     public const float ChargeVolumeDb = -8f, ReadyVolumeDb = -6f, ReadyPitchScale = 1.55f;

@@ -47,6 +47,34 @@ public sealed class CharacterProgression
     private readonly Dictionary<string, int> _comprehensionProgress = new(StringComparer.Ordinal);
     private readonly List<string> _equippedComprehensions = new();
     private ProgressionBonus _cachedBonus;
+    private int _batchDepth;
+    private bool _batchChanged;
+
+    private static readonly Dictionary<string, SkillTreeNodeSpec> SkillNodeMap = BuildSkillNodeMap();
+    private static readonly Dictionary<string, EquipmentItemSpec> EquipmentMap = BuildEquipmentMap();
+    private static readonly Dictionary<string, GeneralComprehensionSpec> ComprehensionMap = BuildComprehensionMap();
+
+    // 开启批量变更事务，合并多次成长更新为单次 Changed 通知，避免同帧反复落盘和重建 UI。
+    public void BeginBatchUpdate() => _batchDepth++;
+
+    // 结束批量变更事务；最外层退出且存在变更时统一派发一次 Changed 事件。
+    public void EndBatchUpdate()
+    {
+        if (_batchDepth <= 0) return;
+        _batchDepth--;
+        if (_batchDepth == 0 && _batchChanged)
+        {
+            _batchChanged = false;
+            Changed?.Invoke();
+        }
+    }
+
+    // 在非批处理时立即派发 Changed，批处理中仅标记待派发。
+    private void EmitChanged()
+    {
+        if (_batchDepth > 0) _batchChanged = true;
+        else Changed?.Invoke();
+    }
 
     // 构造全新的 1 级初始成长档案（初始装备均已解锁且零加成，保持基线数值一致）。
     public CharacterProgression() => ResetToDefault(notify: false);
@@ -72,7 +100,7 @@ public sealed class CharacterProgression
                 _unlockedEquipment.Add(item.Id);
 
         RecomputeTotals();
-        if (notify) Changed?.Invoke();
+        if (notify) EmitChanged();
     }
 
     // 获得战斗经验并自动结算连续升级、属性成长、技能点与等级装备解锁。
@@ -100,7 +128,7 @@ public sealed class CharacterProgression
 
         CheckAutoEquipmentUnlocks();
         RecomputeTotals();
-        Changed?.Invoke();
+        EmitChanged();
         if (Level > startLevel) LeveledUp?.Invoke(Level, gainedPoints);
         return true;
     }
@@ -110,7 +138,7 @@ public sealed class CharacterProgression
     {
         GeneralsDefeated++;
         CheckAutoEquipmentUnlocks();
-        Changed?.Invoke();
+        EmitChanged();
     }
 
     // 返回指定技能树节点的当前投入等级。
@@ -142,7 +170,7 @@ public sealed class CharacterProgression
         SkillPoints--;
         _skillRanks[nodeId] = GetSkillRank(nodeId) + 1;
         RecomputeTotals();
-        Changed?.Invoke();
+        EmitChanged();
         return true;
     }
 
@@ -154,7 +182,7 @@ public sealed class CharacterProgression
         SkillPoints += spent;
         _skillRanks.Clear();
         RecomputeTotals();
-        Changed?.Invoke();
+        EmitChanged();
         return true;
     }
 
@@ -171,7 +199,7 @@ public sealed class CharacterProgression
         if (!TryFindEquipment(itemId, out var spec)) return false;
         if (!_unlockedEquipment.Add(itemId)) return false;
         EquipmentUnlocked?.Invoke(spec);
-        Changed?.Invoke();
+        EmitChanged();
         return true;
     }
 
@@ -183,7 +211,7 @@ public sealed class CharacterProgression
         if (_equippedItems.TryGetValue(spec.Slot, out string current) && current == itemId) return false;
         _equippedItems[spec.Slot] = itemId;
         RecomputeTotals();
-        Changed?.Invoke();
+        EmitChanged();
         return true;
     }
 
@@ -216,7 +244,7 @@ public sealed class CharacterProgression
                 _equippedComprehensions.Add(compId);
         }
         RecomputeTotals();
-        Changed?.Invoke();
+        EmitChanged();
         if (masteredNow) ComprehensionMastered?.Invoke(spec);
         return true;
     }
@@ -228,13 +256,13 @@ public sealed class CharacterProgression
         if (_equippedComprehensions.Remove(compId))
         {
             RecomputeTotals();
-            Changed?.Invoke();
+            EmitChanged();
             return true;
         }
         if (_equippedComprehensions.Count >= MaxComprehensionSlots) return false;
         _equippedComprehensions.Add(compId);
         RecomputeTotals();
-        Changed?.Invoke();
+        EmitChanged();
         return true;
     }
 
@@ -245,7 +273,7 @@ public sealed class CharacterProgression
         if (!P.SpecialSkillOptions.Any(opt => opt.SkillId == skillId)) return false;
         if (EquippedSpecialSkillId == skillId) return false;
         EquippedSpecialSkillId = skillId;
-        Changed?.Invoke();
+        EmitChanged();
         return true;
     }
 
@@ -271,8 +299,10 @@ public sealed class CharacterProgression
         _cachedBonus = total;
     }
 
-    // 按当前等级与击败敌将数自动解锁符合条件的装备，并在新解锁时发出通知。
-    private void CheckAutoEquipmentUnlocks()
+    private static readonly JsonSerializerOptions SaveJsonOptions = new() { WriteIndented = true };
+
+    // 按当前等级与击败敌将数自动解锁符合条件的装备，并在新解锁时按需发出通知。
+    private void CheckAutoEquipmentUnlocks(bool notify = true)
     {
         foreach (var item in P.EquipmentCatalog)
         {
@@ -280,7 +310,7 @@ public sealed class CharacterProgression
             bool unlocked = Level >= item.RequiredLevel || (item.UnlockOnGeneralDefeat && GeneralsDefeated > 0);
             if (!unlocked) continue;
             _unlockedEquipment.Add(item.Id);
-            EquipmentUnlocked?.Invoke(item);
+            if (notify) EquipmentUnlocked?.Invoke(item);
         }
     }
 
@@ -300,21 +330,26 @@ public sealed class CharacterProgression
             ComprehensionProgress = new Dictionary<string, int>(_comprehensionProgress),
             EquippedComprehensions = new List<string>(_equippedComprehensions)
         };
-        return JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
+        return JsonSerializer.Serialize(data, SaveJsonOptions);
     }
 
-    // 从 JSON 字符串恢复成长档案，过滤非法键并重算有效属性。
+    // 从 JSON 字符串恢复成长档案，过滤非法键、校验技能前置并重算有效属性。
     public bool LoadFromJson(string json, bool notify = true)
     {
         if (string.IsNullOrWhiteSpace(json)) return false;
         ProgressionSaveData data;
         try { data = JsonSerializer.Deserialize<ProgressionSaveData>(json); }
-        catch { return false; }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"CharacterProgression.LoadFromJson failed: {ex.Message}");
+            return false;
+        }
         if (data == null) return false;
 
         ResetToDefault(notify: false);
         Level = Mathf.Clamp(data.Level, P.StartLevel, P.MaxLevel);
-        Experience = Level >= P.MaxLevel ? 0 : Mathf.Max(0, data.Experience);
+        int capXp = XpToNextLevel;
+        Experience = Level >= P.MaxLevel ? 0 : Mathf.Clamp(data.Experience, 0, Math.Max(0, capXp - 1));
         SkillPoints = Mathf.Max(0, data.SkillPoints);
         GeneralsDefeated = Mathf.Max(0, data.GeneralsDefeated);
         if (P.SpecialSkillOptions.Any(opt => opt.SkillId == data.EquippedSpecialSkillId))
@@ -325,12 +360,27 @@ public sealed class CharacterProgression
             foreach (var pair in data.SkillRanks)
                 if (TryFindSkillNode(pair.Key, out var node) && pair.Value > 0)
                     _skillRanks[pair.Key] = Mathf.Clamp(pair.Value, 0, node.MaxRank);
+            // 校验技能树前置依赖，移除前置未满足的孤立节点等级。
+            bool pruned;
+            do
+            {
+                pruned = false;
+                foreach (var node in P.SkillTree)
+                {
+                    if (GetSkillRank(node.Id) <= 0 || string.IsNullOrEmpty(node.PrerequisiteId)) continue;
+                    if (GetSkillRank(node.PrerequisiteId) < node.PrerequisiteRank)
+                    {
+                        _skillRanks.Remove(node.Id);
+                        pruned = true;
+                    }
+                }
+            } while (pruned);
         }
 
         if (data.UnlockedEquipment != null)
             foreach (string id in data.UnlockedEquipment)
                 if (TryFindEquipment(id, out _)) _unlockedEquipment.Add(id);
-        CheckAutoEquipmentUnlocks();
+        CheckAutoEquipmentUnlocks(notify);
 
         if (data.EquippedItems != null)
         {
@@ -364,13 +414,26 @@ public sealed class CharacterProgression
         return true;
     }
 
-    // 将成长档案保存到指定 Godot 路径（默认 user://progression.json）。
+    // 将成长档案原子保存到指定 Godot 路径（先写临时文件再替换，避免中断损坏存档）。
     public bool SaveToFile(string path = P.SavePath)
     {
-        using var file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
-        if (file == null) return false;
-        file.StoreString(ToJson());
-        return true;
+        string tempPath = path + ".tmp";
+        string json = ToJson();
+        using (var file = FileAccess.Open(tempPath, FileAccess.ModeFlags.Write))
+        {
+            if (file == null) return false;
+            file.StoreString(json);
+            if (file.GetError() != Error.Ok) return false;
+        }
+        string globalTemp = ProjectSettings.GlobalizePath(tempPath);
+        string globalDest = ProjectSettings.GlobalizePath(path);
+        Error renameErr = DirAccess.RenameAbsolute(globalTemp, globalDest);
+        if (renameErr == Error.Ok) return true;
+        // 若目标平台不允许覆盖重命名，则退回直接写入。
+        using var fallback = FileAccess.Open(path, FileAccess.ModeFlags.Write);
+        if (fallback == null) return false;
+        fallback.StoreString(json);
+        return fallback.GetError() == Error.Ok;
     }
 
     // 从指定 Godot 路径读取成长档案（文件不存在时返回 false）。
@@ -382,30 +445,48 @@ public sealed class CharacterProgression
         return LoadFromJson(file.GetAsText(), notify);
     }
 
+    // 构建技能树 O(1) 静态查找表。
+    private static Dictionary<string, SkillTreeNodeSpec> BuildSkillNodeMap()
+    {
+        var map = new Dictionary<string, SkillTreeNodeSpec>(P.SkillTree.Length, StringComparer.Ordinal);
+        foreach (var node in P.SkillTree) map[node.Id] = node;
+        return map;
+    }
+
+    // 构建装备 O(1) 静态查找表。
+    private static Dictionary<string, EquipmentItemSpec> BuildEquipmentMap()
+    {
+        var map = new Dictionary<string, EquipmentItemSpec>(P.EquipmentCatalog.Length, StringComparer.Ordinal);
+        foreach (var item in P.EquipmentCatalog) map[item.Id] = item;
+        return map;
+    }
+
+    // 构建名将领悟 O(1) 静态查找表。
+    private static Dictionary<string, GeneralComprehensionSpec> BuildComprehensionMap()
+    {
+        var map = new Dictionary<string, GeneralComprehensionSpec>(P.Comprehensions.Length, StringComparer.Ordinal);
+        foreach (var comp in P.Comprehensions) map[comp.Id] = comp;
+        return map;
+    }
+
     // 按 ID 查找技能树节点静态定义。
     public static bool TryFindSkillNode(string id, out SkillTreeNodeSpec spec)
     {
-        foreach (var node in P.SkillTree)
-            if (node.Id == id) { spec = node; return true; }
-        spec = default;
-        return false;
+        if (string.IsNullOrEmpty(id)) { spec = default; return false; }
+        return SkillNodeMap.TryGetValue(id, out spec);
     }
 
     // 按 ID 查找装备静态定义。
     public static bool TryFindEquipment(string id, out EquipmentItemSpec spec)
     {
-        foreach (var item in P.EquipmentCatalog)
-            if (item.Id == id) { spec = item; return true; }
-        spec = default;
-        return false;
+        if (string.IsNullOrEmpty(id)) { spec = default; return false; }
+        return EquipmentMap.TryGetValue(id, out spec);
     }
 
     // 按 ID 查找名将领悟静态定义。
     public static bool TryFindComprehension(string id, out GeneralComprehensionSpec spec)
     {
-        foreach (var comp in P.Comprehensions)
-            if (comp.Id == id) { spec = comp; return true; }
-        spec = default;
-        return false;
+        if (string.IsNullOrEmpty(id)) { spec = default; return false; }
+        return ComprehensionMap.TryGetValue(id, out spec);
     }
 }

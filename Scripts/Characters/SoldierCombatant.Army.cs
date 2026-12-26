@@ -11,17 +11,25 @@ public partial class SoldierCombatant
     public Node3D Enemy { get; internal set; }
     internal ArmyBattle Battle => _group.Battle;
     internal A.Role Role => _profile.Role;
+    private static readonly System.Collections.Generic.Dictionary<(A.Role, ArmySide), ShaderMaterial> SharedUniforms = new();
     private Transform3D _rank;
     private ShaderMaterial _uniform;
     private Material _originalCloth;
+    private bool _capturedOriginalCloth;
 
-    // 为单个模型改用阵营布料材质，原贴图和共享模型保持不变。
+    // 为单个模型改用按（兵种, 阵营）共享的布料着色器材质，减少重复材质实例。
     internal void Join(ArmySide side, Vector2 post)
     {
         Side = side;
         Enemy = null;
+        if (!_capturedOriginalCloth)
+        {
+            _originalCloth = _model.MaterialOverride;
+            _capturedOriginalCloth = true;
+        }
         if (side == ArmySide.None)
         {
+            _uniform = null;
             _model.MaterialOverride = _originalCloth;
             return;
         }
@@ -29,15 +37,17 @@ public partial class SoldierCombatant
         float sign = red ? S.Full : -S.Full;
         _rank = new Transform3D(new Basis(Vector3.Up, sign * Mathf.Pi * S.Half),
             new Vector3(-sign * post.X, 0, sign * post.Y));
-        if (_uniform == null)
+        var key = (Role, side);
+        if (!SharedUniforms.TryGetValue(key, out var uniform) || !GodotObject.IsInstanceValid(uniform))
         {
-            _originalCloth = _model.MaterialOverride;
             if (_model.GetActiveMaterial(0) is not BaseMaterial3D material || material.AlbedoTexture == null) return;
-            _uniform = new ShaderMaterial { Shader = GD.Load<Shader>(C.UniformShader) };
-            _uniform.SetShaderParameter(C.Albedo, material.AlbedoTexture);
+            uniform = new ShaderMaterial { Shader = GD.Load<Shader>(C.UniformShader) };
+            uniform.SetShaderParameter(C.Albedo, material.AlbedoTexture);
+            uniform.SetShaderParameter(C.Dye, red ? C.RedCloth : C.BlueCloth);
+            SharedUniforms[key] = uniform;
         }
-        _uniform.SetShaderParameter(C.Dye, red ? C.RedCloth : C.BlueCloth);
-        _model.MaterialOverride = _uniform;
+        _uniform = uniform;
+        _model.MaterialOverride = uniform;
     }
 
     // 混战按目标实际方位接敌，弓手保留射距，骑兵收招后往侧面拉开。
@@ -52,7 +62,8 @@ public partial class SoldierCombatant
         float angle = Face(approach, dt, out var clearance);
         if (angle >= A.TurnTolerance && !clearance.IsZeroApprox()) return Walk(clearance, dt);
         if (angle > (_mounted ? SoldierGroupSettings.HorseTurn : A.AimTolerance)) return 0;
-        if (!loop && _wait <= 0 && gap <= _profile.Reach - A.StopTolerance && angle <= A.TurnTolerance &&
+        float reach = _profile.Reach * (Ranged ? (EnvironmentDirector.Active?.ArcherRangeScale() ?? S.Full) : S.Full);
+        if (!loop && _wait <= 0 && gap <= reach - A.StopTolerance && angle <= A.TurnTolerance &&
             (!retreat || _retreatTime >= A.RetreatTime) && BeginStrike()) return 0;
         if (retreat) return Walk(-approach, dt, true);
         if (loop || gap > _profile.Approach + A.StopTolerance) return Walk(approach, dt);
@@ -66,7 +77,7 @@ public partial class SoldierCombatant
     {
         if (_shot is { Flying: true } && _shot.Advance(dt, out var incoming) is Node3D struck)
             DealDamage(struck, incoming);
-        if (Enemy is SoldierCombatant { IsDefeated:true } or CharacterActor { IsDefeated:true } or CharacterActor { IsRecoveringFromFall:true })
+        if (!GodotObject.IsInstanceValid(Enemy) || Enemy is SoldierCombatant { IsDefeated:true } or CharacterActor { IsDefeated:true } or CharacterActor { IsRecoveringFromFall:true })
             Enemy = null;
         if (_target != Enemy)
         {

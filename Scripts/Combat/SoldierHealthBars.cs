@@ -10,20 +10,26 @@ public partial class SoldierHealthBars : Control
     internal Camera3D Camera { get; init; }
 
     // 跟随镜头缩放、马背起伏和受击后的失血进度。
-    public override void _Process(double delta) => QueueRedraw();
+    public override void _Process(double delta)
+    {
+        if (!IsInstanceValid(Soldiers) || !Soldiers.IsVisibleInTree() || !IsInstanceValid(Camera) || !Camera.Current) return;
+        QueueRedraw();
+    }
 
     // 在存活士卒头顶只绘制血量和近期失血。
     public override void _Draw()
     {
-        if (!Soldiers.IsVisibleInTree() || !Camera.Current) return;
+        if (!IsInstanceValid(Soldiers) || !Soldiers.IsVisibleInTree() || !IsInstanceValid(Camera) || !Camera.Current) return;
+        var viewport = GetViewportRect().Grow(S.BarSize.X);
         foreach (var unit in Soldiers.Combatants)
         {
-            if (unit.IsDefeated || !unit.IsVisibleInTree()) continue;
+            if (!IsInstanceValid(unit) || unit.IsDefeated || unit.VisionHidden || !unit.IsVisibleInTree()) continue;
             var anchor = unit.BarAnchor;
             if (Camera.IsPositionBehind(anchor)) continue;
             var origin = Camera.UnprojectPosition(anchor)
                 - new Vector2(S.BarSize.X * S.Half, S.BarSize.Y + S.BarGap);
             var bar = new Rect2(origin.Round(), S.BarSize);
+            if (!viewport.Intersects(bar)) continue;
             DrawBar(bar, unit.HealthRatio, unit.LossRatio, unit.Side);
         }
     }

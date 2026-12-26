@@ -27,17 +27,14 @@ public partial class CharacterHitFeedback : Node3D
     private bool _poseApplied;
     private sealed class Burst { public Vector3 Point, Direction; public float Age, Scale; }
 
+    // 初始化受击反馈闪白材质、叠加火花网格与受击音效。
     public override void _Ready()
     {
         TopLevel = true; GlobalTransform = Transform3D.Identity;
         _flashMaterial = new ShaderMaterial { Shader = GD.Load<Shader>(C.ShaderPath) };
         _flashMaterial.SetShaderParameter(C.ColorParameter, C.FlashColor);
         _flashMaterial.SetShaderParameter(C.ExpansionParameter, C.FlashExpansion);
-        var material = new StandardMaterial3D {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled };
-        AddChild(new MeshInstance3D { Mesh = _mesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        AddChild(new MeshInstance3D { Mesh = _mesh, MaterialOverride = VfxMeshBuilder.SharedAddMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         _sound = new AudioStreamPlayer3D { VolumeDb = C.SoundVolumeDb, UnitSize = C.SoundUnitSize,
             MaxDistance = C.SoundMaxDistance, MaxPolyphony = C.SoundPolyphony };
         AddChild(_sound);
@@ -56,9 +53,18 @@ public partial class CharacterHitFeedback : Node3D
         PauseArmorAudio(paused);
     }
 
+    // 退出场景树时释放挂载在骨骼父节点下的受击闪白壳体，防止孤儿节点泄漏。
+    public override void _ExitTree()
+    {
+        foreach (var pair in _shells)
+            if (GodotObject.IsInstanceValid(pair.Shell)) pair.Shell.QueueFree();
+        _shells.Clear();
+    }
+
+    // 重建角色身体、服饰与头饰的受击闪白壳体节点。
     public void RebuildShells()
     {
-        foreach (var pair in _shells) if (GodotObject.IsInstanceValid(pair.Shell)) pair.Shell.Free();
+        foreach (var pair in _shells) if (GodotObject.IsInstanceValid(pair.Shell)) pair.Shell.QueueFree();
         _shells.Clear();
         foreach (var source in Actor.BodyMeshes.Values.Concat(Actor.OutfitMeshes).Concat(Actor.HeadgearMeshes))
         {
@@ -84,6 +90,7 @@ public partial class CharacterHitFeedback : Node3D
         else if(!Actor.IsRecoveringFromFall)ApplyPose();
     }
 
+    // 在命中点生成受击火花并播放轻重受击音效。
     public void ShowContact(DamageInfo hit)
     {
         if (_bursts.Count >= C.MaxBursts) _bursts.RemoveAt(0);
@@ -94,6 +101,7 @@ public partial class CharacterHitFeedback : Node3D
         _sound.Play(); Draw();
     }
 
+    // 在指定位置播放重击落地音效。
     internal void PlayLanding(Vector3 position)
     {
         _sound.Position = position;
@@ -101,7 +109,10 @@ public partial class CharacterHitFeedback : Node3D
         _sound.Play();
     }
 
-    // 同步推进普通命中、破防、破防窗口与重创反馈。
+    private bool _flashActive;
+    private bool _hasBurstGeometry;
+
+    // 同步推进普通命中、破防、破防窗口与重创反馈（无活跃状态时跳过空闲刷新）。
     public void Advance(float elapsed)
     {
         if (_breakAge < PosturePresentation.Lifetime)
@@ -111,30 +122,40 @@ public partial class CharacterHitFeedback : Node3D
         }
         AdvanceGrievous(elapsed);
         AdvanceArmor(elapsed);
+        bool hadFlash = _flash > 0f || _flashActive;
         _flash = Mathf.Max(0, _flash - elapsed); _recoil = Mathf.Max(0, _recoil - elapsed);
-        foreach (var burst in _bursts) burst.Age += elapsed;
-        _bursts.RemoveAll(b => b.Age >= C.BurstLife);
-        UpdateFlash(); Draw();
+        for (int i = _bursts.Count - 1; i >= 0; i--)
+        {
+            _bursts[i].Age += elapsed;
+            if (_bursts[i].Age >= C.BurstLife) _bursts.RemoveAt(i);
+        }
+        if (hadFlash) UpdateFlash();
+        if (_bursts.Count > 0 || _hasBurstGeometry) Draw();
     }
 
+    // 同步受击闪白着色器透明度与壳体显隐状态。
     private void UpdateFlash()
     {
-        _flashMaterial.SetShaderParameter(C.FlashParameter, _flashLife > 0 ? C.FlashOpacity * _flash / _flashLife : 0);
+        bool active = _flash > 0f;
+        _flashActive = active;
+        _flashMaterial.SetShaderParameter(C.FlashParameter, active && _flashLife > 0 ? C.FlashOpacity * _flash / _flashLife : 0);
         foreach (var (source, shell) in _shells)
         {
-            if (!GodotObject.IsInstanceValid(source)) continue;
+            if (!GodotObject.IsInstanceValid(source) || !GodotObject.IsInstanceValid(shell)) continue;
             // Mounting swaps the cape and leg meshes. Flash the current riding seams too.
-            if (_flash > 0 && shell.Mesh != source.Mesh) shell.Mesh = source.Mesh;
-            shell.Visible = _flash > 0 && source.IsVisibleInTree();
+            if (active && shell.Mesh != source.Mesh) shell.Mesh = source.Mesh;
+            shell.Visible = active && source.IsVisibleInTree();
         }
     }
 
+    // 恢复受击后仰前记录的脊柱骨骼原始旋转。
     public void RestorePose()
     {
         if (!_poseApplied || _spine < 0) return;
         Actor.Skeleton.SetBonePoseRotation(_spine, _originalPose); _poseApplied = false;
     }
 
+    // 按受击方向或连招受控状态叠加脊柱受挫后仰姿态。
     public void ApplyPose()
     {
         RestorePose();
@@ -165,8 +186,13 @@ public partial class CharacterHitFeedback : Node3D
     // 绘制普通受击的接触火花。
     private void Draw()
     {
+        if (_bursts.Count == 0)
+        {
+            if (_hasBurstGeometry) { _mesh.ClearSurfaces(); _hasBurstGeometry = false; }
+            return;
+        }
         _mesh.ClearSurfaces();
-        if (_bursts.Count == 0) return;
+        _hasBurstGeometry = true;
         var camera = GetViewport().GetCamera3D();
         Vector3 right = camera?.GlobalBasis.X ?? Vector3.Right, up = camera?.GlobalBasis.Y ?? Vector3.Up;
         _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
@@ -187,6 +213,7 @@ public partial class CharacterHitFeedback : Node3D
         _mesh.SurfaceEnd();
     }
 
+    // 向受击火花即时网格追加一个彩色四边形。
     private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
     {
         _mesh.SurfaceSetColor(color);

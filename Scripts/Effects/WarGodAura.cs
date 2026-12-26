@@ -29,6 +29,7 @@ public partial class WarGodAura : Node3D
     public float Intensity=>_intensity;
     public float Clock=>_clock;
 
+    // 初始化武神光环的护罩、材质、网格、点光源与音效节点。
     public override void _Ready()
     {
         TopLevel=true;GlobalTransform=Transform3D.Identity;
@@ -68,6 +69,7 @@ public partial class WarGodAura : Node3D
         _finishForward=Vector3.Back.Rotated(Vector3.Up,actor.Heading);
         _finishRange=actor.GetSkill(WarGodSettings.FinishId).HitRange;
     }
+    // 推进武神光环强度、刀光拖尾、点光源脉冲与身体能量覆盖层。
     public void Advance(float delta,CharacterActor actor)
     {
         _clock+=delta;_burstAge+=delta;_finishAge+=delta;
@@ -87,23 +89,46 @@ public partial class WarGodAura : Node3D
         UpdateBodyOverlay(actor);
         Draw(actor);
     }
+    // 退出场景树时恢复角色材质覆盖，避免武神光环覆盖层残留。
+    public override void _ExitTree() => RestoreBodyOverlays();
+
+    // 按当前武神强度更新躯干/武器材质覆盖层。
     private void UpdateBodyOverlay(CharacterActor actor)
     {
+        if (_intensity <= 0f)
+        {
+            if (_bodyOverlays.Count > 0) RestoreBodyOverlays();
+            return;
+        }
         _bodyMaterial.SetShaderParameter(C.ClockParameter,_clock);
         _bodyMaterial.SetShaderParameter(C.IntensityParameter,_intensity);
-        if(_intensity<=0){RestoreBodyOverlays();return;}
-        foreach(var mesh in actor.OutfitMeshes.Concat(actor.BodyMeshes.Values).Concat(actor.WeaponMeshes))
-        {
-            if(!mesh.Visible || _bodyOverlays.ContainsKey(mesh))continue;
-            _bodyOverlays.Add(mesh,mesh.MaterialOverlay);mesh.MaterialOverlay=_bodyMaterial;
-        }
+        ApplyOverlayToList(actor.OutfitMeshes);
+        foreach (var mesh in actor.BodyMeshes.Values) ApplyOverlayToMesh(mesh);
+        ApplyOverlayToList(actor.WeaponMeshes);
     }
+
+    // 批量为可见网格应用武神能量覆盖材质。
+    private void ApplyOverlayToList(System.Collections.Generic.IReadOnlyList<MeshInstance3D> meshes)
+    {
+        for (int i = 0; i < meshes.Count; i++) ApplyOverlayToMesh(meshes[i]);
+    }
+
+    // 为单个网格记录并应用武神覆盖材质。
+    private void ApplyOverlayToMesh(MeshInstance3D mesh)
+    {
+        if (!GodotObject.IsInstanceValid(mesh) || !mesh.Visible || _bodyOverlays.ContainsKey(mesh)) return;
+        _bodyOverlays.Add(mesh, mesh.MaterialOverlay);
+        mesh.MaterialOverlay = _bodyMaterial;
+    }
+
+    // 还原已应用武神覆盖层的网格原始材质。
     private void RestoreBodyOverlays()
     {
         foreach(var pair in _bodyOverlays)
             if(GodotObject.IsInstanceValid(pair.Key) && pair.Key.MaterialOverlay==_bodyMaterial)pair.Key.MaterialOverlay=pair.Value;
         _bodyOverlays.Clear();
     }
+    // 绘制武神脚下光环、火星、拖尾、觉醒爆发与终结裂地特效。
     private void Draw(CharacterActor actor)
     {
         _glow.ClearSurfaces();_lightning.ClearSurfaces();
@@ -193,6 +218,7 @@ public partial class WarGodAura : Node3D
         }
         _glow.SurfaceEnd();
     }
+    // 绘制环绕角色身周的绯红闪电主干与分支。
     private void DrawLightning(Vector3 origin)
     {
         bool started=false;
@@ -209,6 +235,7 @@ public partial class WarGodAura : Node3D
         }
         if(started)_lightning.SurfaceEnd();
     }
+    // 计算单道闪电当前周期的闪烁脉冲强度与形态序号。
     private float LightningPulse(int arc,out float strike)
     {
         float seed=arc*C.LightningPathSeed;
@@ -225,12 +252,14 @@ public partial class WarGodAura : Node3D
         }
         return pulse;
     }
+    // 按启亮与衰减曲线计算单次放电的包络值。
     private static float LightningEnvelope(float age,float peak)
     {
         if(age<0 || age>=peak+C.LightningFadeTime)return 0;
         if(age<peak)return Mathf.Clamp(age/C.LightningAttackTime,0,D.Unit);
         return Mathf.Pow(D.Unit-(age-peak)/C.LightningFadeTime,C.LightningDecayPower);
     }
+    // 计算闪电弧线上指定归一化位置处的世界空间顶点。
     private Vector3 LightningPoint(Vector3 origin,int arc,float along,float strike)
     {
         float phase=arc*C.AnchorPhase;
@@ -262,6 +291,7 @@ public partial class WarGodAura : Node3D
         radius+=(LightningHash(seed+C.LightningRadiusSeed,strike)-D.Half)/D.Half*C.LightningDepthJitter*taper;
         return origin+Vector3.Back.Rotated(Vector3.Up,angle)*radius+Vector3.Up*height;
     }
+    // 从主闪电弧节点随机分叉并绘制闪电支线。
     private void DrawLightningBranches(Vector3 origin,float seed,float strike,float alpha)
     {
         for(int branch=0;branch<C.LightningBranches;branch++)
@@ -286,12 +316,14 @@ public partial class WarGodAura : Node3D
             LightningStroke(_branchPoints,alpha*C.LightningBranchOpacity,C.LightningBranchWidth,true,branchSeed,strike);
         }
     }
+    // 按辉光、主体与核心三层叠加绘制一条闪电折线。
     private void LightningStroke(Vector3[] points,float alpha,float scale,bool branch,float seed,float strike)
     {
         LightningLayer(points,alpha*C.LightningGlowOpacity,scale*C.LightningGlowWidth,C.LightningGlowLayer,branch,seed,strike);
         LightningLayer(points,alpha*C.LightningBodyOpacity,scale*C.LightningBodyWidth,C.LightningBodyLayer,branch,seed,strike);
         LightningLayer(points,alpha*C.LightningCoreOpacity,scale*C.LightningCoreWidth,C.LightningCoreLayer,branch,seed,strike);
     }
+    // 逐段计算变宽并绘制单层闪电条带。
     private void LightningLayer(Vector3[] points,float alpha,float width,Color layer,bool branch,float seed,float strike)
     {
         int segments=points.Length-1;
@@ -302,21 +334,25 @@ public partial class WarGodAura : Node3D
             LightningSegment(points[segment],points[segment+1],width*start,width*end,new Color(layer,alpha));
         }
     }
+    // 计算闪电弧线上某位置的渐细随机宽度系数。
     private static float LightningWidth(float along,bool branch,float seed,float strike)
     {
         float taper=branch?D.Unit-along:Mathf.Max(0,Mathf.Sin(along*Mathf.Pi));
         return Mathf.Pow(taper,C.LightningWidthPower)*Mathf.Lerp(C.LightningMinWidthVariation,D.Unit,LightningHash(seed,strike));
     }
+    // 生成闪电形态与时序使用的确定性伪随机哈希值。
     private static float LightningHash(float seed,float sample)
     {
         return Mathf.PosMod(Mathf.Sin(seed*C.LightningNoiseSeed+sample*C.LightningTimeSeed)*C.LightningHashScale,D.Unit);
     }
+    // 计算平滑插值的一维噪声用于驱动闪电轨迹摆动。
     private static float LightningNoise(float seed,float time)
     {
         float sample=Mathf.Floor(time);
         float a=LightningHash(seed,sample),b=LightningHash(seed,sample+D.Unit);
         return (Mathf.Lerp(a,b,Mathf.SmoothStep(0,D.Unit,time-sample))-D.Half)/D.Half;
     }
+    // 绘制一对正交十字丝带构成单段立体闪电。
     private void LightningSegment(Vector3 a,Vector3 b,float startWidth,float endWidth,Color color)
     {
         // Crossed ribbons remain visible when orbiting the camera while gameplay is paused.
@@ -326,16 +362,19 @@ public partial class WarGodAura : Node3D
         LightningQuad(a-radial*startWidth,a+radial*startWidth,b+radial*endWidth,b-radial*endWidth,color);
         LightningQuad(a-vertical*startWidth,a+vertical*startWidth,b+vertical*endWidth,b-vertical*endWidth,color);
     }
+    // 向闪电即时网格追加一个带 UV 的彩色四边形。
     private void LightningQuad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color color)
     {
         _lightning.SurfaceSetColor(color);
         LightningVertex(a,0,0);LightningVertex(b,D.Unit,0);LightningVertex(c,D.Unit,D.Unit);
         LightningVertex(a,0,0);LightningVertex(c,D.Unit,D.Unit);LightningVertex(d,0,D.Unit);
     }
+    // 写入单个闪电顶点的 UV 坐标与三维位置。
     private void LightningVertex(Vector3 point,float across,float along)
     {
         _lightning.SurfaceSetUV(new Vector2(across,along));_lightning.SurfaceAddVertex(point);
     }
+    // 在指定中心位置绘制水平环形光带。
     private void Ring(Vector3 p,float radius,float width,Color color)
     {
         for(int i=0;i<C.BurstSegments;i++)
@@ -344,6 +383,7 @@ public partial class WarGodAura : Node3D
             Quad(_glow,p+a*radius,p+b*radius,p+b*Mathf.Max(0,radius-width),p+a*Mathf.Max(0,radius-width),color);
         }
     }
+    // 向指定即时网格写入由两个三角形组成的彩色四边形。
     private static void Quad(ImmediateMesh mesh,Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color color)
     {
         mesh.SurfaceSetColor(color);mesh.SurfaceAddVertex(a);mesh.SurfaceAddVertex(b);mesh.SurfaceAddVertex(c);

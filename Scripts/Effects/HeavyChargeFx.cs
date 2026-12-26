@@ -13,23 +13,15 @@ public partial class HeavyChargeFx : Node3D
     private float _clock, _readyFlashAge = H.ReadyFlashLife;
     private Vector3 _readyOrigin;
 
-    // 初始化透明混合金焰材质与蓄力/满蓄独立音效通道。
+    // 初始化透明混合金焰材质与蓄力/满蓄独立音效通道（复用共享材质）。
     public override void _Ready()
     {
         TopLevel = true;
         GlobalTransform = Transform3D.Identity;
-        var material = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            VertexColorUseAsAlbedo = true,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Mix,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled
-        };
         AddChild(new MeshInstance3D
         {
             Mesh = _mesh,
-            MaterialOverride = material,
+            MaterialOverride = VfxMeshBuilder.SharedMixMaterial,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         });
         _chargeSound = new AudioStreamPlayer3D

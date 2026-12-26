@@ -12,5 +12,5 @@ public static class PostureSettings
     public const float High = .75f, Middle = .5f, Low = .25f;
     public const float Wounded = .8f, Hurt = .55f, Critical = .3f;
     public const float BreakSeconds = 2f, StandRatio = .45f, Protection = 1.6f;
-    public const float WarningRatio = .25f, PulseRate = 12f;
+    public const float WarningRatio = .25f, PulseRate = 12f, ConsumableFullTolerance = 0.5f;
 }

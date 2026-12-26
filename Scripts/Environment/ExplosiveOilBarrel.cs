@@ -150,7 +150,7 @@ public partial class ExplosiveOilBarrel : StaticBody3D, IAttackTarget, IVisionLi
         IsExploded = true;
         _detonator = attacker;
         _intactVisual.Visible = false;
-        _collider.Disabled = true;
+        _collider.SetDeferred(CollisionShape3D.PropertyName.Disabled, true);
         CollisionLayer = 0;
 
         float durScale = EnvironmentDirector.Active?.FireDurationScale() ?? D.Unit;
@@ -211,16 +211,19 @@ public partial class ExplosiveOilBarrel : StaticBody3D, IAttackTarget, IVisionLi
             CollideWithBodies = true,
             CollideWithAreas = false
         };
+        PhysicsBody3D validDetonator = GodotObject.IsInstanceValid(_detonator) ? _detonator : null;
+        if (validDetonator == null) _detonator = null;
         foreach (var hit in GetWorld3D().DirectSpaceState.IntersectShape(query, AttackSettings.MaxTargets))
         {
             if (hit[AttackSettings.ColliderKey].AsGodotObject() is not Node3D collider) continue;
             var node = AttackResolver.DamageTarget(collider);
-            if (node == null || node == this || node is not IAttackTarget target || !seen.Add(node.GetInstanceId())) continue;
+            if (!GodotObject.IsInstanceValid(node) || node == this || node is not IAttackTarget target || !seen.Add(node.GetInstanceId())) continue;
             if (node is ExplosiveOilBarrel or DestructibleBarricade) continue;
+            if (node is CharacterActor { IsDefeated: true } or SoldierCombatant { IsDefeated: true }) continue;
             Vector3 dir = AttackResolver.TargetOrigin(node) - GlobalPosition;
             dir.Y = 0f;
             dir = dir.LengthSquared() > 0.001f ? dir.Normalized() : Vector3.Forward;
-            var info = new DamageInfo(_detonator, node, AttackKind.Skill, damage,
+            var info = new DamageInfo(validDetonator, node, AttackKind.Skill, damage,
                 AttackResolver.TargetOrigin(node) + Vector3.Up * HitFeedbackSettings.DefaultContactHeight,
                 dir, weight, HitReaction.Standard, null, postureDamage);
             target.ReceiveHit(info);
@@ -235,11 +238,11 @@ public partial class ExplosiveOilBarrel : StaticBody3D, IAttackTarget, IVisionLi
         _hp = E.OilBarrelHitPoints;
         _fireRemaining = 0f;
         _fireTickTimer = 0f;
-        _intactVisual.Visible = true;
-        _collider.Disabled = false;
+        if (_intactVisual != null) _intactVisual.Visible = true;
+        _collider?.SetDeferred(CollisionShape3D.PropertyName.Disabled, false);
         CollisionLayer = E.TerrainCollisionLayer | AttackSettings.TargetLayer;
-        _firePoolMesh.Visible = false;
-        _fireGlowMesh.Visible = false;
-        _fireLight.Visible = false;
+        if (_firePoolMesh != null) _firePoolMesh.Visible = false;
+        if (_fireGlowMesh != null) _fireGlowMesh.Visible = false;
+        if (_fireLight != null) _fireLight.Visible = false;
     }
 }

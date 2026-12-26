@@ -139,11 +139,11 @@ public partial class SoldierDisplay : Node3D
         }
     }
 
-    // 相邻站位错峰进场，给两侧同伴和玩家留出通路。
-    private bool HasOpening(SoldierCombatant candidate)
+    // 相邻站位错峰进场，用预收集的前排方位角切片以 O(1) 判断是否留出通路。
+    private static bool HasOpening(SoldierCombatant candidate, System.ReadOnlySpan<float> frontBearings)
     {
-        foreach (var other in Combatants)
-            if (other.InFront && Mathf.Abs(Mathf.AngleDifference(other.Bearing, candidate.Bearing)) < G.MinFrontAngle)
+        for (int i = 0; i < frontBearings.Length; i++)
+            if (Mathf.Abs(Mathf.AngleDifference(frontBearings[i], candidate.Bearing)) < G.MinFrontAngle)
                 return false;
         return true;
     }
@@ -151,24 +151,28 @@ public partial class SoldierDisplay : Node3D
     // 前排人数有限，优先让此前出手较少的步卒或骑兵接近，避免全员堵住武将。
     private void AssignFront(float dt)
     {
-        int places = G.FrontLimit;
+        System.Span<float> frontBearings = stackalloc float[G.FrontLimit];
+        int frontCount = 0;
         foreach (var unit in Combatants)
         {
             unit.RotateFront(dt);
-            if (unit.InFront) places--;
+            if (unit.InFront && frontCount < G.FrontLimit)
+                frontBearings[frontCount++] = unit.Bearing;
         }
-        while (places-- > 0)
+        while (frontCount < G.FrontLimit)
         {
+            var activeBearings = frontBearings.Slice(0, frontCount);
             int best = -1;
             for (int n = 0; n < Combatants.Length; n++)
             {
                 int i = (_entryCursor + n) % Combatants.Length;
                 var candidate = Combatants[i];
-                if (!candidate.CanEnter || candidate.InFront || !HasOpening(candidate)) continue;
+                if (!candidate.CanEnter || candidate.InFront || !HasOpening(candidate, activeBearings)) continue;
                 if (best < 0 || candidate.Attacks < Combatants[best].Attacks) best = i;
             }
             if (best < 0) break;
             Combatants[best].InFront = true;
+            frontBearings[frontCount++] = Combatants[best].Bearing;
             _entryCursor = (best + Combatants.Length / G.FrontLimit + 1) % Combatants.Length;
         }
     }
@@ -191,12 +195,15 @@ public partial class SoldierDisplay : Node3D
     // 击飞落地的尘土由整个编队共用一个绘制节点。
     internal void Land(Vector3 position, Vector3 direction) => _landings.Emit(position, direction, true);
 
-    // 按演武场时钟推进整队，轮换第一位决策者以避免低序号士卒独占攻击机会。
+    // 按演武场时钟推进整队，跳过阵亡或视野外隐藏单位的骨骼/呼吸计算以降低开销。
     public void Advance(float dt, bool formation, CharacterActor target = null)
     {
         _phase = Mathf.PosMod(_phase + dt * S.BreathSpeed, Mathf.Tau);
         for (int i = 0; i < _units.Length; ++i)
+        {
+            if (Combatants[i].IsDefeated || Combatants[i].VisionHidden || !_units[i].IsVisibleInTree()) continue;
             _units[i].SetBlendShapeValue(_breaths[i], S.Half + S.Half * Mathf.Sin(_phase + i * S.PhaseDelay));
+        }
         if (formation || _duel) return;
         _landings.Advance(dt);
         _startDelay -= dt;
@@ -216,8 +223,8 @@ public partial class SoldierDisplay : Node3D
             int i = (_first + n) % Combatants.Length;
             var unit = Combatants[i];
             float travel = engage ? unit.Fight(dt, target) : 0;
-            if (_horses[i] == null) continue;
-            if (Battle == null && !_engaged && !AiEnabled && i < S.Units.Length && !unit.IsDefeated && !unit.Staggered)
+            if (_horses[i] == null || unit.IsDefeated || unit.VisionHidden || !unit.IsVisibleInTree()) continue;
+            if (Battle == null && !_engaged && !AiEnabled && i < S.Units.Length && !unit.Staggered)
                 travel = Patrol(unit, dt);
             _horses[i].Advance(travel, dt, _phase);
         }

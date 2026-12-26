@@ -21,14 +21,40 @@ public partial class BattlefieldVision : Node
     private ShaderMaterial _overlayMat;
     private Image _visibilityImage;
     private ImageTexture _visibilityTex;
+    private static readonly Vector2[] RayDirs = BuildRayDirs();
     private readonly byte[] _explored = new byte[E.VisionGridSize * E.VisionGridSize];
     private readonly byte[] _current = new byte[E.VisionGridSize * E.VisionGridSize];
     private readonly float[] _rayDistances = new float[E.VisionRayCount];
+    private readonly List<(float X, float Z, float Radius)> _activeLights = new();
+    private readonly PhysicsRayQueryParameters3D _visionRay = new() { CollideWithBodies = true, CollideWithAreas = false };
+    private readonly Godot.Collections.Array<Rid> _visionExclude = new();
     private Vector4 _worldBounds = new(E.VisionWorldMinX, E.VisionWorldMaxX, E.VisionWorldMinZ, E.VisionWorldMaxZ);
     private uint _occluderLayer = E.TerrainCollisionLayer;
     private Func<Vector3, bool> _allowValleyMistAt;
     private float _updateTimer;
     private float _clock;
+    private Vector2 _lastRebuildXZ = new(float.NaN, float.NaN);
+    private float _lastRebuildRadius = -1f;
+    private int _lastLightsHash;
+
+    // 预计算水平 360° 视线射线的单位方向向量表。
+    private static Vector2[] BuildRayDirs()
+    {
+        var dirs = new Vector2[E.VisionRayCount];
+        for (int i = 0; i < E.VisionRayCount; i++)
+        {
+            float angle = (float)i / E.VisionRayCount * Mathf.Tau;
+            dirs[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+        }
+        return dirs;
+    }
+
+    // 节点离树时清理挂载在相机下的全屏视野遮罩面片，避免遗留孤儿节点。
+    public override void _ExitTree()
+    {
+        if (GodotObject.IsInstanceValid(_overlayQuad)) _overlayQuad.QueueFree();
+        _overlayQuad = null;
+    }
 
     // 将全屏深度重建阴影遮罩挂接到当前镜头，并按给定世界边界初始化动态视野纹理。
     public void Setup(
@@ -37,6 +63,9 @@ public partial class BattlefieldVision : Node
         uint occluderLayer = E.TerrainCollisionLayer,
         Func<Vector3, bool> allowValleyMistAt = null)
     {
+        if (GodotObject.IsInstanceValid(_overlayQuad)) _overlayQuad.QueueFree();
+        _overlayQuad = null;
+        if (!GodotObject.IsInstanceValid(camera)) return;
         Name = E.VisionNodeName;
         _camera = camera;
         _worldBounds = worldBounds ?? new Vector4(E.VisionWorldMinX, E.VisionWorldMaxX, E.VisionWorldMinZ, E.VisionWorldMaxZ);
@@ -78,6 +107,8 @@ public partial class BattlefieldVision : Node
         Array.Clear(_explored, 0, _explored.Length);
         DispelRemaining = 0f;
         _updateTimer = 0f;
+        _lastRebuildXZ = new(float.NaN, float.NaN);
+        _lastRebuildRadius = -1f;
     }
 
     // 推进破雾计时、重算有效视野半径，并周期刷新战争阴影贴图与棉花糖云雾遮罩参数。
@@ -93,7 +124,7 @@ public partial class BattlefieldVision : Node
         if (DispelRemaining > 0f) DispelRemaining = Mathf.Max(0f, DispelRemaining - elapsed);
         _clock += elapsed;
 
-        Vector3 origin = observer?.GlobalPosition ?? Vector3.Zero;
+        Vector3 origin = GodotObject.IsInstanceValid(observer) ? observer.GlobalPosition : Vector3.Zero;
         ObserverElevation = E.ClassifyElevation(origin.Y);
 
         bool inValley = ObserverElevation == ElevationZone.Valley;
@@ -158,24 +189,27 @@ public partial class BattlefieldVision : Node
             _ => (E.DayCloudBelly, E.DayCloudBody, E.DayCloudCrest)
         };
 
-        if (_overlayQuad != null)
+        if (GodotObject.IsInstanceValid(_overlayQuad))
         {
             bool allowValley = _allowValleyMistAt == null || _allowValleyMistAt(origin);
-            bool showOverlay = active || (valleyMist > 0.01f && allowValley);
-            _overlayQuad.Visible = showOverlay && strength > 0.01f;
-            _overlayMat.SetShaderParameter(E.ParamShadowStrength, active ? strength : 0f);
-            _overlayMat.SetShaderParameter(E.ParamShadowColor, shadowColor);
-            _overlayMat.SetShaderParameter(E.ParamValleyMistStrength, valleyMist);
-            _overlayMat.SetShaderParameter(E.ParamValleyMistColor, weather.Weather == WeatherType.HeavyFog ? weather.ShadowColor : time.FogColor);
-            _overlayMat.SetShaderParameter(E.ParamFogTime, _clock);
-            _overlayMat.SetShaderParameter(E.ParamFogNoiseStrength, noiseStrength);
-            _overlayMat.SetShaderParameter(E.ParamFogEdgeWarp, edgeWarp);
-            _overlayMat.SetShaderParameter(E.ParamFogHighlightColor, new Color(fogHighlight.R, fogHighlight.G, fogHighlight.B, D.Unit));
-            _overlayMat.SetShaderParameter(E.ParamFogWispStrength, fogWispStrength);
-            _overlayMat.SetShaderParameter(E.ParamFogBellyColor, fogBelly);
-            _overlayMat.SetShaderParameter(E.ParamFogBodyColor, fogBody);
-            _overlayMat.SetShaderParameter(E.ParamFogCrestColor, fogCrest);
-            _overlayMat.SetShaderParameter(E.ParamFogDensityScale, FogDensityScale);
+            bool showOverlay = (active && strength > 0.01f) || (valleyMist > 0.01f && allowValley && (active || inValley || weather.Weather != WeatherType.Clear));
+            _overlayQuad.Visible = showOverlay;
+            if (showOverlay)
+            {
+                _overlayMat.SetShaderParameter(E.ParamShadowStrength, active ? strength : 0f);
+                _overlayMat.SetShaderParameter(E.ParamShadowColor, shadowColor);
+                _overlayMat.SetShaderParameter(E.ParamValleyMistStrength, valleyMist);
+                _overlayMat.SetShaderParameter(E.ParamValleyMistColor, weather.Weather == WeatherType.HeavyFog ? weather.ShadowColor : time.FogColor);
+                _overlayMat.SetShaderParameter(E.ParamFogTime, _clock);
+                _overlayMat.SetShaderParameter(E.ParamFogNoiseStrength, noiseStrength);
+                _overlayMat.SetShaderParameter(E.ParamFogEdgeWarp, edgeWarp);
+                _overlayMat.SetShaderParameter(E.ParamFogHighlightColor, new Color(fogHighlight.R, fogHighlight.G, fogHighlight.B, D.Unit));
+                _overlayMat.SetShaderParameter(E.ParamFogWispStrength, fogWispStrength);
+                _overlayMat.SetShaderParameter(E.ParamFogBellyColor, fogBelly);
+                _overlayMat.SetShaderParameter(E.ParamFogBodyColor, fogBody);
+                _overlayMat.SetShaderParameter(E.ParamFogCrestColor, fogCrest);
+                _overlayMat.SetShaderParameter(E.ParamFogDensityScale, FogDensityScale);
+            }
         }
 
         if (!active) return;
@@ -186,7 +220,7 @@ public partial class BattlefieldVision : Node
         RebuildVisibilityTexture(origin, lightSources, spaceState, observer is PhysicsBody3D body ? body.GetRid() : default);
     }
 
-    // 围绕观察者发射 72 条水平视线射线并叠加场景注册的所有激活光源，生成柔边战争阴影纹理。
+    // 围绕观察者发射 72 条水平视线射线并叠加场景注册的所有激活光源，生成柔边战争阴影纹理（支持脏检查与光源网格 AABB 剔除）。
     private void RebuildVisibilityTexture(
         Vector3 origin,
         IReadOnlyList<IVisionLightSource> lightSources,
@@ -194,43 +228,57 @@ public partial class BattlefieldVision : Node
         Rid excludeRid)
     {
         float radius = EffectiveVisionRadius;
-        float eyeY = origin.Y + E.VisionRayEyeHeight;
-        var exclude = excludeRid.IsValid ? new Godot.Collections.Array<Rid> { excludeRid } : new Godot.Collections.Array<Rid>();
-
-        for (int i = 0; i < E.VisionRayCount; i++)
-        {
-            float angle = (float)i / E.VisionRayCount * Mathf.Tau;
-            Vector3 dir = new(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-            float hitDist = radius;
-            if (spaceState != null)
-            {
-                using var ray = PhysicsRayQueryParameters3D.Create(
-                    new Vector3(origin.X, eyeY, origin.Z),
-                    new Vector3(origin.X + dir.X * radius, eyeY, origin.Z + dir.Z * radius),
-                    _occluderLayer,
-                    exclude);
-                var hit = spaceState.IntersectRay(ray);
-                if (hit.Count > 0)
-                {
-                    Vector3 pos = hit["position"].AsVector3();
-                    hitDist = Mathf.Min(radius, new Vector2(pos.X - origin.X, pos.Z - origin.Z).Length() + 0.65f);
-                }
-            }
-            _rayDistances[i] = hitDist;
-        }
-
-        var activeLights = new List<(float X, float Z, float Radius)>();
+        _activeLights.Clear();
+        int lightsHash = 17;
         if (lightSources != null)
         {
             for (int i = 0; i < lightSources.Count; i++)
             {
                 var src = lightSources[i];
-                if (src != null && src.IsVisionLightActive && src.VisionLightRadius > 0.01f)
+                if (src == null || (src is GodotObject gobj && !GodotObject.IsInstanceValid(gobj))) continue;
+                if (src.IsVisionLightActive && src.VisionLightRadius > 0.01f)
                 {
                     Vector3 lp = src.LightWorldPosition;
-                    activeLights.Add((lp.X, lp.Z, src.VisionLightRadius));
+                    _activeLights.Add((lp.X, lp.Z, src.VisionLightRadius));
+                    lightsHash = HashCode.Combine(lightsHash, Mathf.RoundToInt(lp.X * 10f), Mathf.RoundToInt(lp.Z * 10f), Mathf.RoundToInt(src.VisionLightRadius * 10f));
                 }
             }
+        }
+
+        Vector2 curXZ = new(origin.X, origin.Z);
+        if (!float.IsNaN(_lastRebuildXZ.X) &&
+            curXZ.DistanceSquaredTo(_lastRebuildXZ) < 0.0004f &&
+            Mathf.Abs(radius - _lastRebuildRadius) < 0.02f &&
+            lightsHash == _lastLightsHash)
+            return;
+        _lastRebuildXZ = curXZ;
+        _lastRebuildRadius = radius;
+        _lastLightsHash = lightsHash;
+
+        float eyeY = origin.Y + E.VisionRayEyeHeight;
+        _visionExclude.Clear();
+        if (excludeRid.IsValid) _visionExclude.Add(excludeRid);
+        _visionRay.CollisionMask = _occluderLayer;
+        _visionRay.Exclude = _visionExclude;
+        Vector3 rayFrom = new(origin.X, eyeY, origin.Z);
+        _visionRay.From = rayFrom;
+
+        for (int i = 0; i < E.VisionRayCount; i++)
+        {
+            Vector2 dir = RayDirs[i];
+            float hitDist = radius;
+            if (spaceState != null)
+            {
+                _visionRay.To = new Vector3(origin.X + dir.X * radius, eyeY, origin.Z + dir.Y * radius);
+                using var hit = spaceState.IntersectRay(_visionRay);
+                if (hit.Count > 0)
+                {
+                    Vector3 pos = hit["position"].AsVector3();
+                    float hdx = pos.X - origin.X, hdz = pos.Z - origin.Z;
+                    hitDist = Mathf.Min(radius, Mathf.Sqrt(hdx * hdx + hdz * hdz) + 0.65f);
+                }
+            }
+            _rayDistances[i] = hitDist;
         }
 
         int size = E.VisionGridSize;
@@ -238,21 +286,30 @@ public partial class BattlefieldVision : Node
         float spanX = Mathf.Max(0.001f, _worldBounds.Y - _worldBounds.X);
         float minZ = _worldBounds.Z;
         float spanZ = Mathf.Max(0.001f, _worldBounds.W - _worldBounds.Z);
+        float invSpanX = size / spanX;
+        float invSpanZ = size / spanZ;
+        float stepX = spanX / size;
+        float stepZ = spanZ / size;
+        float maxObsDist = radius + E.VisionEdgeSoftness;
+        float maxObsDistSq = maxObsDist * maxObsDist;
+        byte exploredFloorByte = (byte)Mathf.RoundToInt(E.VisionExploredFloor * 255f);
 
         for (int iz = 0; iz < size; iz++)
         {
-            float wz = minZ + ((iz + 0.5f) / size) * spanZ;
+            float wz = minZ + (iz + 0.5f) * stepZ;
+            float dz = wz - origin.Z;
+            float dzSq = dz * dz;
+            int rowBase = iz * size;
             for (int ix = 0; ix < size; ix++)
             {
-                float wx = minX + ((ix + 0.5f) / size) * spanX;
-                int idx = iz * size + ix;
-
+                float wx = minX + (ix + 0.5f) * stepX;
+                int idx = rowBase + ix;
                 float dx = wx - origin.X;
-                float dz = wz - origin.Z;
-                float dist = Mathf.Sqrt(dx * dx + dz * dz);
-                float vis = 0f;
-                if (dist <= radius + E.VisionEdgeSoftness)
+                float distSq = dx * dx + dzSq;
+                byte val = 0;
+                if (distSq <= maxObsDistSq)
                 {
+                    float dist = Mathf.Sqrt(distSq);
                     float ang = Mathf.Atan2(dz, dx);
                     if (ang < 0f) ang += Mathf.Tau;
                     float fIdx = ang / Mathf.Tau * E.VisionRayCount;
@@ -260,26 +317,45 @@ public partial class BattlefieldVision : Node
                     int r1 = (r0 + 1) % E.VisionRayCount;
                     float frac = fIdx - Mathf.Floor(fIdx);
                     float maxDist = Mathf.Lerp(_rayDistances[r0], _rayDistances[r1], frac);
-                    vis = D.Unit - Mathf.SmoothStep(Mathf.Max(0f, maxDist - E.VisionEdgeSoftness), maxDist + 0.35f, dist);
+                    float vis = D.Unit - Mathf.SmoothStep(Mathf.Max(0f, maxDist - E.VisionEdgeSoftness), maxDist + 0.35f, dist);
+                    val = (byte)Mathf.Clamp(Mathf.RoundToInt(vis * 255f), 0, 255);
                 }
-
-                for (int l = 0; l < activeLights.Count; l++)
-                {
-                    var light = activeLights[l];
-                    float ldx = wx - light.X;
-                    float ldz = wz - light.Z;
-                    float lDist = Mathf.Sqrt(ldx * ldx + ldz * ldz);
-                    if (lDist <= light.Radius)
-                    {
-                        float lVis = D.Unit - Mathf.SmoothStep(light.Radius * 0.55f, light.Radius, lDist);
-                        if (lVis > vis) vis = lVis;
-                    }
-                }
-
-                byte val = (byte)Mathf.Clamp(Mathf.RoundToInt(vis * 255f), 0, 255);
                 if (val > _explored[idx]) _explored[idx] = val;
-                byte floor = (byte)(_explored[idx] > 40 ? Mathf.RoundToInt(E.VisionExploredFloor * 255f) : 0);
+                byte floor = _explored[idx] > 40 ? exploredFloorByte : (byte)0;
                 _current[idx] = val > floor ? val : floor;
+            }
+        }
+
+        // 仅在每个激活光源的局部网格包围盒内叠加照明，大幅减少无效 Sqrt。
+        for (int l = 0; l < _activeLights.Count; l++)
+        {
+            var light = _activeLights[l];
+            float r = light.Radius;
+            float rSq = r * r;
+            float innerR = r * 0.55f;
+            int ixMin = Mathf.Clamp(Mathf.FloorToInt((light.X - r - minX) * invSpanX), 0, size - 1);
+            int ixMax = Mathf.Clamp(Mathf.CeilToInt((light.X + r - minX) * invSpanX), 0, size - 1);
+            int izMin = Mathf.Clamp(Mathf.FloorToInt((light.Z - r - minZ) * invSpanZ), 0, size - 1);
+            int izMax = Mathf.Clamp(Mathf.CeilToInt((light.Z + r - minZ) * invSpanZ), 0, size - 1);
+            for (int iz = izMin; iz <= izMax; iz++)
+            {
+                float wz = minZ + (iz + 0.5f) * stepZ;
+                float ldz = wz - light.Z;
+                float ldzSq = ldz * ldz;
+                int rowBase = iz * size;
+                for (int ix = ixMin; ix <= ixMax; ix++)
+                {
+                    float wx = minX + (ix + 0.5f) * stepX;
+                    float ldx = wx - light.X;
+                    float lDistSq = ldx * ldx + ldzSq;
+                    if (lDistSq > rSq) continue;
+                    float lDist = Mathf.Sqrt(lDistSq);
+                    float lVis = D.Unit - Mathf.SmoothStep(innerR, r, lDist);
+                    byte lByte = (byte)Mathf.Clamp(Mathf.RoundToInt(lVis * 255f), 0, 255);
+                    int idx = rowBase + ix;
+                    if (lByte > _explored[idx]) _explored[idx] = lByte;
+                    if (lByte > _current[idx]) _current[idx] = lByte;
+                }
             }
         }
 

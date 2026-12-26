@@ -63,6 +63,7 @@ public sealed class MultiGeneralCoordinator
         _flankSigns.Remove(general);
         _coverTargets.Remove(general);
         if (_primary == general) _primary = null;
+        if (_lastHeavyCaster == general) _lastHeavyCaster = null;
         _reassignTimer = 0f;
     }
 
@@ -70,12 +71,33 @@ public sealed class MultiGeneralCoordinator
     public void Advance(float elapsed, CharacterActor player)
     {
         if (elapsed <= 0f) return;
+        PruneInvalidGenerals();
         _globalHeavyCooldown = Mathf.Max(0f, _globalHeavyCooldown - elapsed);
         _globalUltimateCooldown = Mathf.Max(0f, _globalUltimateCooldown - elapsed);
         _reassignTimer -= elapsed;
-        if (_reassignTimer > 0f && _primary is { IsDefeated: false, IsPostureBroken: false }) return;
+        if (_reassignTimer > 0f && GodotObject.IsInstanceValid(_primary) && _primary is { IsDefeated: false, IsPostureBroken: false }) return;
         _reassignTimer = M.RoleReassignInterval;
         ReassignRoles(player);
+    }
+
+    // 清理已销毁的武将引用，防止协同表残留失效对象。
+    private void PruneInvalidGenerals()
+    {
+        for (int i = _generals.Count - 1; i >= 0; i--)
+        {
+            var general = _generals[i];
+            if (general != null && GodotObject.IsInstanceValid(general)) continue;
+            _generals.RemoveAt(i);
+            if (general != null)
+            {
+                _roles.Remove(general);
+                _flankSigns.Remove(general);
+                _coverTargets.Remove(general);
+                if (_primary == general) _primary = null;
+                if (_lastHeavyCaster == general) _lastHeavyCaster = null;
+            }
+        }
+        if (_lastHeavyCaster != null && !GodotObject.IsInstanceValid(_lastHeavyCaster)) _lastHeavyCaster = null;
     }
 
     // 返回当前仍在场的敌将数量。
@@ -97,16 +119,16 @@ public sealed class MultiGeneralCoordinator
 
     // 查询处于掩护职责的武将当前正在掩护的残血友将。
     public CharacterActor GetCoverAlly(CharacterActor general)
-        => general != null && _coverTargets.TryGetValue(general, out var ally) && ally != null && !ally.IsDefeated ? ally : null;
+        => general != null && _coverTargets.TryGetValue(general, out var ally) && GodotObject.IsInstanceValid(ally) && !ally.IsDefeated ? ally : null;
 
     // 计算与其他在场友将之间的水平推开分离向量，防止多将站位完全重叠。
     public Vector3 GetSeparation(CharacterActor general)
     {
-        if (general == null || _generals.Count <= 1) return Vector3.Zero;
+        if (!GodotObject.IsInstanceValid(general) || _generals.Count <= 1) return Vector3.Zero;
         Vector3 push = Vector3.Zero;
         foreach (var ally in _generals)
         {
-            if (ally == null || ally == general || ally.IsDefeated) continue;
+            if (!GodotObject.IsInstanceValid(ally) || ally == general || ally.IsDefeated) continue;
             Vector3 diff = general.CombatOrigin - ally.CombatOrigin;
             diff.Y = 0f;
             float dist = diff.Length();
@@ -150,7 +172,7 @@ public sealed class MultiGeneralCoordinator
     {
         _coverTargets.Clear();
         _primary = null;
-        if (player == null || player.IsDefeated) return;
+        if (!GodotObject.IsInstanceValid(player) || player.IsDefeated) return;
 
         float bestScore = float.PositiveInfinity;
         foreach (var general in _generals)
@@ -200,7 +222,7 @@ public sealed class MultiGeneralCoordinator
         float lowestRatio = threshold;
         foreach (var ally in _generals)
         {
-            if (ally == null || ally == protector || ally.IsDefeated) continue;
+            if (!GodotObject.IsInstanceValid(ally) || ally == protector || ally.IsDefeated) continue;
             float ratio = ally.EffectiveMaxHealth > 0f ? ally.Health / ally.EffectiveMaxHealth : D.Unit;
             float dist = protector.CombatOrigin.DistanceTo(ally.CombatOrigin);
             if (ratio <= lowestRatio && dist <= M.CoverAllyMaxDistance)

@@ -8,6 +8,7 @@ namespace LvBuBiography;
 
 public partial class CharacterActor
 {
+    // 对行走动画的摆动脚施加抬脚 IK 并重采样腿部骨骼轨道。
     private void ConfigureWalkKneeLift()
     {
         if (Definition.WalkFootLiftHeight <= 0) return;

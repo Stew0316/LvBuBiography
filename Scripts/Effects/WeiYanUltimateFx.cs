@@ -20,8 +20,12 @@ public partial class WeiYanUltimateFx : Node3D
     private float _clock, _cutBorn = -U.Duration;
     private Vector3 _cutOrigin, _cutForward;
     private bool _sequence;
+    private bool _hasGeometry;
     private int _ghostStage;
-    private record Trail(Vector3 Inner, Vector3 Outer, float Born);
+    private BoxShape3D _waveShape;
+    private PhysicsShapeQueryParameters3D _waveQuery;
+    private readonly Godot.Collections.Array<Rid> _waveExclude = new();
+    private readonly record struct Trail(Vector3 Inner, Vector3 Outer, float Born);
     private sealed class Ghost { public float Born; public StandardMaterial3D Material; public List<MeshInstance3D> Meshes = new(); }
     private sealed class Wave
     {
@@ -32,6 +36,7 @@ public partial class WeiYanUltimateFx : Node3D
         public HashSet<ulong> Hits;
     }
 
+    // 初始化魏延大招特效网格、发光材质与阶段音效节点。
     public override void _Ready()
     {
         TopLevel = true; GlobalTransform = Transform3D.Identity;
@@ -47,16 +52,19 @@ public partial class WeiYanUltimateFx : Node3D
         _chargeSound = GD.Load<AudioStream>(C.ChargeSound); _slashSound = GD.Load<AudioStream>(C.SlashSound); _finishSound = GD.Load<AudioStream>(C.FinishSound);
     }
 
+    // 启动魏延大招蓄力阶段状态并播放蓄力音效。
     public void Begin(CharacterActor actor)
     {
         _sequence = true; _ghostStage = 0; _trail.Clear();
         _sound.Position = actor.GlobalPosition; _sound.Stream = _chargeSound; _sound.Play();
     }
+    // 触发斩击光弧起点并播放普通斩击或终结音效。
     public void Cut(CharacterActor actor, bool finish)
     {
         _cutBorn = _clock; _cutOrigin = actor.GlobalPosition + Vector3.Up * C.WaveHeight; _cutForward = actor.WolfForward;
         _sound.Position = actor.GlobalPosition; _sound.Stream = finish ? _finishSound : _slashSound; _sound.Play();
     }
+    // 发射终结十字刀波并立即刷新特效网格。
     public void LaunchCross(CharacterActor actor, float damage, HashSet<ulong> hits)
     {
         Cut(actor, true);
@@ -65,24 +73,44 @@ public partial class WeiYanUltimateFx : Node3D
             Damage = damage, Hits = new HashSet<ulong>(hits) });
         Draw(actor);
     }
-    public void SetAudioPaused(bool paused) { if (_sound != null) _sound.StreamPaused = paused; }
-    public void CancelAction() { _sequence = false; _trail.Clear(); _sound?.Stop(); }
-    public void Clear()
+    // 退出场景树时释放全部残留的残影网格节点。
+    public override void _ExitTree()
     {
-        CancelAction(); _waves.Clear(); _mesh.ClearSurfaces(); _cutBorn = -U.Duration;
-        foreach (var ghost in _ghosts) foreach (var mesh in ghost.Meshes) mesh.Free();
+        foreach (var ghost in _ghosts)
+            foreach (var mesh in ghost.Meshes)
+                if (GodotObject.IsInstanceValid(mesh)) mesh.QueueFree();
         _ghosts.Clear();
     }
 
+    // 暂停或恢复魏延大招音效。
+    public void SetAudioPaused(bool paused) { if (_sound != null) _sound.StreamPaused = paused; }
+    // 中断大招拖尾与音效但不清除已发射的十字刀波。
+    public void CancelAction() { _sequence = false; _trail.Clear(); _sound?.Stop(); }
+    // 清空大招刀波、拖尾、网格与残影节点。
+    public void Clear()
+    {
+        CancelAction(); _waves.Clear(); _mesh.ClearSurfaces(); _cutBorn = -U.Duration;
+        foreach (var ghost in _ghosts)
+            foreach (var mesh in ghost.Meshes)
+                if (GodotObject.IsInstanceValid(mesh)) mesh.QueueFree();
+        _ghosts.Clear();
+    }
+
+    // 推进大招拖尾、残影淡出与十字刀波飞行（由 CharacterActor 帧末统一 Draw 避免单帧双绘）。
     public void Advance(float delta, CharacterActor actor)
     {
         _clock += delta;
-        _trail.RemoveAll(t => _clock - t.Born > C.TrailLife);
+        for (int i = _trail.Count - 1; i >= 0; i--)
+            if (_clock - _trail[i].Born > C.TrailLife) _trail.RemoveAt(i);
         foreach (var ghost in _ghosts)
             ghost.Material.AlbedoColor = new Color(C.Ink, C.GhostOpacity * Mathf.Max(0, D.Unit - (_clock - ghost.Born) / C.GhostLife));
         for (int i = _ghosts.Count - 1; i >= 0; i--)
             if (_clock - _ghosts[i].Born >= C.GhostLife)
-            { foreach (var mesh in _ghosts[i].Meshes) mesh.Free(); _ghosts.RemoveAt(i); }
+            {
+                foreach (var mesh in _ghosts[i].Meshes)
+                    if (GodotObject.IsInstanceValid(mesh)) mesh.QueueFree();
+                _ghosts.RemoveAt(i);
+            }
         if (_sequence && actor.IsWolfUltimate)
         {
             float t = actor.WolfTime;
@@ -95,11 +123,12 @@ public partial class WeiYanUltimateFx : Node3D
                 if (_trail.Count > C.TrailLimit) _trail.RemoveAt(0);
             }
         }
-        foreach (var wave in _waves) AdvanceWave(wave, delta);
-        _waves.RemoveAll(w => w.Ended && w.Fade >= C.WaveFade);
-        Draw(actor);
+        for (int i = 0; i < _waves.Count; i++) AdvanceWave(_waves[i], delta);
+        for (int i = _waves.Count - 1; i >= 0; i--)
+            if (_waves[i].Ended && _waves[i].Fade >= C.WaveFade) _waves.RemoveAt(i);
     }
 
+    // 烘焙角色当前骨架姿态生成墨色残影节点。
     private void Snapshot(CharacterActor actor)
     {
         if (DisplayServer.GetName() == C.Headless) return;
@@ -117,31 +146,40 @@ public partial class WeiYanUltimateFx : Node3D
         _ghosts.Add(ghost);
     }
 
+    // 沿飞行方向推进单道十字刀波并复用物理盒体检测碰撞。
     private void AdvanceWave(Wave wave, float delta)
     {
         if (wave.Ended) { wave.Fade += delta; return; }
         if (!GodotObject.IsInstanceValid(wave.Source)) { wave.Ended = true; return; }
         float step = Mathf.Min(C.WaveSpeed * delta, C.WaveRange - wave.Travel);
         var basis = Basis.Identity.Rotated(Vector3.Up, Mathf.Atan2(wave.Forward.X, wave.Forward.Z));
-        using var shape = new BoxShape3D { Size = new Vector3(C.WaveWidth, C.WaveBoxHeight, C.WaveDepth) };
-        using var query = new PhysicsShapeQueryParameters3D { Shape = shape, Transform = new Transform3D(basis, wave.Position),
-            CollisionMask = D.GroundLayer, CollideWithBodies = true, CollideWithAreas = false };
+        if (_waveQuery == null)
+        {
+            _waveShape = new BoxShape3D { Size = new Vector3(C.WaveWidth, C.WaveBoxHeight, C.WaveDepth) };
+            _waveQuery = new PhysicsShapeQueryParameters3D { Shape = _waveShape, CollideWithBodies = true, CollideWithAreas = false };
+        }
+        _waveQuery.Transform = new Transform3D(basis, wave.Position);
+        _waveQuery.CollisionMask = D.GroundLayer;
+        _waveQuery.Motion = Vector3.Zero;
+        _waveQuery.Exclude = null;
         var space = GetWorld3D().DirectSpaceState;
-        if (space.IntersectShape(query).Count > 0) { wave.Ended = true; return; }
-        query.Motion = wave.Forward * step;
-        var fractions = space.CastMotion(query);
+        if (space.IntersectShape(_waveQuery).Count > 0) { wave.Ended = true; return; }
+        _waveQuery.Motion = wave.Forward * step;
+        var fractions = space.CastMotion(_waveQuery);
         bool blocked = fractions.Length > 0 && fractions[0] < D.Unit;
         if (blocked) step *= fractions[0];
-        query.Motion = Vector3.Zero; query.CollisionMask = AttackSettings.TargetLayer;
-        query.Exclude = new Godot.Collections.Array<Rid> { wave.Source.GetRid() };
+        _waveQuery.Motion = Vector3.Zero; _waveQuery.CollisionMask = AttackSettings.TargetLayer;
+        _waveExclude.Clear(); _waveExclude.Add(wave.Source.GetRid());
+        _waveQuery.Exclude = _waveExclude;
         int samples = Mathf.Max(1, Mathf.CeilToInt(step / U.TravelSample));
         for (int i = 0; i <= samples; i++)
         {
             Vector3 point = wave.Position + wave.Forward * step * i / samples;
-            query.Transform = new Transform3D(basis, point);
-            foreach (var result in space.IntersectShape(query, AttackSettings.MaxTargets))
+            _waveQuery.Transform = new Transform3D(basis, point);
+            var results = space.IntersectShape(_waveQuery, AttackSettings.MaxTargets);
+            for (int r = 0; r < results.Count; r++)
             {
-                if(result[AttackSettings.ColliderKey].AsGodotObject() is not Node3D collider)continue;
+                if(results[r][AttackSettings.ColliderKey].AsGodotObject() is not Node3D collider)continue;
                 var target=AttackResolver.DamageTarget(collider);
                 if (target is IAttackTarget attackTarget && target!=wave.Source && !wave.Hits.Contains(target.GetInstanceId()) &&
                     AttackResolver.HasClearPath(wave.Source, point - Vector3.Up * C.WaveHeight, target, HitFeedbackSettings.DefaultContactHeight))
@@ -155,6 +193,7 @@ public partial class WeiYanUltimateFx : Node3D
         if (blocked || wave.Travel >= C.WaveRange) wave.Ended = true;
     }
 
+    // 重绘蓄力环、刀刃拖尾、斩击弧光与飞行中的十字刀波。
     public void Draw(CharacterActor actor)
     {
         _mesh.ClearSurfaces();
@@ -203,6 +242,7 @@ public partial class WeiYanUltimateFx : Node3D
         _mesh.SurfaceEnd();
     }
 
+    // 绘制交叉双弧形态的十字刀波几何体。
     private void Cross(Vector3 center, Vector3 forward, float alpha)
     {
         Vector3 side = Vector3.Up.Cross(forward);
@@ -222,6 +262,7 @@ public partial class WeiYanUltimateFx : Node3D
             }
         }
     }
+    // 向大招即时网格追加一个彩色四边形。
     private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
     {
         _mesh.SurfaceSetColor(color);

@@ -15,6 +15,7 @@ public sealed class ReinforcementWave
     public Vector3 SpawnPosition { get; }
     public Vector3 EntryPosition { get; }
     public float SpawnHeading { get; }
+    public ArmySide Side { get; }
     public bool Triggered { get; internal set; }
     public bool Arrived { get; internal set; }
     internal float EntryElapsed { get; set; }
@@ -27,7 +28,8 @@ public sealed class ReinforcementWave
         float threshold,
         Vector3 spawnPosition,
         Vector3 entryPosition,
-        float spawnHeading)
+        float spawnHeading,
+        ArmySide side = ArmySide.Blue)
     {
         General = general;
         WatchGeneral = watchGeneral;
@@ -36,6 +38,7 @@ public sealed class ReinforcementWave
         SpawnPosition = spawnPosition;
         EntryPosition = entryPosition;
         SpawnHeading = spawnHeading;
+        Side = side;
     }
 }
 
@@ -121,13 +124,14 @@ public sealed class ReinforcementDirector
     private bool ShouldTrigger(ReinforcementWave wave)
     {
         if (wave.General == null || !GodotObject.IsInstanceValid(wave.General)) return false;
+        bool validWatch = wave.WatchGeneral != null && GodotObject.IsInstanceValid(wave.WatchGeneral);
         return wave.TriggerKind switch
         {
-            ReinforcementTriggerKind.HealthRatio => wave.WatchGeneral != null &&
+            ReinforcementTriggerKind.HealthRatio => validWatch &&
                 wave.WatchGeneral.EffectiveMaxHealth > 0f &&
                 (wave.WatchGeneral.Health / wave.WatchGeneral.EffectiveMaxHealth) <= wave.Threshold,
             ReinforcementTriggerKind.ElapsedSeconds => BattleElapsed >= wave.Threshold,
-            ReinforcementTriggerKind.OnDefeat => wave.WatchGeneral is { IsDefeated: true },
+            ReinforcementTriggerKind.OnDefeat => validWatch && wave.WatchGeneral.IsDefeated,
             _ => false
         };
     }
@@ -146,7 +150,7 @@ public sealed class ReinforcementDirector
         general.FillArenaRage();
 
         coordinator?.Register(general);
-        battle?.AddGeneral(ArmySide.Blue, general);
+        battle?.AddGeneral(wave.Side, general);
         WaveTriggered?.Invoke(wave);
     }
 
@@ -154,7 +158,7 @@ public sealed class ReinforcementDirector
     private void AdvanceEntry(ReinforcementWave wave, float delta, float rate, float elapsed, CharacterActor player)
     {
         var general = wave.General;
-        if (general == null || general.IsDefeated)
+        if (!GodotObject.IsInstanceValid(general) || general.IsDefeated)
         {
             wave.Arrived = true;
             return;
@@ -166,7 +170,7 @@ public sealed class ReinforcementDirector
         if (reached)
         {
             wave.Arrived = true;
-            if (player != null)
+            if (GodotObject.IsInstanceValid(player))
             {
                 Vector3 toPlayer = player.CombatOrigin - general.CombatOrigin;
                 toPlayer.Y = 0f;

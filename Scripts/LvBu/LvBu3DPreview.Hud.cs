@@ -69,12 +69,16 @@ public partial class LvBu3DPreview
         _debugDrawer?.MoveToFront();
     }
 
-    // 枚举当前场上的敌方武将，供小地图红点显示使用。
-    private IEnumerable<CharacterActor> EnumerateEnemyGenerals()
+    private readonly System.Collections.Generic.List<CharacterActor> _enemyGeneralsScratch = new(3);
+
+    // 复用列表返回当前场上的敌方武将，避免每帧小地图查询产生迭代器堆分配。
+    private System.Collections.Generic.IReadOnlyList<CharacterActor> EnumerateEnemyGenerals()
     {
-        if (_lvBu != null && _lvBu != _actor) yield return _lvBu;
-        if (_weiYan != null && _weiYan != _actor) yield return _weiYan;
-        if (_zhaoYun != null && _zhaoYun != _actor) yield return _zhaoYun;
+        _enemyGeneralsScratch.Clear();
+        if (_lvBu != null && _lvBu != _actor) _enemyGeneralsScratch.Add(_lvBu);
+        if (_weiYan != null && _weiYan != _actor) _enemyGeneralsScratch.Add(_weiYan);
+        if (_zhaoYun != null && _zhaoYun != _actor) _enemyGeneralsScratch.Add(_zhaoYun);
+        return _enemyGeneralsScratch;
     }
 
     // 构建默认收起的「演武场调试台（F8）」，完整保留所有原演武场测试按钮与语言下拉框。
@@ -196,7 +200,7 @@ public partial class LvBu3DPreview
         }
         if (_combatHud == null) return;
         _combatHud.Visible = !_viewSoldiers && !_progressionOpen && !BattleEnded;
-        _combatHud.Advance(elapsed);
+        if (_combatHud.Visible) _combatHud.Advance(elapsed);
     }
 
     // 切换语言后同步刷新端游 HUD 与演武场调试台标题。

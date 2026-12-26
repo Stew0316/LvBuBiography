@@ -14,6 +14,7 @@ public partial class LvBu3DPreview
     private bool _combatAiEnabled = true, _groupOpponent;
     private bool OpponentEnabled => _armyMode ? _armyOpponent : _multiGeneralMode ? _combatAiEnabled : _soldiers != null && !_duel ? _groupOpponent : _combatAiEnabled;
     private Button _aiButton;
+    private StyleBoxFlat _rageFillCache;
 
     // 接入魏延命中和破防反馈，群战开局用 F3 可让他从场边参战。
     private void BuildWeiYan()
@@ -114,8 +115,9 @@ public partial class LvBu3DPreview
             isWeiYan ? (_actor.Rage>=WarGodSettings.MaxRage?Localization.Tr(L.WeiYanUltReady):Localization.Format(L.WeiYanUltRageFormat,_actor.Rage,WarGodSettings.MaxRage)) :
             _actor.IsUltimateActive?Localization.Format(L.WarGodDurationFormat,_actor.UltimateRemaining):
             _actor.Rage>=WarGodSettings.MaxRage?Localization.Tr(L.WarGodReady):Localization.Format(L.WarGodRageFormat,_actor.Rage,WarGodSettings.MaxRage);
-        if(_rageBar.GetThemeStylebox(WarGodSettings.FillStyle) is StyleBoxFlat rageFill)
-            rageFill.BgColor=isZhaoYun?ZhaoYunUltimateSettings.RageColor:isWeiYan?WeiYanUltimateSettings.RageColor:WarGodAuraSettings.Accent;
+        _rageFillCache ??= _rageBar.GetThemeStylebox(WarGodSettings.FillStyle) as StyleBoxFlat;
+        if (_rageFillCache != null)
+            _rageFillCache.BgColor = isZhaoYun ? ZhaoYunUltimateSettings.RageColor : isWeiYan ? WeiYanUltimateSettings.RageColor : WarGodAuraSettings.Accent;
         _rageBar.Value=_actor.IsUltimateActive?_actor.UltimateRemaining/WarGodSettings.Duration*WarGodSettings.MaxRage:_actor.Rage;
         float cooldown=_actor.GetCooldownRemaining(_actor.ActiveSpecialSkillId);
         if(cooldown>0)_thunderButton.Text=Localization.Format(L.BattleCooldownFormat,_thunderButton.Text,cooldown);
