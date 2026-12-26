@@ -21,7 +21,7 @@ public partial class CharacterActor : CharacterBody3D
     public CharacterSkillDefinition ActiveSkill { get; private set; }
     public bool IsActing => ActiveSkill != null;
     public bool IsMoving => !IsActing && !IsDodging && ActualSpeed > D.MovingThreshold;
-    public bool IsRunning => IsMoving && CurrentClip == Definition.RunAnimation;
+    public bool IsRunning => IsMoving && _currentClipName == Definition.RunAnimation;
     public bool IsWalking => IsMoving && !IsRunning;
     public bool IsSprinting { get; private set; }
     private SprintWind _sprintWind;
@@ -42,6 +42,10 @@ public partial class CharacterActor : CharacterBody3D
     public bool BasicAttackQueued => _basicAttackQueued;
 
     private readonly Dictionary<string,string> _clips = new();
+    private readonly Dictionary<StringName,StringName> _clipNameMap = new();
+    private readonly Dictionary<StringName,string> _clipStringByName = new();
+    private readonly Dictionary<string,StringName> _clipKeyByString = new();
+    private StringName _currentClipName = new();
     private readonly Dictionary<string,CharacterSkillDefinition> _skills = new();
     private readonly Dictionary<StringName,MeshInstance3D> _bodyMeshes = new();
     private readonly List<MeshInstance3D> _outfitMeshes = new();
@@ -230,39 +234,44 @@ public partial class CharacterActor : CharacterBody3D
         }
         finally {source.Free();}
     }
-    // 深度优先遍历返回节点及其全部子节点。
-    private static IEnumerable<Node> Descendants(Node node)
-    {
-        yield return node;
-        foreach(Node child in node.GetChildren())foreach(Node found in Descendants(child))yield return found;
-    }
-    // 在动画播放器中解析动作名称并设置循环模式。
+    // 深度优先遍历返回节点及其全部子节点（委托共享节点工具）。
+    private static IEnumerable<Node> Descendants(Node node) => NodeUtils.Descendants(node);
+    // 在动画播放器中解析动作名称并缓存 StringName 映射与循环模式。
     private void ResolveClip(string requested,bool loop)
     {
         if(_clips.ContainsKey(requested))return;
         string key=Animator.GetAnimationList().FirstOrDefault(n=>n.ToString()==requested || n.ToString().EndsWith(D.PathSeparator+requested,StringComparison.Ordinal));
         if(key==null)throw new InvalidOperationException(D.ClipMissing+requested);
+        var requestedName=new StringName(requested);
+        var keyName=new StringName(key);
         _clips[requested]=key;
-        Animator.GetAnimation(key).LoopMode=loop?Animation.LoopModeEnum.Linear:Animation.LoopModeEnum.None;
+        _clipNameMap[requestedName]=keyName;
+        _clipStringByName[requestedName]=requested;
+        _clipKeyByString[requested]=keyName;
+        Animator.GetAnimation(keyName).LoopMode=loop?Animation.LoopModeEnum.Linear:Animation.LoopModeEnum.None;
     }
-    // 切换或重播指定动画片段并立即推进到首帧。
+    // 使用预缓存的 StringName 切换或重播动画片段，避免帧循环内的字符串转换开销。
+    private void Play(StringName clip,bool restart=false)
+    {
+        if(_currentClipName==clip && !restart)return;
+        _currentClipName=clip;
+        CurrentClip=_clipStringByName[clip];
+        if(restart)Animator.Stop();
+        Animator.Play(_clipNameMap[clip],restart?0:Definition.AnimationBlend);Animator.Advance(0);
+    }
+    // 切换或重播指定字符串名称的动画片段并立即推进到首帧。
     private void Play(string clip,bool restart=false)
     {
         if(CurrentClip==clip && !restart)return;
-        CurrentClip=clip;if(restart)Animator.Stop();
-        Animator.Play(_clips[clip],restart?0:Definition.AnimationBlend);Animator.Advance(0);
+        CurrentClip=clip;
+        _currentClipName=new StringName(clip);
+        if(restart)Animator.Stop();
+        Animator.Play(_clipKeyByString[clip],restart?0:Definition.AnimationBlend);Animator.Advance(0);
     }
-    // 复制移动动画并按配置缩放手臂、腿部与骨盆的动作幅度。
+    // 原地按配置缩放角色独立移动动画的手臂、腿部与骨盆动作幅度（动作库已在 _Ready 中深拷贝，无需二次复制）。
     private void ConfigureLocomotionAmplitude(string clip,float armAmplitude,float legAmplitude,float bobAmplitude)
     {
-        // 每个角色独立复制行走动画，也兼容模型内置动作，避免重复放大共享资源。
-        string key=_clips[clip];
-        var walk=(Animation)Animator.GetAnimation(key).Duplicate(true);
-        int separator=key.IndexOf(D.PathSeparator,StringComparison.Ordinal);
-        string library=separator<0?string.Empty:key[..separator];
-        string name=separator<0?key:key[(separator+D.PathSeparator.Length)..];
-        var actions=Animator.GetAnimationLibrary(library);
-        actions.RemoveAnimation(name);actions.AddAnimation(name,walk);
+        var walk=Animator.GetAnimation(_clipKeyByString[clip]);
         for(int track=0;track<walk.GetTrackCount();track++)
         {
             string bone=walk.TrackGetPath(track).GetConcatenatedSubNames();

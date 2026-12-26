@@ -64,7 +64,7 @@ public partial class EnvironmentDirector : Node3D
             _worldEnv = null;
             _sunLight = null;
             _fillLight = null;
-            foreach (var node in FindDescendants(lightingRoot))
+            foreach (var node in NodeUtils.Descendants(lightingRoot))
             {
                 if (_worldEnv == null && node is WorldEnvironment we) _worldEnv = we;
                 else if (node is DirectionalLight3D light)
@@ -321,15 +321,5 @@ public partial class EnvironmentDirector : Node3D
         if (TimeOfDay == TimeOfDayPreset.Night) scale = Mathf.Min(scale, E.NightEnemySightScale);
         if (E.ClassifyElevation(observerPos.Y) == ElevationZone.Valley) scale *= E.ValleyEnemySightScale;
         return scale;
-    }
-
-    // 递归遍历节点子树以定位场景灯光与环境节点。
-    private static IEnumerable<Node> FindDescendants(Node root)
-    {
-        if (root == null) yield break;
-        yield return root;
-        foreach (Node child in root.GetChildren())
-            foreach (Node found in FindDescendants(child))
-                yield return found;
     }
 }

@@ -20,12 +20,7 @@ public partial class BerserkAura : Node3D
         GlobalTransform = Transform3D.Identity;
         _mesh = new ImmediateMesh();
         AddChild(new MeshInstance3D { Mesh = _mesh, MaterialOverride = VfxMeshBuilder.SharedMixMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        _roar = new AudioStreamPlayer3D
-        {
-            Stream = GD.Load<AudioStream>(B.RoarSound), VolumeDb = B.RoarVolumeDb,
-            UnitSize = C.SoundUnitSize, MaxDistance = C.SoundMaxDistance
-        };
-        AddChild(_roar);
+        _roar = AudioUtils.CreateCombatPlayer3D(this, B.RoarSound, B.RoarVolumeDb);
     }
 
     // 激活狂暴状态并播放爆发冲击波与狂暴怒吼音效。
@@ -89,9 +84,7 @@ public partial class BerserkAura : Node3D
     {
         if (_mesh == null) return;
         _mesh.ClearSurfaces();
-        var camera = GetViewport().GetCamera3D();
-        Vector3 right = camera?.GlobalBasis.X ?? Vector3.Right;
-        Vector3 up = camera?.GlobalBasis.Y ?? Vector3.Up;
+        SpatialUtils.GetCameraAxes(this, out Vector3 right, out Vector3 up);
         Vector3 center = actor.GlobalPosition + Vector3.Up * B.GroundLift;
         float beat = HeartbeatPulse();
 
@@ -169,11 +162,7 @@ public partial class BerserkAura : Node3D
         }
     }
 
-    // 向狂暴气场网格写入逐顶点着色的三角形。
+    // 向狂暴气场网格写入逐顶点着色的三角形（委托共享特效网格工具）。
     private void Tri(Vector3 a, Vector3 b, Vector3 c, Color ca, Color cb, Color cc)
-    {
-        _mesh.SurfaceSetColor(ca); _mesh.SurfaceAddVertex(a);
-        _mesh.SurfaceSetColor(cb); _mesh.SurfaceAddVertex(b);
-        _mesh.SurfaceSetColor(cc); _mesh.SurfaceAddVertex(c);
-    }
+        => VfxMeshBuilder.Tri(_mesh, a, b, c, ca, cb, cc);
 }

@@ -12,17 +12,15 @@ public partial class WeiYanGroundCleaveFx : Node3D
     private AudioStream _chargeSound, _impactSound;
     private Vector3 _origin;
     private float _heading, _range, _arc, _age;
-    private bool _active, _struck;
+    private bool _active, _struck, _hasGeometry;
 
     // 初始化魏延裂地斩特效网格与音效节点（复用共享透明材质）。
     public override void _Ready()
     {
         TopLevel = true; GlobalTransform = Transform3D.Identity;
         AddChild(new MeshInstance3D { Mesh = _mesh, MaterialOverride = VfxMeshBuilder.SharedMixMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        _sound = new AudioStreamPlayer3D { UnitSize = HitFeedbackSettings.SoundUnitSize,
-            VolumeDb = HitFeedbackSettings.SoundVolumeDb, MaxDistance = HitFeedbackSettings.SoundMaxDistance };
-        AddChild(_sound);
-        _chargeSound = GD.Load<AudioStream>(C.ChargeSound); _impactSound = GD.Load<AudioStream>(C.ImpactSound);
+        _sound = AudioUtils.CreateCombatPlayer3D(this);
+        _chargeSound = AudioUtils.LoadCached(C.ChargeSound); _impactSound = AudioUtils.LoadCached(C.ImpactSound);
     }
 
     // 启动裂地斩蓄力预警扇区并播放蓄力音效。
@@ -47,15 +45,29 @@ public partial class WeiYanGroundCleaveFx : Node3D
     public void SetAudioPaused(bool paused) { if (_sound != null) _sound.StreamPaused = paused; }
 
     // 中断裂地斩特效并清空网格与音效。
-    public void Cancel() { _active = false; _mesh.ClearSurfaces(); _sound?.Stop(); }
+    public void Cancel() { _active = false; _mesh.ClearSurfaces(); _hasGeometry = false; _sound?.Stop(); }
 
-    // 按蓄力与砸地阶段推进并绘制预警扇区、地裂、烟尘与刀光。
+    // 按蓄力与砸地阶段推进并绘制预警扇区、地裂、烟尘与刀光（空闲时跳过无效清除）。
     public void Advance(float delta, CharacterActor actor)
     {
-        _mesh.ClearSurfaces();
-        if (!_active) return;
-        if (_struck) { _age += delta; if (_age >= C.ImpactLife) { _active = false; return; } }
+        if (!_active)
+        {
+            if (_hasGeometry) { _mesh.ClearSurfaces(); _hasGeometry = false; }
+            return;
+        }
+        if (_struck)
+        {
+            _age += delta;
+            if (_age >= C.ImpactLife)
+            {
+                _active = false;
+                if (_hasGeometry) { _mesh.ClearSurfaces(); _hasGeometry = false; }
+                return;
+            }
+        }
         else if (actor.ActiveSkill?.Id != WeiYanSkillSettings.GroundCleaveId) { Cancel(); return; }
+        _mesh.ClearSurfaces();
+        _hasGeometry = true;
         _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
         if (!_struck)
         {
@@ -130,11 +142,7 @@ public partial class WeiYanGroundCleaveFx : Node3D
         Vector3 side = Vector3.Up.Cross(b - a).Normalized() * width;
         Quad(a - side, a + side, b + side, b - side, color);
     }
-    // 向裂地斩即时网格追加一个彩色四边形。
+    // 向裂地斩即时网格追加一个彩色四边形（委托共享特效网格工具）。
     private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
-    {
-        _mesh.SurfaceSetColor(color);
-        _mesh.SurfaceAddVertex(a); _mesh.SurfaceAddVertex(b); _mesh.SurfaceAddVertex(c);
-        _mesh.SurfaceAddVertex(a); _mesh.SurfaceAddVertex(c); _mesh.SurfaceAddVertex(d);
-    }
+        => VfxMeshBuilder.Quad(_mesh, a, b, c, d, color);
 }

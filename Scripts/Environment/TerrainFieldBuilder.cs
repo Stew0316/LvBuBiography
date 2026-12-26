@@ -57,92 +57,130 @@ public partial class TerrainFieldBuilder : Node3D
         return mat;
     }
 
-    // 生成覆盖远景地平线的连续视觉地形网格，以及与可玩区网格顶点 100% 重合的物理碰撞体。
+    // 构造“可玩区高密度 + 远景裙边低密度”的一维采样坐标序列，保证可玩区顶点与物理高度图严格重合。
+    private static float[] BuildAxisCoords(float visMin, float playMin, float playMax, float visMax, float fineStep, float coarseStep)
+    {
+        var coords = new List<float>();
+        if (visMin < playMin - 0.01f)
+        {
+            for (float v = visMin; v < playMin - 0.01f; v += coarseStep)
+                coords.Add(v);
+        }
+        int playCount = Mathf.Max(1, Mathf.RoundToInt((playMax - playMin) / fineStep));
+        for (int i = 0; i <= playCount; i++)
+            coords.Add(playMin + i * fineStep);
+        float lastPlay = playMin + playCount * fineStep;
+        if (visMax > lastPlay + 0.01f)
+        {
+            for (float v = lastPlay + coarseStep; v < visMax - 0.01f; v += coarseStep)
+                coords.Add(v);
+            coords.Add(visMax);
+        }
+        return coords.ToArray();
+    }
+
+    // 生成覆盖远景地平线的非均匀精度视觉地形网格（AddSurfaceFromArrays 批量提交），以及可玩区 O(1) 原生 HeightMapShape3D 物理碰撞体。
     private void BuildHeightfieldTerrain()
     {
         float step = Mathf.Max(0.25f, _config.TerrainCellSize);
-        int visNx = Mathf.Max(1, Mathf.RoundToInt((_config.VisualMaxX - _config.VisualMinX) / step));
-        int visNz = Mathf.Max(1, Mathf.RoundToInt((_config.VisualMaxZ - _config.VisualMinZ) / step));
+        float skirtStep = step * 4f;
         var visSampler = _config.VisualHeightSampler ?? _config.PlayableHeightSampler;
 
-        var visVerts = new Vector3[visNx + 1, visNz + 1];
-        for (int ix = 0; ix <= visNx; ix++)
+        float[] xs = BuildAxisCoords(_config.VisualMinX, _config.PlayableMinX, _config.PlayableMaxX, _config.VisualMaxX, step, skirtStep);
+        float[] zs = BuildAxisCoords(_config.VisualMinZ, _config.PlayableMinZ, _config.PlayableMaxZ, _config.VisualMaxZ, step, skirtStep);
+        int nx = xs.Length - 1;
+        int nz = zs.Length - 1;
+        int stride = nz + 1;
+        int vertCount = (nx + 1) * stride;
+
+        var verts = new Vector3[vertCount];
+        for (int ix = 0; ix <= nx; ix++)
         {
-            float x = _config.VisualMinX + ix * step;
-            for (int iz = 0; iz <= visNz; iz++)
+            float x = xs[ix];
+            int row = ix * stride;
+            for (int iz = 0; iz <= nz; iz++)
             {
-                float z = _config.VisualMinZ + iz * step;
-                visVerts[ix, iz] = new Vector3(x, visSampler(x, z), z);
+                float z = zs[iz];
+                verts[row + iz] = new Vector3(x, visSampler(x, z), z);
             }
         }
 
-        // 用索引网格构建平滑共享法线的视觉曲面，消除网格折棱。
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
-        for (int ix = 0; ix <= visNx; ix++)
+        var normals = new Vector3[vertCount];
+        for (int ix = 0; ix <= nx; ix++)
         {
-            for (int iz = 0; iz <= visNz; iz++)
+            int row = ix * stride;
+            int prevRow = Mathf.Max(0, ix - 1) * stride;
+            int nextRow = Mathf.Min(nx, ix + 1) * stride;
+            for (int iz = 0; iz <= nz; iz++)
             {
-                Vector3 v = visVerts[ix, iz];
-                Vector3 left = visVerts[Mathf.Max(0, ix - 1), iz];
-                Vector3 right = visVerts[Mathf.Min(visNx, ix + 1), iz];
-                Vector3 back = visVerts[ix, Mathf.Max(0, iz - 1)];
-                Vector3 fwd = visVerts[ix, Mathf.Min(visNz, iz + 1)];
+                Vector3 left = verts[prevRow + iz];
+                Vector3 right = verts[nextRow + iz];
+                Vector3 back = verts[row + Mathf.Max(0, iz - 1)];
+                Vector3 fwd = verts[row + Mathf.Min(nz, iz + 1)];
                 Vector3 normal = (fwd - back).Cross(right - left).Normalized();
                 if (normal.Y < 0f) normal = -normal;
-                st.SetNormal(normal);
-                st.AddVertex(v);
+                normals[row + iz] = normal;
             }
         }
-        int stride = visNz + 1;
-        for (int ix = 0; ix < visNx; ix++)
+
+        var indices = new int[nx * nz * 6];
+        int ii = 0;
+        for (int ix = 0; ix < nx; ix++)
         {
-            for (int iz = 0; iz < visNz; iz++)
+            int row0 = ix * stride;
+            int row1 = (ix + 1) * stride;
+            for (int iz = 0; iz < nz; iz++)
             {
-                int i00 = ix * stride + iz;
-                int i10 = (ix + 1) * stride + iz;
-                int i11 = (ix + 1) * stride + iz + 1;
-                int i01 = ix * stride + iz + 1;
-                st.AddIndex(i00); st.AddIndex(i10); st.AddIndex(i11);
-                st.AddIndex(i00); st.AddIndex(i11); st.AddIndex(i01);
+                int i00 = row0 + iz;
+                int i10 = row1 + iz;
+                int i11 = row1 + iz + 1;
+                int i01 = row0 + iz + 1;
+                indices[ii++] = i00; indices[ii++] = i10; indices[ii++] = i11;
+                indices[ii++] = i00; indices[ii++] = i11; indices[ii++] = i01;
             }
         }
-        ArrayMesh mesh = st.Commit();
+
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = verts;
+        arrays[(int)Mesh.ArrayType.Normal] = normals;
+        arrays[(int)Mesh.ArrayType.Index] = indices;
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         AddChild(new MeshInstance3D { Name = "TerrainSurface", Mesh = mesh, MaterialOverride = _terrainMaterial });
 
-        // 仅针对可玩区构建与视觉顶点重合的轻量凹多边形碰撞体（预采样格点数组，避免每格重复采样 4 次）。
+        // 仅针对可玩区构建原生 O(1) HeightMapShape3D（采用等比 Scale=step 并按 invStep 预缩高度数据，避免非等比缩放告警且与视觉顶点完全重合）。
         int playNx = Mathf.Max(1, Mathf.RoundToInt((_config.PlayableMaxX - _config.PlayableMinX) / step));
         int playNz = Mathf.Max(1, Mathf.RoundToInt((_config.PlayableMaxZ - _config.PlayableMinZ) / step));
+        int mapWidth = playNx + 1;
+        int mapDepth = playNz + 1;
         var playSampler = _config.PlayableHeightSampler;
-        int colStride = playNz + 1;
-        var colVerts = new Vector3[(playNx + 1) * colStride];
-        for (int ix = 0; ix <= playNx; ix++)
+        float invStep = D.Unit / step;
+        var mapData = new float[mapWidth * mapDepth];
+        for (int iz = 0; iz < mapDepth; iz++)
         {
-            float x = _config.PlayableMinX + ix * step;
-            for (int iz = 0; iz <= playNz; iz++)
+            float z = _config.PlayableMinZ + iz * step;
+            int row = iz * mapWidth;
+            for (int ix = 0; ix < mapWidth; ix++)
             {
-                float z = _config.PlayableMinZ + iz * step;
-                colVerts[ix * colStride + iz] = new Vector3(x, playSampler(x, z), z);
+                float x = _config.PlayableMinX + ix * step;
+                mapData[row + ix] = playSampler(x, z) * invStep;
             }
         }
-        var faces = new Vector3[playNx * playNz * 6];
-        int fi = 0;
-        for (int ix = 0; ix < playNx; ix++)
+
+        var heightShape = new HeightMapShape3D
         {
-            int row0 = ix * colStride;
-            int row1 = (ix + 1) * colStride;
-            for (int iz = 0; iz < playNz; iz++)
-            {
-                Vector3 a = colVerts[row0 + iz];
-                Vector3 b = colVerts[row1 + iz];
-                Vector3 c = colVerts[row1 + iz + 1];
-                Vector3 d = colVerts[row0 + iz + 1];
-                faces[fi++] = a; faces[fi++] = b; faces[fi++] = c;
-                faces[fi++] = a; faces[fi++] = c; faces[fi++] = d;
-            }
-        }
+            MapWidth = mapWidth,
+            MapDepth = mapDepth,
+            MapData = mapData
+        };
         var body = new StaticBody3D { Name = "TerrainCollider", CollisionLayer = _config.VisionOccluderLayer, CollisionMask = 0 };
-        body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = faces, BackfaceCollision = false } });
+        body.AddChild(new CollisionShape3D
+        {
+            Position = new Vector3(_config.PlayableMinX + playNx * step * D.Half, 0f, _config.PlayableMinZ + playNz * step * D.Half),
+            Scale = new Vector3(step, step, step),
+            Shape = heightShape
+        });
         AddChild(body);
     }
 
@@ -247,6 +285,7 @@ public partial class TerrainFieldBuilder : Node3D
             }
         }
         st.GenerateNormals();
+        st.Index();
         return st.Commit();
     }
 
@@ -435,6 +474,7 @@ public partial class TerrainFieldBuilder : Node3D
             st.AddVertex(shoulder[i]); st.AddVertex(shoulder[next]); st.AddVertex(apex);
         }
         st.GenerateNormals();
+        st.Index();
         return st.Commit();
     }
 
@@ -574,6 +614,7 @@ public partial class TerrainFieldBuilder : Node3D
             }
         }
         st.GenerateNormals();
+        st.Index();
         return st.Commit();
     }
 

@@ -36,16 +36,10 @@ public partial class GuardClashFx : Node3D
             MaterialOverride = VfxMeshBuilder.SharedMixMaterial,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         });
-        _sound = new AudioStreamPlayer3D
-        {
-            UnitSize = C.SoundUnitSize,
-            MaxDistance = C.SoundMaxDistance,
-            MaxPolyphony = C.SoundPolyphony
-        };
-        AddChild(_sound);
-        _blockSound = GD.Load<AudioStream>(G.BlockSound);
-        _parrySound = GD.Load<AudioStream>(G.ParrySound);
-        _clashSound = GD.Load<AudioStream>(G.ClashSound);
+        _sound = AudioUtils.CreateCombatPlayer3D(this, maxPolyphony: C.SoundPolyphony);
+        _blockSound = AudioUtils.LoadCached(G.BlockSound);
+        _parrySound = AudioUtils.LoadCached(G.ParrySound);
+        _clashSound = AudioUtils.LoadCached(G.ClashSound);
     }
 
     // 随演武场暂停冻结金属碰撞音效。
@@ -101,9 +95,7 @@ public partial class GuardClashFx : Node3D
     {
         _mesh.ClearSurfaces();
         if (_events.Count == 0) return;
-        var camera = GetViewport().GetCamera3D();
-        Vector3 right = camera?.GlobalBasis.X ?? Vector3.Right;
-        Vector3 up = camera?.GlobalBasis.Y ?? Vector3.Up;
+        SpatialUtils.GetCameraAxes(this, out Vector3 right, out Vector3 up);
         _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
 
         foreach (var e in _events)
@@ -193,11 +185,7 @@ public partial class GuardClashFx : Node3D
             origin + dir * halfLen + perp, origin + dir * halfLen - perp, color);
     }
 
-    // 向金属特效网格写入双三角形四边形。
+    // 向金属特效网格写入双三角形四边形（委托共享特效网格工具）。
     private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
-    {
-        _mesh.SurfaceSetColor(color);
-        _mesh.SurfaceAddVertex(a); _mesh.SurfaceAddVertex(b); _mesh.SurfaceAddVertex(c);
-        _mesh.SurfaceAddVertex(a); _mesh.SurfaceAddVertex(c); _mesh.SurfaceAddVertex(d);
-    }
+        => VfxMeshBuilder.Quad(_mesh, a, b, c, d, color);
 }

@@ -9,23 +9,50 @@ namespace LvBuBiography;
 // 参考 effect 中的火焰、冰霜与水体色阶（water/_lib.js, ripples.js, splash.js, bubbles.js）。人物部件共享世界空间进度，不改原始材质。
 internal sealed class DefeatDissolve
 {
+    private static Shader _dissolveShader, _flameShader, _waterPoolShader;
+    private static ArrayMesh _sharedDiamondMesh;
     private readonly List<(MeshInstance3D Mesh, int Index, Material Original)> _surfaces = new();
     private readonly Dictionary<Material, ShaderMaterial> _shaders = new();
     private readonly DefeatStyle _style;
     private ShaderMaterial _fire, _waterPool;
     private OmniLight3D _glow;
-    private readonly ImmediateMesh _mesh = new();
     private readonly MeshInstance3D _particles;
+    private readonly MultiMesh _flakeMultiMesh;
+    private readonly float[] _flakeBuffer = new float[C.Flakes * 2 * MultiMeshUtils.TransformColorStride];
     private readonly record struct Particle(float Born, Vector3 Origin, Vector3 Drift, float Size, bool Bright, float Phase);
     private readonly Particle[] _seeds = new Particle[C.Flakes];
 
-    // 克隆显示所需的颜色和纹理，按武将战败风格（冰霜/火焰/化水）初始化着色器与伴随特效。
+    // 预加载战败消融着色器与共享菱形粒子网格，消除首次击倒武将时的磁盘与编译卡顿。
+    internal static void PreloadAssets()
+    {
+        _dissolveShader ??= GD.Load<Shader>(C.ShaderPath);
+        _flameShader ??= GD.Load<Shader>(C.FlameShader);
+        _waterPoolShader ??= GD.Load<Shader>(C.WaterPoolShader);
+        _sharedDiamondMesh ??= BuildDiamondMesh();
+    }
+
+    // 构建单位尺寸 XY 平面菱形粒子网格，供 MultiMesh 实例批量复用。
+    private static ArrayMesh BuildDiamondMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        st.AddVertex(new Vector3(D.Unit, 0f, 0f));
+        st.AddVertex(new Vector3(0f, D.Unit, 0f));
+        st.AddVertex(new Vector3(-D.Unit, 0f, 0f));
+        st.AddVertex(new Vector3(-D.Unit, 0f, 0f));
+        st.AddVertex(new Vector3(0f, -D.Unit, 0f));
+        st.AddVertex(new Vector3(D.Unit, 0f, 0f));
+        return st.Commit();
+    }
+
+    // 克隆显示所需的颜色和纹理，按武将战败风格（冰霜/火焰/化水）初始化着色器与批量 GPU 粒子特效。
     internal DefeatDissolve(CharacterActor actor)
     {
+        PreloadAssets();
         _style = actor.Definition.Defeat;
         Vector3 center = actor.IsMounted ? actor.SeatedPelvis : actor.CombatOrigin;
         Vector3 forward = Vector3.Back.Rotated(Vector3.Up, actor.Heading);
-        var shader = GD.Load<Shader>(C.ShaderPath);
+        var shader = _dissolveShader;
         var parts = actor.BodyMeshes.Values.Concat(actor.OutfitMeshes).Concat(actor.HeadgearMeshes).Concat(actor.WeaponMeshes);
         foreach (var mesh in parts)
         {
@@ -66,17 +93,23 @@ internal sealed class DefeatDissolve
         _particles = new MeshInstance3D
         {
             Name = particleNodeName,
-            Mesh = _mesh,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            MaterialOverride = new StandardMaterial3D
-            {
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                VertexColorUseAsAlbedo = true,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-                CullMode = BaseMaterial3D.CullModeEnum.Disabled
-            }
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         };
+        _flakeMultiMesh = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseColors = true,
+            Mesh = _sharedDiamondMesh,
+            InstanceCount = C.Flakes * 2,
+            VisibleInstanceCount = 0
+        };
+        _particles.AddChild(new MultiMeshInstance3D
+        {
+            Multimesh = _flakeMultiMesh,
+            MaterialOverride = VfxMeshBuilder.SharedAddMaterial,
+            ExtraCullMargin = C.FireRange,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        });
         actor.AddChild(_particles);
         _particles.GlobalPosition = center;
         SeedParticles(forward);
@@ -87,7 +120,7 @@ internal sealed class DefeatDissolve
     // 沿倒地身体铺设多簇火舌，同批绘制，随燃烧边界逐步熄灭。
     private void CreateFire(Vector3 forward)
     {
-        _fire = new ShaderMaterial { Shader = GD.Load<Shader>(C.FlameShader) };
+        _fire = new ShaderMaterial { Shader = _flameShader };
         var flames = new MultiMesh
         {
             TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
@@ -127,7 +160,7 @@ internal sealed class DefeatDissolve
     // 在化水倒地身体下方铺设地面涟漪水洼与清冷焦散水光（参考 effect/src/fx/water/ripples.js）。
     private void CreateWaterPool(Vector3 forward)
     {
-        _waterPool = new ShaderMaterial { Shader = GD.Load<Shader>(C.WaterPoolShader) };
+        _waterPool = new ShaderMaterial { Shader = _waterPoolShader };
         var quad = new QuadMesh
         {
             Size = new Vector2(C.WaterPoolWidth, C.WaterPoolLength),
@@ -197,76 +230,70 @@ internal sealed class DefeatDissolve
             float intensity = Mathf.SmoothStep(0, C.LightIn, progress) * fadeOut;
             _glow.LightEnergy = C.WaterLightEnergy * intensity * (D.Unit + C.WaterLightPulse * Mathf.Sin(time * C.WaterLightRate));
         }
-        _mesh.ClearSurfaces();
         var camera = _particles.GetViewport().GetCamera3D();
         if (camera == null) return;
         var axes = camera.GlobalBasis;
-        bool drawing = false;
-        foreach (var seed in _seeds)
+        Vector3 zAxis = axes.Z;
+        int count = 0;
+        for (int i = 0; i < _seeds.Length; i++)
         {
+            var seed = _seeds[i];
             float t = (time - seed.Born) / C.ParticleLife;
             if (t <= 0 || t >= D.Unit) continue;
-            if (!drawing) { _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles); drawing = true; }
             float size = seed.Size * Mathf.Sin(Mathf.Pi * t);
             if (_style == DefeatStyle.Flame)
             {
                 var position = seed.Origin + seed.Drift * t - Vector3.Up * (C.SinkDepth * t * t) + Vector3.Up * seed.Drift.Y * t * (C.SparkRise - D.Unit);
-                _mesh.SurfaceSetColor(new Color(seed.Bright ? C.Spark : C.Coal, D.Unit - t * t));
-                Diamond(position, axes.X * size * C.SparkThickness, axes.Y * size * C.SparkLength);
+                WriteDiamond(ref count, position, axes.X * (size * C.SparkThickness), axes.Y * (size * C.SparkLength), zAxis,
+                    new Color(seed.Bright ? C.Spark : C.Coal, D.Unit - t * t));
                 continue;
             }
             if (_style == DefeatStyle.Water)
             {
-                DrawWaterParticle(seed, t, time, size, axes);
+                WriteWaterParticle(ref count, seed, t, time, size, axes, zAxis);
                 continue;
             }
             var frostPos = seed.Origin + seed.Drift * t - Vector3.Up * (C.SinkDepth * t * t);
-            _mesh.SurfaceSetColor(new Color(seed.Bright ? C.Snow : C.Ice, D.Unit - t * t));
+            Color frostColor = new(seed.Bright ? C.Snow : C.Ice, D.Unit - t * t);
             if (seed.Bright)
             {
-                Diamond(frostPos, axes.X * size * C.SparkWidth, axes.Y * size * C.SparkScale);
-                Diamond(frostPos, axes.X * size * C.SparkScale, axes.Y * size * C.SparkWidth);
+                WriteDiamond(ref count, frostPos, axes.X * (size * C.SparkWidth), axes.Y * (size * C.SparkScale), zAxis, frostColor);
+                WriteDiamond(ref count, frostPos, axes.X * (size * C.SparkScale), axes.Y * (size * C.SparkWidth), zAxis, frostColor);
             }
-            else Diamond(frostPos, axes.X * size, axes.Y * size);
+            else WriteDiamond(ref count, frostPos, axes.X * size, axes.Y * size, zAxis, frostColor);
         }
-        if (drawing) _mesh.SurfaceEnd();
+        _flakeMultiMesh.VisibleInstanceCount = count;
+        if (count > 0) _flakeMultiMesh.Buffer = _flakeBuffer;
     }
 
-    // 绘制化水风格的摇曳升腾水泡（bubbles.js）与抛物线落水水珠（splash.js）。
-    private void DrawWaterParticle(Particle seed, float t, float time, float size, Basis axes)
+    // 写入化水风格的摇曳升腾水泡与抛物线落水水珠到 MultiMesh 缓冲区。
+    private void WriteWaterParticle(ref int count, Particle seed, float t, float time, float size, Basis axes, Vector3 zAxis)
     {
         float alpha = D.Unit - t * t;
         if (seed.Bright)
         {
-            // 晶莹升腾水泡：缓慢上升并随正弦轻微左右摇曳，带左上角白色折射高光点。
             float sway = Mathf.Sin(time * C.BubbleSwayFreq + seed.Phase) * C.BubbleSwayAmp * t;
             Vector3 pos = seed.Origin + axes.X * sway + Vector3.Up * (seed.Drift.Y * C.BubbleRiseScale * t);
             float r = size * C.BubbleSizeScale;
-            _mesh.SurfaceSetColor(new Color(C.WaterBright, alpha * D.Half));
-            Diamond(pos, axes.X * r, axes.Y * r);
-            _mesh.SurfaceSetColor(new Color(C.WaterFoam, alpha));
+            WriteDiamond(ref count, pos, axes.X * r, axes.Y * r, zAxis, new Color(C.WaterBright, alpha * D.Half));
             Vector3 glint = pos + (-axes.X + axes.Y) * (r * C.BubbleHighlightScale);
-            Diamond(glint, axes.X * (r * C.BubbleHighlightScale), axes.Y * (r * C.BubbleHighlightScale));
+            float hr = r * C.BubbleHighlightScale;
+            WriteDiamond(ref count, glint, axes.X * hr, axes.Y * hr, zAxis, new Color(C.WaterFoam, alpha));
             return;
         }
-        // 飞溅落水水珠：先向上跃出再在重力作用下落向水面，沿运动方向轻微拉长。
         Vector3 dropPos = seed.Origin + new Vector3(seed.Drift.X * t, C.DropletArcLift * t - C.DropletGravity * t * t, seed.Drift.Z * t);
         if (dropPos.Y < C.WaterPoolHeight) dropPos.Y = C.WaterPoolHeight;
-        _mesh.SurfaceSetColor(new Color(C.WaterDeep.Lerp(C.WaterBright, D.Unit - t), alpha));
-        Diamond(dropPos, axes.X * (size * C.DropletWidthScale), axes.Y * (size * C.DropletTailStretch));
-        _mesh.SurfaceSetColor(new Color(C.WaterFoam, alpha * D.Half));
-        Diamond(dropPos + axes.Y * (size * C.DropletWidthScale), axes.X * (size * C.BubbleHighlightScale), axes.Y * (size * C.BubbleHighlightScale));
+        WriteDiamond(ref count, dropPos, axes.X * (size * C.DropletWidthScale), axes.Y * (size * C.DropletTailStretch), zAxis,
+            new Color(C.WaterDeep.Lerp(C.WaterBright, D.Unit - t), alpha));
+        WriteDiamond(ref count, dropPos + axes.Y * (size * C.DropletWidthScale), axes.X * (size * C.BubbleHighlightScale),
+            axes.Y * (size * C.BubbleHighlightScale), zAxis, new Color(C.WaterFoam, alpha * D.Half));
     }
 
-    // 绘制始终面向镜头的菱形粒子面片。
-    private void Diamond(Vector3 p, Vector3 x, Vector3 y)
+    // 将单个朝向镜头的菱形实例矩阵与颜色写入连续 MultiMesh 浮点缓冲区（委托共享缓冲工具）。
+    private void WriteDiamond(ref int count, Vector3 p, Vector3 x, Vector3 y, Vector3 z, Color color)
     {
-        _mesh.SurfaceAddVertex(p + x);
-        _mesh.SurfaceAddVertex(p + y);
-        _mesh.SurfaceAddVertex(p - x);
-        _mesh.SurfaceAddVertex(p - x);
-        _mesh.SurfaceAddVertex(p - y);
-        _mesh.SurfaceAddVertex(p + x);
+        if (count >= C.Flakes * 2) return;
+        MultiMeshUtils.WriteTransformColor(_flakeBuffer, count++, x, y, z, p, color);
     }
 
     // 还原受影响的网格，并移除粒子、火焰、水洼和光源。

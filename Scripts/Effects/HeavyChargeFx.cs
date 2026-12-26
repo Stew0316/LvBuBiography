@@ -12,6 +12,7 @@ public partial class HeavyChargeFx : Node3D
     private AudioStreamPlayer3D _chargeSound, _readySound;
     private float _clock, _readyFlashAge = H.ReadyFlashLife;
     private Vector3 _readyOrigin;
+    private bool _hasGeometry;
 
     // 初始化透明混合金焰材质与蓄力/满蓄独立音效通道（复用共享材质）。
     public override void _Ready()
@@ -24,23 +25,8 @@ public partial class HeavyChargeFx : Node3D
             MaterialOverride = VfxMeshBuilder.SharedMixMaterial,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         });
-        _chargeSound = new AudioStreamPlayer3D
-        {
-            Stream = GD.Load<AudioStream>(H.ChargeSound),
-            VolumeDb = H.ChargeVolumeDb,
-            UnitSize = C.SoundUnitSize,
-            MaxDistance = C.SoundMaxDistance
-        };
-        _readySound = new AudioStreamPlayer3D
-        {
-            Stream = GD.Load<AudioStream>(H.ReadySound),
-            VolumeDb = H.ReadyVolumeDb,
-            PitchScale = H.ReadyPitchScale,
-            UnitSize = C.SoundUnitSize,
-            MaxDistance = C.SoundMaxDistance
-        };
-        AddChild(_chargeSound);
-        AddChild(_readySound);
+        _chargeSound = AudioUtils.CreateCombatPlayer3D(this, H.ChargeSound, H.ChargeVolumeDb);
+        _readySound = AudioUtils.CreateCombatPlayer3D(this, H.ReadySound, H.ReadyVolumeDb, H.ReadyPitchScale);
     }
 
     // 开始重击蓄力并播放聚能音效。
@@ -69,6 +55,7 @@ public partial class HeavyChargeFx : Node3D
         _chargeSound?.Stop();
         _readySound?.Stop();
         _mesh.ClearSurfaces();
+        _hasGeometry = false;
     }
 
     // 随演武场暂停同步冻结蓄力与满蓄音效。
@@ -78,20 +65,23 @@ public partial class HeavyChargeFx : Node3D
         if (_readySound != null) _readySound.StreamPaused = paused;
     }
 
-    // 按战斗时钟更新蓄力聚能环、戟尖流光与满蓄爆发闪光。
+    // 按战斗时钟更新蓄力聚能环、戟尖流光与满蓄爆发闪光（空闲时跳过无效清除）。
     internal void Advance(float elapsed, CharacterActor actor)
     {
         _clock += elapsed;
         if (_readyFlashAge < H.ReadyFlashLife) _readyFlashAge += elapsed;
-        _mesh.ClearSurfaces();
 
         bool charging = actor.IsChargingHeavy && !actor.IsDefeated;
         bool flashing = _readyFlashAge < H.ReadyFlashLife;
-        if (!charging && !flashing) return;
+        if (!charging && !flashing)
+        {
+            if (_hasGeometry) { _mesh.ClearSurfaces(); _hasGeometry = false; }
+            return;
+        }
+        _mesh.ClearSurfaces();
+        _hasGeometry = true;
 
-        var camera = GetViewport().GetCamera3D();
-        Vector3 right = camera?.GlobalBasis.X ?? Vector3.Right;
-        Vector3 up = camera?.GlobalBasis.Y ?? Vector3.Up;
+        SpatialUtils.GetCameraAxes(this, out Vector3 right, out Vector3 up);
         _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
 
         if (charging)
@@ -148,37 +138,15 @@ public partial class HeavyChargeFx : Node3D
         _mesh.SurfaceEnd();
     }
 
-    // 绘制脚下水平聚能环。
+    // 绘制脚下水平聚能环（委托共享特效网格工具）。
     private void DrawRing(Vector3 center, float radius, float width, Color color)
-    {
-        for (int i = 0; i < H.RingSegments; i++)
-        {
-            float a0 = i * Mathf.Tau / H.RingSegments;
-            float a1 = (i + 1) * Mathf.Tau / H.RingSegments;
-            Vector3 d0 = new(Mathf.Cos(a0), 0f, Mathf.Sin(a0));
-            Vector3 d1 = new(Mathf.Cos(a1), 0f, Mathf.Sin(a1));
-            Quad(center + d0 * radius, center + d0 * (radius + width), center + d1 * (radius + width), center + d1 * radius, color);
-        }
-    }
+        => VfxMeshBuilder.HorizontalRing(_mesh, center, radius, width, H.RingSegments, color);
 
-    // 绘制面向镜头的满蓄爆发金环。
+    // 绘制面向镜头的满蓄爆发金环（委托共享特效网格工具）。
     private void DrawCameraRing(Vector3 center, Vector3 right, Vector3 up, float radius, float width, Color color)
-    {
-        for (int i = 0; i < H.RingSegments; i++)
-        {
-            float a0 = i * Mathf.Tau / H.RingSegments;
-            float a1 = (i + 1) * Mathf.Tau / H.RingSegments;
-            Vector3 d0 = right * Mathf.Cos(a0) + up * Mathf.Sin(a0);
-            Vector3 d1 = right * Mathf.Cos(a1) + up * Mathf.Sin(a1);
-            Quad(center + d0 * radius, center + d0 * (radius + width), center + d1 * (radius + width), center + d1 * radius, color);
-        }
-    }
+        => VfxMeshBuilder.CameraRing(_mesh, center, right, up, radius, width, H.RingSegments, color);
 
-    // 向蓄力特效网格写入双三角形四边形。
+    // 向蓄力特效网格写入双三角形四边形（委托共享特效网格工具）。
     private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
-    {
-        _mesh.SurfaceSetColor(color);
-        _mesh.SurfaceAddVertex(a); _mesh.SurfaceAddVertex(b); _mesh.SurfaceAddVertex(c);
-        _mesh.SurfaceAddVertex(a); _mesh.SurfaceAddVertex(c); _mesh.SurfaceAddVertex(d);
-    }
+        => VfxMeshBuilder.Quad(_mesh, a, b, c, d, color);
 }

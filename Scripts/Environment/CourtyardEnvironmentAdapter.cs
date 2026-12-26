@@ -20,15 +20,15 @@ public static class CourtyardEnvironmentAdapter
 
         if (courtyardStage != null)
         {
-            foreach (var mm in FindDescendants(courtyardStage).OfType<MultiMeshInstance3D>())
+            foreach (var mm in NodeUtils.Descendants(courtyardStage).OfType<MultiMeshInstance3D>())
             {
                 if (mm.Multimesh?.Mesh is BoxMesh)
                     pavingNodes.Add(mm);
             }
-            outerGroundMesh = FindDescendants(courtyardStage).OfType<MeshInstance3D>()
+            outerGroundMesh = NodeUtils.Descendants(courtyardStage).OfType<MeshInstance3D>()
                 .FirstOrDefault(m => m.Mesh is BoxMesh b && b.Size.X > 60f);
             origOuterMat = outerGroundMesh?.MaterialOverride;
-            var innerGroundMesh = FindDescendants(courtyardStage).OfType<MeshInstance3D>()
+            var innerGroundMesh = NodeUtils.Descendants(courtyardStage).OfType<MeshInstance3D>()
                 .FirstOrDefault(m => m.Mesh is BoxMesh b && b.Size.X > 30f && b.Size.X < 40f && b.Size.Z > 22f);
             if (innerGroundMesh != null) swapGroundMeshes.Add(innerGroundMesh);
             if (outerGroundMesh != null) swapGroundMeshes.Add(outerGroundMesh);
@@ -209,15 +209,5 @@ public static class CourtyardEnvironmentAdapter
             body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(widthX, heightY, segLen) } });
             parent.AddChild(body);
         }
-    }
-
-    // 递归遍历节点子树以定位演武院地面与铺石节点。
-    private static IEnumerable<Node> FindDescendants(Node root)
-    {
-        if (root == null) yield break;
-        yield return root;
-        foreach (Node child in root.GetChildren())
-            foreach (Node found in FindDescendants(child))
-                yield return found;
     }
 }

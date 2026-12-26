@@ -35,10 +35,12 @@ public partial class CharacterHitFeedback : Node3D
         _flashMaterial.SetShaderParameter(C.ColorParameter, C.FlashColor);
         _flashMaterial.SetShaderParameter(C.ExpansionParameter, C.FlashExpansion);
         AddChild(new MeshInstance3D { Mesh = _mesh, MaterialOverride = VfxMeshBuilder.SharedAddMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        _sound = new AudioStreamPlayer3D { VolumeDb = C.SoundVolumeDb, UnitSize = C.SoundUnitSize,
-            MaxDistance = C.SoundMaxDistance, MaxPolyphony = C.SoundPolyphony };
-        AddChild(_sound);
-        _lightSound = GD.Load<AudioStream>(C.LightSound); _heavySound = GD.Load<AudioStream>(C.HeavySound);
+        _sound = AudioUtils.CreateCombatPlayer3D(this, maxPolyphony: C.SoundPolyphony);
+        _lightSound = AudioUtils.LoadCached(C.LightSound); _heavySound = AudioUtils.LoadCached(C.HeavySound);
+        PreloadArmorAudio();
+        PreloadGrievousAudio();
+        PreloadPostureAudio();
+        DefeatDissolve.PreloadAssets();
         foreach (string bone in C.RecoilBones)
         { _spine = Actor.Skeleton.FindBone(bone); if (_spine >= 0) break; }
         RebuildShells();
@@ -193,8 +195,7 @@ public partial class CharacterHitFeedback : Node3D
         }
         _mesh.ClearSurfaces();
         _hasBurstGeometry = true;
-        var camera = GetViewport().GetCamera3D();
-        Vector3 right = camera?.GlobalBasis.X ?? Vector3.Right, up = camera?.GlobalBasis.Y ?? Vector3.Up;
+        SpatialUtils.GetCameraAxes(this, out Vector3 right, out Vector3 up);
         _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
         foreach (var burst in _bursts)
         {
@@ -213,11 +214,7 @@ public partial class CharacterHitFeedback : Node3D
         _mesh.SurfaceEnd();
     }
 
-    // 向受击火花即时网格追加一个彩色四边形。
+    // 向受击火花即时网格追加一个彩色四边形（委托共享特效网格工具）。
     private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
-    {
-        _mesh.SurfaceSetColor(color);
-        _mesh.SurfaceAddVertex(a); _mesh.SurfaceAddVertex(b); _mesh.SurfaceAddVertex(c);
-        _mesh.SurfaceAddVertex(a); _mesh.SurfaceAddVertex(c); _mesh.SurfaceAddVertex(d);
-    }
+        => VfxMeshBuilder.Quad(_mesh, a, b, c, d, color);
 }

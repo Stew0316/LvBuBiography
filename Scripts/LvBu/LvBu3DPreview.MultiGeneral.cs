@@ -13,9 +13,8 @@ public partial class LvBu3DPreview
     private readonly ReinforcementDirector _reinforcements = new();
     private readonly WeiYanCombatAi _zhaoYunAi = new();
     private Button _multiGeneralButton;
-    private PanelContainer _reinforcementBanner;
-    private Label _reinforcementTitle, _reinforcementSub;
-    private float _bannerTimer;
+    private EventBannerWidget _reinforcementBanner;
+    private Label _reinforcementTitle => _reinforcementBanner?.TitleLabel;
     private string _bannerGeneralName = string.Empty;
 
     public bool MultiGeneralMode => _multiGeneralMode;
@@ -23,58 +22,23 @@ public partial class LvBu3DPreview
     public ReinforcementDirector Reinforcements => _reinforcements;
     public WeiYanCombatAi ZhaoYunAi => _zhaoYunAi;
 
-    // 构建多将增援模式切换按钮与顶中部敌将增援入场横幅。
+    // 构建多将增援模式切换按钮与顶中部通用事件横幅组件。
     private void BuildMultiGeneralHud(Control root, HBoxContainer buttons)
     {
         if (_weiYan == null || _zhaoYun == null) return;
         _multiGeneralButton = AddButton(buttons, Localization.Tr(L.MultiGeneralEnter), ToggleMultiGeneralMode);
 
-        _reinforcementBanner = new PanelContainer
-        {
-            Name = M.BannerNodeName,
-            Visible = false,
-            MouseFilter = Control.MouseFilterEnum.Ignore
-        };
+        _reinforcementBanner = new EventBannerWidget { Name = M.BannerNodeName };
         root.AddChild(_reinforcementBanner);
         _reinforcementBanner.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop);
         _reinforcementBanner.OffsetLeft = -M.BannerWidth * D.Half;
         _reinforcementBanner.OffsetRight = M.BannerWidth * D.Half;
         _reinforcementBanner.OffsetTop = M.BannerTopOffset;
         _reinforcementBanner.OffsetBottom = M.BannerTopOffset + M.BannerHeight;
-        _reinforcementBanner.AddThemeStyleboxOverride(C.PanelStyle, new StyleBoxFlat
-        {
-            BgColor = M.BannerBg,
-            BorderColor = M.BannerBorderColor,
-            BorderWidthTop = M.BannerBorder,
-            BorderWidthBottom = M.BannerBorder,
-            ContentMarginLeft = M.BannerPadX,
-            ContentMarginRight = M.BannerPadX,
-            ContentMarginTop = M.BannerPadY,
-            ContentMarginBottom = M.BannerPadY,
-            CornerRadiusTopLeft = C.Corner,
-            CornerRadiusTopRight = C.Corner,
-            CornerRadiusBottomLeft = C.Corner,
-            CornerRadiusBottomRight = C.Corner
-        });
-
-        var box = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
-        box.AddThemeConstantOverride(C.Separation, C.RowGap);
-        _reinforcementBanner.AddChild(box);
-
-        _reinforcementTitle = new Label
-        {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Theme = ChineseTheme(M.BannerTitleFont),
-            Modulate = M.BannerTitleColor
-        };
-        _reinforcementSub = new Label
-        {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Theme = ChineseTheme(M.BannerSubFont),
-            Modulate = M.BannerSubColor
-        };
-        box.AddChild(_reinforcementTitle);
-        box.AddChild(_reinforcementSub);
+        var style = UiStyleUtils.CreatePanelBox(M.BannerBg, M.BannerBorderColor, 0, M.BannerPadX, M.BannerPadY, C.Corner);
+        style.BorderWidthTop = M.BannerBorder;
+        style.BorderWidthBottom = M.BannerBorder;
+        _reinforcementBanner.ConfigureStyle(style, M.BannerTitleFont, M.BannerTitleColor, M.BannerSubFont, M.BannerSubColor, C.RowGap);
 
         _reinforcements.WaveTriggered += OnReinforcementWaveTriggered;
     }
@@ -103,9 +67,8 @@ public partial class LvBu3DPreview
         _reinforcements.Clear();
         _zhaoYunAi.Reset();
         _weiYanAi.Reset();
-        _bannerTimer = 0f;
         _bannerGeneralName = string.Empty;
-        if (_reinforcementBanner != null) _reinforcementBanner.Visible = false;
+        _reinforcementBanner?.HideImmediately();
         if (_multiGeneralButton != null)
             _multiGeneralButton.Text = Localization.Tr(_multiGeneralMode ? L.MultiGeneralLeave : L.MultiGeneralEnter);
         if (!_multiGeneralMode || _weiYan == null || _zhaoYun == null) return;
@@ -139,13 +102,11 @@ public partial class LvBu3DPreview
     private void OnReinforcementWaveTriggered(ReinforcementWave wave)
     {
         _bannerGeneralName = wave.General?.Definition?.DisplayName ?? string.Empty;
-        _bannerTimer = M.BannerDuration;
-        RefreshReinforcementBannerText();
-        if (_reinforcementBanner != null)
-        {
-            _reinforcementBanner.Visible = true;
-            _reinforcementBanner.Modulate = new Color(Colors.White, 0f);
-        }
+        _reinforcementBanner?.ShowLocalized(
+            () => (Localization.Format(L.MultiGeneralReinforceTitle, Localization.TrText(_bannerGeneralName)), Localization.Tr(L.MultiGeneralReinforceSub)),
+            M.BannerDuration,
+            M.BannerFadeIn,
+            M.BannerFadeOut);
         TriggerCombatKick(M.ReinforcementCameraKick);
     }
 
@@ -173,39 +134,15 @@ public partial class LvBu3DPreview
         return true;
     }
 
-    // 推进增援入场横幅的淡入淡出动画，计时归零后自动隐藏。
-    private void AdvanceReinforcementBanner(float elapsed)
-    {
-        if (_reinforcementBanner == null || _bannerTimer <= 0f) return;
-        _bannerTimer = Mathf.Max(0f, _bannerTimer - elapsed);
-        if (_bannerTimer <= 0f)
-        {
-            _reinforcementBanner.Visible = false;
-            return;
-        }
-        float age = M.BannerDuration - _bannerTimer;
-        float alpha = age < M.BannerFadeIn ? age / M.BannerFadeIn
-            : _bannerTimer < M.BannerFadeOut ? _bannerTimer / M.BannerFadeOut
-            : D.Unit;
-        _reinforcementBanner.Modulate = new Color(Colors.White, Mathf.Clamp(alpha, 0f, D.Unit));
-    }
-
-    // 按当前语言刷新增援横幅标题与副标题文案。
-    private void RefreshReinforcementBannerText()
-    {
-        if (_reinforcementTitle == null || _reinforcementSub == null) return;
-        string generalName = Localization.TrText(_bannerGeneralName);
-        _reinforcementTitle.Text = Localization.Format(L.MultiGeneralReinforceTitle, generalName);
-        _reinforcementSub.Text = Localization.Tr(L.MultiGeneralReinforceSub);
-    }
+    // 推进增援入场横幅的淡入淡出动画，计时归零后自动隐藏（委托通用事件横幅组件）。
+    private void AdvanceReinforcementBanner(float elapsed) => _reinforcementBanner?.Advance(elapsed);
 
     // 切换语言后同步刷新多将增援按钮和正在显示的横幅文本。
     private void RefreshLocalizedMultiGeneral()
     {
         if (_multiGeneralButton != null)
             _multiGeneralButton.Text = Localization.Tr(_multiGeneralMode ? L.MultiGeneralLeave : L.MultiGeneralEnter);
-        if (_bannerTimer > 0f)
-            RefreshReinforcementBannerText();
+        _reinforcementBanner?.RefreshLocalized();
     }
 
     // 计算当前在场敌将的平均位置，供混战或多将模式镜头平滑偏移。

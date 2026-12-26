@@ -21,6 +21,9 @@ public partial class ExplosiveOilBarrel : StaticBody3D, IAttackTarget, IVisionLi
     public bool IsVisionLightActive => IsBurning && IsInsideTree();
     public event Action<ExplosiveOilBarrel> Exploded;
 
+    private static StandardMaterial3D _sharedBodyMat, _sharedBandMat, _sharedFireMat, _sharedGlowMat;
+    private static CylinderMesh _sharedBarrelMesh, _sharedBandMesh, _sharedFirePoolMesh, _sharedFireGlowMesh;
+    private static CylinderShape3D _sharedColliderShape;
     private Node3D _intactVisual;
     private CollisionShape3D _collider;
     private MeshInstance3D _firePoolMesh, _fireGlowMesh;
@@ -29,89 +32,119 @@ public partial class ExplosiveOilBarrel : StaticBody3D, IAttackTarget, IVisionLi
     private float _fireRemaining, _fireTickTimer, _fireRadius = E.OilFireBaseRadius, _fireClock;
     private PhysicsBody3D _detonator;
 
-    // 创建火油桶本体碰撞、木桶与金箍外观、以及引爆后的火域发光体与点光。
-    public override void _Ready()
+    // 懒初始化并复用火油桶与火域的共享网格、材质和碰撞体形状，减少多桶显存与材质重复创建。
+    private static void EnsureSharedResources()
     {
-        CollisionLayer = E.TerrainCollisionLayer | AttackSettings.TargetLayer;
-        CollisionMask = 0;
-        _collider = new CollisionShape3D
+        if (!GodotObject.IsInstanceValid(_sharedBodyMat))
+            _sharedBodyMat = new StandardMaterial3D { AlbedoColor = E.OilBarrelColor, Roughness = 0.78f };
+        if (!GodotObject.IsInstanceValid(_sharedBandMat))
         {
-            Position = Vector3.Up * (E.OilBarrelHeight * D.Half),
-            Shape = new CylinderShape3D { Radius = E.OilBarrelRadius, Height = E.OilBarrelHeight }
-        };
-        AddChild(_collider);
-
-        _intactVisual = new Node3D();
-        AddChild(_intactVisual);
-        var bodyMat = new StandardMaterial3D { AlbedoColor = E.OilBarrelColor, Roughness = 0.78f };
-        var bandMat = new StandardMaterial3D
+            _sharedBandMat = new StandardMaterial3D
+            {
+                AlbedoColor = E.OilBandColor,
+                EmissionEnabled = true,
+                Emission = E.OilFireCoreColor,
+                EmissionEnergyMultiplier = 0.35f,
+                Roughness = 0.45f
+            };
+        }
+        if (!GodotObject.IsInstanceValid(_sharedFireMat))
         {
-            AlbedoColor = E.OilBandColor,
-            EmissionEnabled = true,
-            Emission = E.OilFireCoreColor,
-            EmissionEnergyMultiplier = 0.35f,
-            Roughness = 0.45f
-        };
-        _intactVisual.AddChild(new MeshInstance3D
+            _sharedFireMat = new StandardMaterial3D
+            {
+                AlbedoColor = E.OilFireRimColor,
+                EmissionEnabled = true,
+                Emission = E.OilFireCoreColor,
+                EmissionEnergyMultiplier = 2.6f,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+        }
+        if (!GodotObject.IsInstanceValid(_sharedGlowMat))
         {
-            Position = Vector3.Up * (E.OilBarrelHeight * D.Half),
-            Mesh = new CylinderMesh
+            _sharedGlowMat = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(E.OilFireCoreColor, 0.55f),
+                EmissionEnabled = true,
+                Emission = E.OilFireCoreColor,
+                EmissionEnergyMultiplier = 3.2f,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+        }
+        if (!GodotObject.IsInstanceValid(_sharedBarrelMesh))
+        {
+            _sharedBarrelMesh = new CylinderMesh
             {
                 TopRadius = E.OilBarrelRadius * 0.92f,
                 BottomRadius = E.OilBarrelRadius,
                 Height = E.OilBarrelHeight,
                 RadialSegments = C.CylinderSegments
-            },
-            MaterialOverride = bodyMat
+            };
+        }
+        if (!GodotObject.IsInstanceValid(_sharedBandMesh))
+        {
+            _sharedBandMesh = new CylinderMesh
+            {
+                TopRadius = E.OilBarrelRadius * 1.03f,
+                BottomRadius = E.OilBarrelRadius * 1.03f,
+                Height = 0.08f,
+                RadialSegments = C.CylinderSegments
+            };
+        }
+        if (!GodotObject.IsInstanceValid(_sharedFirePoolMesh))
+            _sharedFirePoolMesh = new CylinderMesh { TopRadius = D.Unit, BottomRadius = D.Unit, Height = 0.05f, RadialSegments = 20 };
+        if (!GodotObject.IsInstanceValid(_sharedFireGlowMesh))
+            _sharedFireGlowMesh = new CylinderMesh { TopRadius = 0.12f, BottomRadius = 0.65f, Height = 1.05f, RadialSegments = 12 };
+        if (!GodotObject.IsInstanceValid(_sharedColliderShape))
+            _sharedColliderShape = new CylinderShape3D { Radius = E.OilBarrelRadius, Height = E.OilBarrelHeight };
+    }
+
+    // 创建火油桶本体碰撞、木桶与金箍外观、以及引爆后的火域发光体与点光（共享网格与材质）。
+    public override void _Ready()
+    {
+        EnsureSharedResources();
+        CollisionLayer = E.TerrainCollisionLayer | AttackSettings.TargetLayer;
+        CollisionMask = 0;
+        _collider = new CollisionShape3D
+        {
+            Position = Vector3.Up * (E.OilBarrelHeight * D.Half),
+            Shape = _sharedColliderShape
+        };
+        AddChild(_collider);
+
+        _intactVisual = new Node3D();
+        AddChild(_intactVisual);
+        _intactVisual.AddChild(new MeshInstance3D
+        {
+            Position = Vector3.Up * (E.OilBarrelHeight * D.Half),
+            Mesh = _sharedBarrelMesh,
+            MaterialOverride = _sharedBodyMat
         });
         foreach (float ratio in new[] { 0.25f, 0.72f })
         {
             _intactVisual.AddChild(new MeshInstance3D
             {
                 Position = Vector3.Up * (E.OilBarrelHeight * ratio),
-                Mesh = new CylinderMesh
-                {
-                    TopRadius = E.OilBarrelRadius * 1.03f,
-                    BottomRadius = E.OilBarrelRadius * 1.03f,
-                    Height = 0.08f,
-                    RadialSegments = C.CylinderSegments
-                },
-                MaterialOverride = bandMat
+                Mesh = _sharedBandMesh,
+                MaterialOverride = _sharedBandMat
             });
         }
 
-        var fireMat = new StandardMaterial3D
-        {
-            AlbedoColor = E.OilFireRimColor,
-            EmissionEnabled = true,
-            Emission = E.OilFireCoreColor,
-            EmissionEnergyMultiplier = 2.6f,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
-        };
         _firePoolMesh = new MeshInstance3D
         {
             Position = Vector3.Up * 0.06f,
-            Mesh = new CylinderMesh { TopRadius = D.Unit, BottomRadius = D.Unit, Height = 0.05f, RadialSegments = 20 },
-            MaterialOverride = fireMat,
+            Mesh = _sharedFirePoolMesh,
+            MaterialOverride = _sharedFireMat,
             Visible = false
         };
         AddChild(_firePoolMesh);
 
-        var glowMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(E.OilFireCoreColor, 0.55f),
-            EmissionEnabled = true,
-            Emission = E.OilFireCoreColor,
-            EmissionEnergyMultiplier = 3.2f,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
-        };
         _fireGlowMesh = new MeshInstance3D
         {
             Position = Vector3.Up * 0.55f,
-            Mesh = new CylinderMesh { TopRadius = 0.12f, BottomRadius = 0.65f, Height = 1.05f, RadialSegments = 12 },
-            MaterialOverride = glowMat,
+            Mesh = _sharedFireGlowMesh,
+            MaterialOverride = _sharedGlowMat,
             Visible = false
         };
         AddChild(_fireGlowMesh);

@@ -66,7 +66,7 @@ float fbm3(vec2 p) {
 }
 
 // === DESERT: directional aeolian wind ripples + dune swells + dense fine sand grains ===
-float desert_height(vec2 xz) {
+vec2 desert_height_and_swell(vec2 xz) {
     float dune_swell = (fbm3(xz * 0.085 + vec2(2.1, -4.3)) - 0.5) * 0.52;
 
     vec2 w_dir = vec2(0.80, 0.60);
@@ -89,7 +89,7 @@ float desert_height(vec2 xz) {
 
     float ripple_mask = 0.24 + 0.76 * smoothstep(0.24, 0.80, fbm2(xz * 0.19 + vec2(-8.2, 6.4)));
     float cross_mask = smoothstep(0.35, 0.82, perlin_noise(xz * 0.23 + vec2(13.5, -9.1)));
-    return dune_swell + (r1 * 0.125 + r2 * 0.055 * cross_mask) * ripple_mask + fine_sand;
+    return vec2(dune_swell + (r1 * 0.125 + r2 * 0.055 * cross_mask) * ripple_mask + fine_sand, dune_swell);
 }
 
 // === SNOWFIELD: isotropic pillowy snow mounds + flat glossy frozen ice hollows (ZERO sand-like parallel ripples) ===
@@ -126,17 +126,17 @@ float stone_height(vec2 xz) {
     return fbm3(xz * 0.85) * 0.34 + (perlin_noise(xz * 12.0) - 0.5) * 0.10;
 }
 
-float sample_biome_height(vec2 xz, int bid) {
+vec2 sample_biome_height(vec2 xz, int bid) {
     if (bid == 2) {
-        return desert_height(xz);
+        return desert_height_and_swell(xz);
     }
     if (bid == 3) {
-        return snow_pillow_height(xz);
+        return vec2(snow_pillow_height(xz), 0.0);
     }
     if (bid == 1) {
-        return grass_height(xz);
+        return vec2(grass_height(xz), 0.0);
     }
-    return stone_height(xz);
+    return vec2(stone_height(xz), 0.0);
 }
 
 // Subtle shimmering micro-facet glint (silica sand grains in Desert, frost crystals in Snow).
@@ -159,12 +159,18 @@ void fragment() {
     float valley_mask = smoothstep(-0.12, -1.25, v_world_pos.y);
     float highland_mask = smoothstep(0.75, 2.25, v_world_pos.y);
 
-    float eps = biome_id == 2 ? 0.055 : (biome_id == 1 ? 0.045 : (biome_id == 3 ? 0.11 : 0.10));
-    float h_c = sample_biome_height(xz, biome_id);
-    float h_x = sample_biome_height(xz + vec2(eps, 0.0), biome_id);
-    float h_z = sample_biome_height(xz + vec2(0.0, eps), biome_id);
-    float dh_dx = (h_x - h_c) / eps;
-    float dh_dz = (h_z - h_c) / eps;
+    // Screen-space Jacobian height gradient: 1x height evaluation instead of 3x finite-difference samples.
+    vec2 h_sample = sample_biome_height(xz, biome_id);
+    float h_c = h_sample.x;
+    float desert_swell = h_sample.y;
+    vec2 dpdx = dFdx(xz);
+    vec2 dpdy = dFdy(xz);
+    float dhdx_s = dFdx(h_c);
+    float dhdy_s = dFdy(h_c);
+    float det = dpdx.x * dpdy.y - dpdx.y * dpdy.x;
+    float inv_det = abs(det) > 1e-6 ? 1.0 / det : 0.0;
+    float dh_dx = clamp((dhdx_s * dpdy.y - dhdy_s * dpdx.y) * inv_det, -8.0, 8.0);
+    float dh_dz = clamp((dpdx.x * dhdy_s - dpdy.x * dhdx_s) * inv_det, -8.0, 8.0);
 
     float normal_strength = biome_id == 2 ? 0.42 : (biome_id == 3 ? 0.38 : (biome_id == 1 ? 0.46 : 0.24));
     vec3 view_dir = normalize(CAMERA_POSITION_WORLD - v_world_pos);
@@ -176,7 +182,7 @@ void fragment() {
     if (biome_id == 2) {
         // === DESERT: directional wind-rippled golden sand, warm ochre hollows, fine sand grains & quartz glint ===
         float macro_dune = fbm3(xz * 0.085 + vec2(4.7, -3.2));
-        float ripple_shade = clamp(0.5 + (h_c - (fbm3(xz * 0.085 + vec2(2.1, -4.3)) - 0.5) * 0.52) * 1.9, 0.0, 1.0);
+        float ripple_shade = clamp(0.5 + (h_c - desert_swell) * 1.9, 0.0, 1.0);
         float fine_grain = (perlin_noise(xz * 30.0) - 0.5) * 0.105 + (perlin_noise(xz * 78.0 + vec2(3.1, 9.4)) - 0.5) * 0.075;
 
         vec3 sand_base = mix(valley_color.rgb, flat_color.rgb, smoothstep(0.20, 0.78, macro_dune));

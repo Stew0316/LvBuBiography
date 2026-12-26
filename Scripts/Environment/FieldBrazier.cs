@@ -13,22 +13,59 @@ public partial class FieldBrazier : Node3D, IVisionLightSource
     public float VisionLightRadius => E.BrazierVisionRadius;
     public bool IsVisionLightActive => Visible && IsInsideTree();
 
+    private static StandardMaterial3D _sharedMetalMat, _sharedCoalMat;
+    private static BoxMesh _sharedLegMesh;
+    private static CylinderMesh _sharedBowlMesh, _sharedCoalMesh;
+    private static BoxShape3D _sharedColliderShape;
     private OmniLight3D _light;
     private float _clock, _baseScale = D.Unit;
 
-    // 构建铁脚、火盆碗体、炭火发光面与暖色点光源。
+    // 懒初始化并复用火盆的共享网格、材质与碰撞体，减少场景内火盆的显存与绘制状态切换。
+    private static void EnsureSharedResources()
+    {
+        if (!GodotObject.IsInstanceValid(_sharedMetalMat))
+            _sharedMetalMat = new StandardMaterial3D { AlbedoColor = new Color(C.BrazierMetalColor), Roughness = 0.72f };
+        if (!GodotObject.IsInstanceValid(_sharedCoalMat))
+        {
+            _sharedCoalMat = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(C.CoalAlbedo),
+                EmissionEnabled = true,
+                Emission = new Color(C.CoalEmission),
+                EmissionEnergyMultiplier = 1.8f,
+                Roughness = C.CoalRoughness
+            };
+        }
+        if (!GodotObject.IsInstanceValid(_sharedLegMesh))
+            _sharedLegMesh = new BoxMesh { Size = C.BrazierLegSize };
+        if (!GodotObject.IsInstanceValid(_sharedBowlMesh))
+        {
+            _sharedBowlMesh = new CylinderMesh
+            {
+                TopRadius = C.BrazierBowlRadius * C.BrazierBowlTaper,
+                BottomRadius = C.BrazierBowlRadius * 0.72f,
+                Height = C.BrazierBowlHeight,
+                RadialSegments = C.CylinderSegments
+            };
+        }
+        if (!GodotObject.IsInstanceValid(_sharedCoalMesh))
+        {
+            _sharedCoalMesh = new CylinderMesh
+            {
+                TopRadius = C.CoalRadius,
+                BottomRadius = C.CoalRadius,
+                Height = C.CoalThickness,
+                RadialSegments = C.CylinderSegments
+            };
+        }
+        if (!GodotObject.IsInstanceValid(_sharedColliderShape))
+            _sharedColliderShape = new BoxShape3D { Size = C.BrazierColliderSize };
+    }
+
+    // 构建铁脚、火盆碗体、炭火发光面与暖色点光源（所有实例共享网格与材质）。
     public override void _Ready()
     {
-        var metalMat = new StandardMaterial3D { AlbedoColor = new Color(C.BrazierMetalColor), Roughness = 0.72f };
-        var coalMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(C.CoalAlbedo),
-            EmissionEnabled = true,
-            Emission = new Color(C.CoalEmission),
-            EmissionEnergyMultiplier = 1.8f,
-            Roughness = C.CoalRoughness
-        };
-
+        EnsureSharedResources();
         foreach (float lx in C.BrazierLegOffsets)
         {
             foreach (float lz in C.BrazierLegOffsets)
@@ -36,34 +73,22 @@ public partial class FieldBrazier : Node3D, IVisionLightSource
                 AddChild(new MeshInstance3D
                 {
                     Position = new Vector3(lx, C.BrazierLegHeight, lz),
-                    Mesh = new BoxMesh { Size = C.BrazierLegSize },
-                    MaterialOverride = metalMat
+                    Mesh = _sharedLegMesh,
+                    MaterialOverride = _sharedMetalMat
                 });
             }
         }
         AddChild(new MeshInstance3D
         {
             Position = C.BrazierBowlPosition,
-            Mesh = new CylinderMesh
-            {
-                TopRadius = C.BrazierBowlRadius * C.BrazierBowlTaper,
-                BottomRadius = C.BrazierBowlRadius * 0.72f,
-                Height = C.BrazierBowlHeight,
-                RadialSegments = C.CylinderSegments
-            },
-            MaterialOverride = metalMat
+            Mesh = _sharedBowlMesh,
+            MaterialOverride = _sharedMetalMat
         });
         AddChild(new MeshInstance3D
         {
             Position = C.CoalPosition,
-            Mesh = new CylinderMesh
-            {
-                TopRadius = C.CoalRadius,
-                BottomRadius = C.CoalRadius,
-                Height = C.CoalThickness,
-                RadialSegments = C.CylinderSegments
-            },
-            MaterialOverride = coalMat
+            Mesh = _sharedCoalMesh,
+            MaterialOverride = _sharedCoalMat
         });
 
         _light = new OmniLight3D
@@ -79,7 +104,7 @@ public partial class FieldBrazier : Node3D, IVisionLightSource
         body.AddChild(new CollisionShape3D
         {
             Position = C.BrazierColliderPosition,
-            Shape = new BoxShape3D { Size = C.BrazierColliderSize }
+            Shape = _sharedColliderShape
         });
         AddChild(body);
     }

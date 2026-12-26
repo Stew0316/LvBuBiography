@@ -123,6 +123,9 @@ public static class EnvironmentSettings
 
     // 着色器参数名。
     public const string ParamVisibilityTex = "visibility_tex";
+    public const string ParamCloudLut = "cloud_lut";
+    public const int CloudLutSize = 256, CloudLutClusterCount = 11, CloudLutMaxPuffsPerCluster = 7;
+    public const ulong CloudLutRngSeed = 20260417;
     public const string ParamWorldBounds = "world_bounds";
     public const string ParamShadowColor = "shadow_color";
     public const string ParamShadowStrength = "shadow_strength";

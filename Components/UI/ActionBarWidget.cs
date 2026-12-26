@@ -31,7 +31,7 @@ public partial class ActionBarWidget : Control
     private float _prevOrbFill = 1.0f;
 
     private Texture2D _dragonRingTex, _hanBannerTex, _wingRightTex, _slotFrameTex, _railTex;
-    private Texture2D _ultimateTex, _tonicTex, _wineTex;
+    private Texture2D _ultimateTex;
 
     private float _clock;
     private int _layoutItemCount = -1;
@@ -57,8 +57,6 @@ public partial class ActionBarWidget : Control
         _slotFrameTex = H.LoadHudTexture(H.TexIronSlotFrame);
         _railTex = H.LoadHudTexture(H.TexIronActionBarRail);
         _ultimateTex = H.LoadHudTexture(H.TexUltimateWarGod);
-        _tonicTex = H.LoadHudTexture(H.TexItemTonic);
-        _wineTex = H.LoadHudTexture(H.TexItemWine);
 
         AnchorLeft = 0.5f;
         AnchorRight = 0.5f;
@@ -253,9 +251,33 @@ public partial class ActionBarWidget : Control
     private string _cachedSpecialSkillId;
     private SkillSlotData[] _cachedActiveSkills = System.Array.Empty<SkillSlotData>();
     private readonly List<float> _radialAnglesScratch = new(32);
+    private readonly Vector2[][] _radialPolyPool = new Vector2[40][];
+    private readonly Dictionary<(Font Font, int Size, string Text), Vector2> _textSizeCache = new(64);
+    private string _textSizeLang = string.Empty;
+    private bool _lastPausedRedraw;
+    private CharacterActor _lastPausedActor;
+    private string _lastPausedLang = string.Empty;
     private static readonly float[] RadialCorners = { -Mathf.Pi * 0.25f, Mathf.Pi * 0.25f, Mathf.Pi * 0.75f, Mathf.Pi * 1.25f };
 
-    // 推进大招发光、战火「漢」旗阵风时钟、赤焰龙髓漩涡微旋脉动、动态槽位数布局与重绘。
+    // 缓存字符串尺寸测量结果，避免每帧 _Draw 重复调用字体塑形与测量接口。
+    private Vector2 GetCachedStringSize(Font font, string text, int fontSize)
+    {
+        string lang = Localization.CurrentLanguage;
+        if (lang != _textSizeLang || _textSizeCache.Count > 128)
+        {
+            _textSizeCache.Clear();
+            _textSizeLang = lang;
+        }
+        var key = (font, fontSize, text);
+        if (!_textSizeCache.TryGetValue(key, out Vector2 size))
+        {
+            size = font.GetStringSize(text, HorizontalAlignment.Left, -1, fontSize);
+            _textSizeCache[key] = size;
+        }
+        return size;
+    }
+
+    // 推进大招发光、战火「漢」旗阵风时钟、赤焰龙髓漩涡微旋脉动、动态槽位数布局与重绘（暂停静止时跳过无效重绘）。
     public void Advance(float delta)
     {
         if (delta > 0f)
@@ -266,9 +288,20 @@ public partial class ActionBarWidget : Control
 
         var actor = _ctx?.GetActor?.Invoke();
         AdvanceVortexRotation(delta, actor);
+        int prevItems = _layoutItemCount, prevSkills = _layoutSkillCount;
+        float prevViewport = _cachedViewportWidth;
         if (actor != null)
             RebuildLayout(_ctx.QuickItems.Length, GetCachedActiveSkills(actor).Length);
 
+        bool paused = _ctx?.IsPaused?.Invoke() == true;
+        string lang = Localization.CurrentLanguage;
+        bool layoutChanged = prevItems != _layoutItemCount || prevSkills != _layoutSkillCount || !Mathf.IsEqualApprox(prevViewport, _cachedViewportWidth);
+        if (paused && delta <= 0f && !layoutChanged && _lastPausedRedraw && _lastPausedActor == actor && _lastPausedLang == lang)
+            return;
+
+        _lastPausedRedraw = paused;
+        _lastPausedActor = actor;
+        _lastPausedLang = lang;
         QueueRedraw();
         _dragonOverlay?.QueueRedraw();
     }
@@ -441,7 +474,7 @@ public partial class ActionBarWidget : Control
     private void DrawGrievousBanner()
     {
         string text = Localization.Tr(L.HudGrievousBanner);
-        Vector2 textSize = _songtiFont.GetStringSize(text, HorizontalAlignment.Left, -1, H.GrievousPromptFont);
+        Vector2 textSize = GetCachedStringSize(_songtiFont, text, H.GrievousPromptFont);
         float w = textSize.X + 36f;
         float h = 26f;
         Rect2 box = new(_totalWidth * 0.5f - w * 0.5f, 2f, w, h);
@@ -476,7 +509,7 @@ public partial class ActionBarWidget : Control
         DrawKeycapBadge(this, new Vector2(rect.GetCenter().X, rect.End.Y - 1f), item.Spec.KeyLabel, crimson: false);
 
         string name = Localization.Tr(item.Spec.NameKey);
-        Vector2 ns = _songtiFont.GetStringSize(name, HorizontalAlignment.Left, -1, H.SlotNameFont);
+        Vector2 ns = GetCachedStringSize(_songtiFont, name, H.SlotNameFont);
         DrawOutlinedText(this, _songtiFont, name, new Vector2(rect.GetCenter().X - ns.X * 0.5f, rect.End.Y + 18f), H.SlotNameFont, H.IvoryText);
     }
 
@@ -510,7 +543,7 @@ public partial class ActionBarWidget : Control
         DrawKeycapBadge(this, new Vector2(rect.GetCenter().X, rect.End.Y - 1f), slot.KeyLabel, crimson: true);
 
         string label = Localization.Tr(slot.ShortNameKey);
-        Vector2 ls = _songtiFont.GetStringSize(label, HorizontalAlignment.Left, -1, H.SlotNameFont);
+        Vector2 ls = GetCachedStringSize(_songtiFont, label, H.SlotNameFont);
         DrawOutlinedText(this, _songtiFont, label, new Vector2(rect.GetCenter().X - ls.X * 0.5f, rect.End.Y + 18f), H.SlotNameFont, ready ? H.IvoryText : H.MutedText);
     }
 
@@ -548,7 +581,10 @@ public partial class ActionBarWidget : Control
         _radialAnglesScratch.Add(endAngle);
         _radialAnglesScratch.Sort();
 
-        var poly = new Vector2[_radialAnglesScratch.Count + 1];
+        int count = _radialAnglesScratch.Count + 1;
+        Vector2[] poly = count < _radialPolyPool.Length
+            ? (_radialPolyPool[count] ??= new Vector2[count])
+            : new Vector2[count];
         poly[0] = center;
         for (int i = 0; i < _radialAnglesScratch.Count; i++)
             poly[i + 1] = RayIntersectRectEdge(center, hx, hy, _radialAnglesScratch[i]);
@@ -634,14 +670,14 @@ public partial class ActionBarWidget : Control
 
         string nameKey = isLvBu ? L.HudSkillShortWarGod : isWeiYan ? L.HudSkillShortWolf : L.HudSkillShortPhoenix;
         string ultName = Localization.Tr(nameKey);
-        Vector2 us = _songtiFont.GetStringSize(ultName, HorizontalAlignment.Left, -1, H.SlotNameFont);
+        Vector2 us = GetCachedStringSize(_songtiFont, ultName, H.SlotNameFont);
         DrawOutlinedText(this, _songtiFont, ultName, new Vector2(_ultCenter.X - us.X * 0.5f, _ultCenter.Y + r + 18f), H.SlotNameFont, ready || active ? H.GoldHighlight : H.IvoryText);
     }
 
     // 绘制贴合玄铁槽底沿的切角暗铁/暗朱衬线键帽。
     private void DrawKeycapBadge(Control canvas, Vector2 center, string key, bool crimson)
     {
-        Vector2 ks = _numFont.GetStringSize(key, HorizontalAlignment.Left, -1, H.SlotKeyFont - 1);
+        Vector2 ks = GetCachedStringSize(_numFont, key, H.SlotKeyFont - 1);
         float w = Mathf.Max(20f, ks.X + 8f);
         float h = 16f;
         Rect2 box = new(center.X - w * 0.5f, center.Y - h * 0.5f, w, h);

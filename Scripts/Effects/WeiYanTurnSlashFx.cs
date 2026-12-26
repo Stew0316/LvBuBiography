@@ -9,6 +9,7 @@ public partial class WeiYanTurnSlashFx : Node3D
 {
     private readonly ImmediateMesh _mesh = new();
     private StandardMaterial3D _material;
+    private bool _hasGeometry;
 
     // 初始化魏延旋斩特效的即时网格与叠加发光材质。
     public override void _Ready()
@@ -23,19 +24,28 @@ public partial class WeiYanTurnSlashFx : Node3D
     }
 
     // 清空旋斩特效网格表面。
-    public void Clear()=>_mesh.ClearSurfaces();
+    public void Clear() { _mesh.ClearSurfaces(); _hasGeometry = false; }
 
-    // 按旋斩动作阶段重绘环形刀光拖尾与命中收尾闪环。
+    // 按旋斩动作阶段重绘环形刀光拖尾与命中收尾闪环（空闲时跳过无效清除）。
     public void Advance(CharacterActor actor)
     {
-        Clear();
         var skill=actor.ActiveSkill;
-        if(actor.IsDefeated || skill?.Id!=WeiYanSkillSettings.TurnSlashId)return;
+        if(actor.IsDefeated || skill?.Id!=WeiYanSkillSettings.TurnSlashId)
+        {
+            if(_hasGeometry) Clear();
+            return;
+        }
         float phase=actor.ActionPhase;
         float sinceImpact=(phase-skill.ImpactPhase)*actor.GetSkillDuration(skill.Id);
         bool sweepActive=phase>skill.TrailStartPhase && phase<=skill.TrailEndPhase;
         bool flash=sinceImpact>=0 && sinceImpact<C.FlashLife;
-        if(!sweepActive && !flash)return;
+        if(!sweepActive && !flash)
+        {
+            if(_hasGeometry) Clear();
+            return;
+        }
+        _mesh.ClearSurfaces();
+        _hasGeometry = true;
         float radius=actor.SkillRange(skill);
         _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles,_material);
         if(sweepActive)
@@ -70,11 +80,6 @@ public partial class WeiYanTurnSlashFx : Node3D
         }
     }
 
-    // 向旋斩即时网格写入一个彩色四边形。
-    private void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color color)
-    {
-        _mesh.SurfaceSetColor(color);
-        _mesh.SurfaceAddVertex(a);_mesh.SurfaceAddVertex(b);_mesh.SurfaceAddVertex(c);
-        _mesh.SurfaceAddVertex(a);_mesh.SurfaceAddVertex(c);_mesh.SurfaceAddVertex(d);
-    }
+    // 向旋斩即时网格写入一个彩色四边形（委托共享特效网格工具）。
+    private void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color color)=>VfxMeshBuilder.Quad(_mesh,a,b,c,d,color);
 }

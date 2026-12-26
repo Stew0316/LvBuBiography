@@ -8,28 +8,24 @@ namespace LvBuBiography;
 public partial class CharacterHitFeedback
 {
     public bool IsShowingPostureBreak => _breakAge < F.Lifetime;
+    private static AudioStream _cachedPostureSound;
     private AudioStreamPlayer3D _breakSound;
     private ImmediateMesh _breakMesh;
     private float _breakAge = F.Lifetime;
     private Vector3 _breakOrigin;
 
-    // 使用常规透明混合材质绘制金色碎块，避免在明亮石砖地面上叠加成纯白。
+    // 预加载破防碎裂音效，避免首次破防瞬间加载卡顿。
+    private static void PreloadPostureAudio() => _cachedPostureSound ??= AudioUtils.LoadCached(F.Sound);
+
+    // 使用共享透明混合材质绘制金色碎块，避免在明亮石砖地面上叠加成纯白。
     private void EnsurePostureBreakVisuals()
     {
         if (_breakMesh != null) return;
         _breakMesh = new ImmediateMesh();
-        var material = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            VertexColorUseAsAlbedo = true,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Mix,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled
-        };
         AddChild(new MeshInstance3D
         {
             Mesh = _breakMesh,
-            MaterialOverride = material,
+            MaterialOverride = VfxMeshBuilder.SharedMixMaterial,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         });
     }
@@ -42,14 +38,8 @@ public partial class CharacterHitFeedback
         _breakOrigin = origin;
         if (_breakSound == null)
         {
-            _breakSound = new AudioStreamPlayer3D
-            {
-                Stream = GD.Load<AudioStream>(F.Sound),
-                VolumeDb = F.VolumeDb,
-                UnitSize = C.SoundUnitSize,
-                MaxDistance = C.SoundMaxDistance
-            };
-            AddChild(_breakSound);
+            PreloadPostureAudio();
+            _breakSound = AudioUtils.CreateCombatPlayer3D(this, _cachedPostureSound, F.VolumeDb);
         }
         _breakSound.Position = origin;
         _breakSound.Play();
@@ -71,9 +61,7 @@ public partial class CharacterHitFeedback
         _breakMesh.ClearSurfaces();
         if (_breakAge >= F.Lifetime) return;
 
-        var camera = GetViewport().GetCamera3D();
-        Vector3 right = camera?.GlobalBasis.X ?? Vector3.Right;
-        Vector3 up = camera?.GlobalBasis.Y ?? Vector3.Up;
+        SpatialUtils.GetCameraAxes(this, out Vector3 right, out Vector3 up);
         Vector3 depth = right.Cross(up).Normalized();
 
         float t = Mathf.Clamp(_breakAge / F.Lifetime, 0f, D.Unit);
@@ -141,19 +129,11 @@ public partial class CharacterHitFeedback
         _breakMesh.SurfaceEnd();
     }
 
-    // 向破防网格写入单色四边形。
+    // 向破防网格写入单色四边形（委托共享特效网格工具）。
     private void BreakQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
-    {
-        _breakMesh.SurfaceSetColor(color);
-        _breakMesh.SurfaceAddVertex(a); _breakMesh.SurfaceAddVertex(b); _breakMesh.SurfaceAddVertex(c);
-        _breakMesh.SurfaceAddVertex(a); _breakMesh.SurfaceAddVertex(c); _breakMesh.SurfaceAddVertex(d);
-    }
+        => VfxMeshBuilder.Quad(_breakMesh, a, b, c, d, color);
 
-    // 向破防网格写入逐顶点渐变的三角形切面，强化金属金片立体反光。
+    // 向破防网格写入逐顶点渐变的三角形切面（委托共享特效网格工具）。
     private void BreakTri(Vector3 a, Vector3 b, Vector3 c, Color ca, Color cb, Color cc)
-    {
-        _breakMesh.SurfaceSetColor(ca); _breakMesh.SurfaceAddVertex(a);
-        _breakMesh.SurfaceSetColor(cb); _breakMesh.SurfaceAddVertex(b);
-        _breakMesh.SurfaceSetColor(cc); _breakMesh.SurfaceAddVertex(c);
-    }
+        => VfxMeshBuilder.Tri(_breakMesh, a, b, c, ca, cb, cc);
 }

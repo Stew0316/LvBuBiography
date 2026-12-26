@@ -1,6 +1,5 @@
 using Godot;
 using System.Collections.Generic;
-using System.Linq;
 using C = LvBuBiography.WeiYanUltimateFxSettings;
 using U = LvBuBiography.WeiYanUltimateSettings;
 using D = LvBuBiography.CharacterDefaults;
@@ -13,7 +12,7 @@ public partial class WeiYanUltimateFx : Node3D
 {
     private readonly ImmediateMesh _mesh = new();
     private readonly List<Trail> _trail = new();
-    private readonly List<Ghost> _ghosts = new();
+    private ActorGhostTrail _ghostTrail;
     private readonly List<Wave> _waves = new();
     private AudioStreamPlayer3D _sound;
     private AudioStream _chargeSound, _slashSound, _finishSound;
@@ -26,7 +25,6 @@ public partial class WeiYanUltimateFx : Node3D
     private PhysicsShapeQueryParameters3D _waveQuery;
     private readonly Godot.Collections.Array<Rid> _waveExclude = new();
     private readonly record struct Trail(Vector3 Inner, Vector3 Outer, float Born);
-    private sealed class Ghost { public float Born; public StandardMaterial3D Material; public List<MeshInstance3D> Meshes = new(); }
     private sealed class Wave
     {
         public CharacterActor Source;
@@ -36,20 +34,19 @@ public partial class WeiYanUltimateFx : Node3D
         public HashSet<ulong> Hits;
     }
 
-    // 初始化魏延大招特效网格、发光材质与阶段音效节点。
+    // 初始化魏延大招特效网格、发光材质、残影池与阶段音效节点。
     public override void _Ready()
     {
         TopLevel = true; GlobalTransform = Transform3D.Identity;
+        _ghostTrail = new ActorGhostTrail(this, BaseMaterial3D.BlendModeEnum.Mix);
         var material = new StandardMaterial3D {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
             EmissionEnabled = true, Emission = C.Core, EmissionOperator = BaseMaterial3D.EmissionOperatorEnum.Multiply,
             EmissionEnergyMultiplier = C.Emission };
         AddChild(new MeshInstance3D { Mesh = _mesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        _sound = new AudioStreamPlayer3D { VolumeDb = HitFeedbackSettings.SoundVolumeDb, UnitSize = HitFeedbackSettings.SoundUnitSize,
-            MaxDistance = HitFeedbackSettings.SoundMaxDistance };
-        AddChild(_sound);
-        _chargeSound = GD.Load<AudioStream>(C.ChargeSound); _slashSound = GD.Load<AudioStream>(C.SlashSound); _finishSound = GD.Load<AudioStream>(C.FinishSound);
+        _sound = AudioUtils.CreateCombatPlayer3D(this);
+        _chargeSound = AudioUtils.LoadCached(C.ChargeSound); _slashSound = AudioUtils.LoadCached(C.SlashSound); _finishSound = AudioUtils.LoadCached(C.FinishSound);
     }
 
     // 启动魏延大招蓄力阶段状态并播放蓄力音效。
@@ -73,14 +70,8 @@ public partial class WeiYanUltimateFx : Node3D
             Damage = damage, Hits = new HashSet<ulong>(hits) });
         Draw(actor);
     }
-    // 退出场景树时释放全部残留的残影网格节点。
-    public override void _ExitTree()
-    {
-        foreach (var ghost in _ghosts)
-            foreach (var mesh in ghost.Meshes)
-                if (GodotObject.IsInstanceValid(mesh)) mesh.QueueFree();
-        _ghosts.Clear();
-    }
+    // 退出场景树时释放残影池内全部网格节点。
+    public override void _ExitTree() => _ghostTrail?.DisposeNodes();
 
     // 暂停或恢复魏延大招音效。
     public void SetAudioPaused(bool paused) { if (_sound != null) _sound.StreamPaused = paused; }
@@ -89,11 +80,8 @@ public partial class WeiYanUltimateFx : Node3D
     // 清空大招刀波、拖尾、网格与残影节点。
     public void Clear()
     {
-        CancelAction(); _waves.Clear(); _mesh.ClearSurfaces(); _cutBorn = -U.Duration;
-        foreach (var ghost in _ghosts)
-            foreach (var mesh in ghost.Meshes)
-                if (GodotObject.IsInstanceValid(mesh)) mesh.QueueFree();
-        _ghosts.Clear();
+        CancelAction(); _waves.Clear(); _mesh.ClearSurfaces(); _hasGeometry = false; _cutBorn = -U.Duration;
+        _ghostTrail?.Clear();
     }
 
     // 推进大招拖尾、残影淡出与十字刀波飞行（由 CharacterActor 帧末统一 Draw 避免单帧双绘）。
@@ -102,15 +90,7 @@ public partial class WeiYanUltimateFx : Node3D
         _clock += delta;
         for (int i = _trail.Count - 1; i >= 0; i--)
             if (_clock - _trail[i].Born > C.TrailLife) _trail.RemoveAt(i);
-        foreach (var ghost in _ghosts)
-            ghost.Material.AlbedoColor = new Color(C.Ink, C.GhostOpacity * Mathf.Max(0, D.Unit - (_clock - ghost.Born) / C.GhostLife));
-        for (int i = _ghosts.Count - 1; i >= 0; i--)
-            if (_clock - _ghosts[i].Born >= C.GhostLife)
-            {
-                foreach (var mesh in _ghosts[i].Meshes)
-                    if (GodotObject.IsInstanceValid(mesh)) mesh.QueueFree();
-                _ghosts.RemoveAt(i);
-            }
+        _ghostTrail?.Advance(delta);
         if (_sequence && actor.IsWolfUltimate)
         {
             float t = actor.WolfTime;
@@ -128,22 +108,11 @@ public partial class WeiYanUltimateFx : Node3D
             if (_waves[i].Ended && _waves[i].Fade >= C.WaveFade) _waves.RemoveAt(i);
     }
 
-    // 烘焙角色当前骨架姿态生成墨色残影节点。
+    // 烘焙角色当前骨架姿态到复用的墨色残影槽位。
     private void Snapshot(CharacterActor actor)
     {
         if (DisplayServer.GetName() == C.Headless) return;
-        var ghost = new Ghost { Born = _clock, Material = new StandardMaterial3D {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            AlbedoColor = new Color(C.Ink, C.GhostOpacity) } };
-        foreach (var source in actor.BodyMeshes.Values.Concat(actor.OutfitMeshes).Concat(actor.WeaponMeshes))
-        {
-            if (!source.IsVisibleInTree()) continue;
-            var baked = source.BakeMeshFromCurrentSkeletonPose();
-            var mesh = new MeshInstance3D { Mesh = baked, Transform = source.GlobalTransform, MaterialOverride = ghost.Material,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-            AddChild(mesh); ghost.Meshes.Add(mesh);
-        }
-        _ghosts.Add(ghost);
+        _ghostTrail?.Snapshot(actor, C.GhostLife, C.Ink, C.GhostOpacity, includeHeadgear: false);
     }
 
     // 沿飞行方向推进单道十字刀波并复用物理盒体检测碰撞。
@@ -193,13 +162,19 @@ public partial class WeiYanUltimateFx : Node3D
         if (blocked || wave.Travel >= C.WaveRange) wave.Ended = true;
     }
 
-    // 重绘蓄力环、刀刃拖尾、斩击弧光与飞行中的十字刀波。
+    // 重绘蓄力环、刀刃拖尾、斩击弧光与飞行中的十字刀波（空闲时跳过无效清除）。
     public void Draw(CharacterActor actor)
     {
-        _mesh.ClearSurfaces();
         bool charging = _sequence && actor.IsWolfUltimate && actor.WolfTime < U.Windup;
         bool cut = _clock - _cutBorn < C.CutLife;
-        if (!charging && !cut && _waves.Count == 0 && _trail.Count < 2) return;
+        bool crossPreview = _sequence && actor.IsWolfUltimate && actor.WolfTime >= U.CrossStart && actor.WolfTime < U.FinalHit;
+        if (!charging && !cut && !crossPreview && _waves.Count == 0 && _trail.Count < 2)
+        {
+            if (_hasGeometry) { _mesh.ClearSurfaces(); _hasGeometry = false; }
+            return;
+        }
+        _mesh.ClearSurfaces();
+        _hasGeometry = true;
         _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
         if (charging)
         {
@@ -262,11 +237,7 @@ public partial class WeiYanUltimateFx : Node3D
             }
         }
     }
-    // 向大招即时网格追加一个彩色四边形。
+    // 向大招即时网格追加一个彩色四边形（委托共享特效网格工具）。
     private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
-    {
-        _mesh.SurfaceSetColor(color);
-        _mesh.SurfaceAddVertex(a); _mesh.SurfaceAddVertex(b); _mesh.SurfaceAddVertex(c);
-        _mesh.SurfaceAddVertex(a); _mesh.SurfaceAddVertex(c); _mesh.SurfaceAddVertex(d);
-    }
+        => VfxMeshBuilder.Quad(_mesh, a, b, c, d, color);
 }

@@ -67,4 +67,32 @@ internal static class VfxMeshBuilder
         mesh.SurfaceSetColor(cb); mesh.SurfaceAddVertex(b);
         mesh.SurfaceSetColor(cc); mesh.SurfaceAddVertex(c);
     }
+
+    // 向 ImmediateMesh 写入水平环形丝带（常用于震波、聚能环与脚下光圈）。
+    internal static void HorizontalRing(ImmediateMesh mesh, Vector3 center, float radius, float width, int segments, Color color)
+    {
+        for (int i = 0; i < segments; i++)
+        {
+            float a0 = i * Mathf.Tau / segments;
+            float a1 = (i + 1) * Mathf.Tau / segments;
+            Vector3 d0 = new(Mathf.Cos(a0), 0f, Mathf.Sin(a0));
+            Vector3 d1 = new(Mathf.Cos(a1), 0f, Mathf.Sin(a1));
+            Quad(mesh, center + d0 * radius, center + d0 * (radius + width),
+                center + d1 * (radius + width), center + d1 * radius, color);
+        }
+    }
+
+    // 向 ImmediateMesh 写入面向相机平面的环形光圈。
+    internal static void CameraRing(ImmediateMesh mesh, Vector3 center, Vector3 right, Vector3 up, float radius, float width, int segments, Color color)
+    {
+        for (int i = 0; i < segments; i++)
+        {
+            float a0 = i * Mathf.Tau / segments;
+            float a1 = (i + 1) * Mathf.Tau / segments;
+            Vector3 d0 = right * Mathf.Cos(a0) + up * Mathf.Sin(a0);
+            Vector3 d1 = right * Mathf.Cos(a1) + up * Mathf.Sin(a1);
+            Quad(mesh, center + d0 * radius, center + d0 * (radius + width),
+                center + d1 * (radius + width), center + d1 * radius, color);
+        }
+    }
 }

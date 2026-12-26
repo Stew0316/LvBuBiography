@@ -170,13 +170,17 @@ public partial class LvBu3DPreview
     // 切换演武场调试台（F8）的展开与收起状态。
     public void ToggleArenaDebugDrawer() => SetArenaDebugDrawerOpen(!_debugDrawerOpen);
 
-    // 显式设置演武场调试台开关。
+    // 显式设置演武场调试台开关，展开时立即同步一次旧版状态文案。
     public void SetArenaDebugDrawerOpen(bool open)
     {
         if (_debugDrawer == null) return;
         _debugDrawerOpen = open;
         _debugDrawer.Visible = open;
-        if (open) _debugDrawer.MoveToFront();
+        if (open)
+        {
+            UpdateStatusAndButtons(forceLegacy: true);
+            _debugDrawer.MoveToFront();
+        }
     }
 
     // 记录主控武将命中任意敌方士兵或敌将的连击数，供右上角水墨连击即时展示。

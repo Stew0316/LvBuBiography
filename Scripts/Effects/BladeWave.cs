@@ -169,10 +169,6 @@ public partial class BladeWave : Node3D
             Quad(Point(center,bend,across,radius,a),Point(center,bend,across,radius,b),Point(center,bend,across,radius-wb,b),Point(center,bend,across,radius-wa,a),color);
         }
     }
-    // 向刀气即时网格追加一个彩色四边形。
-    private void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color color)
-    {
-        _mesh.SurfaceSetColor(color);_mesh.SurfaceAddVertex(a);_mesh.SurfaceAddVertex(b);_mesh.SurfaceAddVertex(c);
-        _mesh.SurfaceAddVertex(a);_mesh.SurfaceAddVertex(c);_mesh.SurfaceAddVertex(d);
-    }
+    // 向刀气即时网格追加一个彩色四边形（委托共享特效网格工具）。
+    private void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color color)=>VfxMeshBuilder.Quad(_mesh,a,b,c,d,color);
 }

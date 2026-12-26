@@ -14,7 +14,7 @@ public partial class LvBuEarthshakerFx : Node3D
     private AudioStream _chargeSound, _impactSound;
     private Vector3 _origin;
     private float _heading, _age;
-    private bool _active, _struck;
+    private bool _active, _struck, _hasGeometry;
 
     // 初始化震天戟的赤金自发光网格、冲击点光源与蓄力/砸地音效播放器。
     public override void _Ready()
@@ -37,15 +37,9 @@ public partial class LvBuEarthshakerFx : Node3D
         AddChild(new MeshInstance3D { Mesh = _mesh, MaterialOverride = _material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         _light = new OmniLight3D { LightColor = C.MoltenGold, OmniRange = C.LightRange, LightEnergy = 0f, ShadowEnabled = false };
         AddChild(_light);
-        _sound = new AudioStreamPlayer3D
-        {
-            UnitSize = HitFeedbackSettings.SoundUnitSize,
-            VolumeDb = C.ImpactVolumeDb,
-            MaxDistance = HitFeedbackSettings.SoundMaxDistance
-        };
-        AddChild(_sound);
-        _chargeSound = GD.Load<AudioStream>(C.ChargeSound);
-        _impactSound = GD.Load<AudioStream>(C.ImpactSound);
+        _sound = AudioUtils.CreateCombatPlayer3D(this, volumeDb: C.ImpactVolumeDb);
+        _chargeSound = AudioUtils.LoadCached(C.ChargeSound);
+        _impactSound = AudioUtils.LoadCached(C.ImpactSound);
     }
 
     // 启动震天戟蓄力阶段的前摇光环与戟尖蓄能提示音效。
@@ -87,17 +81,18 @@ public partial class LvBuEarthshakerFx : Node3D
         _active = false;
         _struck = false;
         _mesh.ClearSurfaces();
+        _hasGeometry = false;
         if (_light != null) _light.LightEnergy = 0f;
         _sound?.Stop();
     }
 
-    // 按战斗时钟逐帧推进蓄力戟芒或砸地后的裂纹、震波、碎石与余烬绘制。
+    // 按战斗时钟逐帧推进蓄力戟芒或砸地后的裂纹、震波、碎石与余烬绘制（空闲时跳过无效清除）。
     public void Advance(float delta, CharacterActor actor)
     {
-        _mesh.ClearSurfaces();
         if (!_active)
         {
-            if (_light != null) _light.LightEnergy = 0f;
+            if (_hasGeometry) { _mesh.ClearSurfaces(); _hasGeometry = false; }
+            if (_light != null && _light.LightEnergy != 0f) _light.LightEnergy = 0f;
             return;
         }
         if (_struck)
@@ -106,6 +101,7 @@ public partial class LvBuEarthshakerFx : Node3D
             if (_age >= C.ImpactLife)
             {
                 _active = false;
+                if (_hasGeometry) { _mesh.ClearSurfaces(); _hasGeometry = false; }
                 if (_light != null) _light.LightEnergy = 0f;
                 return;
             }
@@ -115,6 +111,8 @@ public partial class LvBuEarthshakerFx : Node3D
             Cancel();
             return;
         }
+        _mesh.ClearSurfaces();
+        _hasGeometry = true;
 
         var camera = GetViewport().GetCamera3D();
         Vector3 right = camera?.GlobalBasis.X ?? Vector3.Right;
@@ -245,15 +243,7 @@ public partial class LvBuEarthshakerFx : Node3D
         Quad(a - side, a + side, b + side, b - side, color);
     }
 
-    // 向 ImmediateMesh 写入一个四边形面片。
+    // 向 ImmediateMesh 写入一个四边形面片（委托共享特效网格工具）。
     private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
-    {
-        _mesh.SurfaceSetColor(color);
-        _mesh.SurfaceAddVertex(a);
-        _mesh.SurfaceAddVertex(b);
-        _mesh.SurfaceAddVertex(c);
-        _mesh.SurfaceAddVertex(a);
-        _mesh.SurfaceAddVertex(c);
-        _mesh.SurfaceAddVertex(d);
-    }
+        => VfxMeshBuilder.Quad(_mesh, a, b, c, d, color);
 }

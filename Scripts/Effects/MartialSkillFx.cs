@@ -15,7 +15,7 @@ public partial class MartialSkillFx : Node3D
     private StandardMaterial3D _material;
     private float _clock, _sweepBorn = -C.Life, _sweepHeading, _sweepRadius, _sweepAngle, _sweepStart;
     private Vector3 _sweepCenter, _lastDash;
-    private bool _dashing;
+    private bool _dashing, _hasGeometry;
 
     // 初始化武技特效的即时网格与叠加发光材质。
     public override void _Ready()
@@ -42,6 +42,7 @@ public partial class MartialSkillFx : Node3D
     {
         _streaks.Clear();_dashing = false;_sweepBorn = _clock - C.Life;
         _mesh.ClearSurfaces();
+        _hasGeometry = false;
     }
 
     // 根据角色当前武技阶段推进横扫弧光与突刺速度线并重绘。
@@ -78,12 +79,17 @@ public partial class MartialSkillFx : Node3D
         Draw(actor, dash);
     }
 
-    // 绘制横扫主副弧光、突刺速度线与锋尖闪光。
+    // 绘制横扫主副弧光、突刺速度线与锋尖闪光（空闲时跳过无效清除）。
     private void Draw(CharacterActor actor, bool dash)
     {
-        _mesh.ClearSurfaces();
         float fade = Mathf.Clamp(D.Unit - (_clock - _sweepBorn) / C.Life, 0, D.Unit);
-        if (fade <= 0 && _streaks.Count == 0 && !dash) return;
+        if (fade <= 0 && _streaks.Count == 0 && !dash)
+        {
+            if (_hasGeometry) { _mesh.ClearSurfaces(); _hasGeometry = false; }
+            return;
+        }
+        _mesh.ClearSurfaces();
+        _hasGeometry = true;
         _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, _material);
         if (fade > 0)
         {
@@ -127,11 +133,7 @@ public partial class MartialSkillFx : Node3D
         }
     }
 
-    // 向武技即时网格写入一个彩色四边形。
+    // 向武技即时网格写入一个彩色四边形（委托共享特效网格工具）。
     private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
-    {
-        _mesh.SurfaceSetColor(color);
-        _mesh.SurfaceAddVertex(a);_mesh.SurfaceAddVertex(b);_mesh.SurfaceAddVertex(c);
-        _mesh.SurfaceAddVertex(a);_mesh.SurfaceAddVertex(c);_mesh.SurfaceAddVertex(d);
-    }
+        => VfxMeshBuilder.Quad(_mesh, a, b, c, d, color);
 }

@@ -18,6 +18,7 @@ public partial class SprintWind : Node3D
     private readonly RandomNumberGenerator _random = new();
     private StandardMaterial3D _material;
     private float _emitTime;
+    private bool _hasGeometry;
     public int StreakCount => _streaks.Count;
     public bool Emitting { get; private set; }
 
@@ -42,7 +43,7 @@ public partial class SprintWind : Node3D
     // 清空所有冲刺风线并重置发射状态。
     public void Clear()
     {
-        _streaks.Clear(); _mesh.ClearSurfaces(); _emitTime = 0; Emitting = false;
+        _streaks.Clear(); _mesh.ClearSurfaces(); _hasGeometry = false; _emitTime = 0; Emitting = false;
     }
 
     // Driven by the actor's simulation so pause, slow motion and reset stay synchronized.
@@ -74,12 +75,17 @@ public partial class SprintWind : Node3D
         Draw();
     }
 
-    // 朝向相机重绘所有活跃的弯曲冲刺风线。
+    // 朝向相机重绘所有活跃的弯曲冲刺风线（空闲时跳过无效清除）。
     private void Draw()
     {
-        _mesh.ClearSurfaces();
         var camera = GetViewport().GetCamera3D();
-        if (_streaks.Count == 0 || camera == null) return;
+        if (_streaks.Count == 0 || camera == null)
+        {
+            if (_hasGeometry) { _mesh.ClearSurfaces(); _hasGeometry = false; }
+            return;
+        }
+        _mesh.ClearSurfaces();
+        _hasGeometry = true;
         _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, _material);
         foreach (var streak in _streaks)
         {

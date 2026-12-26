@@ -26,6 +26,10 @@ public partial class BattleMinimapWidget : Control
     private bool _wasFogActive;
     private Vector3 _lastCaptionPos = new(float.NaN, 0f, 0f);
     private string _lastCaptionLang = string.Empty;
+    private bool _lastPausedStatic;
+    private CharacterActor _lastPausedActor;
+    private readonly Vector2[] _arrowPoly = new Vector2[4];
+    private readonly Vector2[] _arrowOutline = new Vector2[5];
 
     public string CurrentLocationText => _locationLabel?.Text ?? string.Empty;
 
@@ -102,17 +106,27 @@ public partial class BattleMinimapWidget : Control
         _mapCanvas?.QueueRedraw();
     }
 
-    // 推进地理方位计算、战争阴影贴图刷新与实时单位标点重绘。
+    // 推进地理方位计算、战争阴影贴图刷新与实时单位标点重绘（暂停静止时跳过无效重绘）。
     public void Advance(float delta)
     {
         RefreshLocationCaption();
+        TerrainBiome prevBiome = _cachedBiome;
+        TimeOfDayPreset prevTime = _cachedTime;
         RebuildTerrainTextureIfNeeded();
+        bool fogUpdated = false;
         _fogTimer -= delta;
         if (_fogTimer <= 0f)
         {
             _fogTimer = FogUpdateInterval;
             RebuildFogTexture();
+            fogUpdated = true;
         }
+        bool paused = _ctx?.IsPaused?.Invoke() == true;
+        var actor = _ctx?.GetActor?.Invoke();
+        bool staticUnchanged = paused && delta <= 0f && !fogUpdated && prevBiome == _cachedBiome && prevTime == _cachedTime && _lastPausedStatic && _lastPausedActor == actor;
+        if (staticUnchanged) return;
+        _lastPausedStatic = paused;
+        _lastPausedActor = actor;
         _mapCanvas?.QueueRedraw();
     }
 
@@ -365,15 +379,17 @@ public partial class BattleMinimapWidget : Control
             Vector2 dir = new Vector2(fwd.X, fwd.Z).Normalized();
             if (dir.LengthSquared() < 0.01f) dir = Vector2.Right;
             Vector2 perp = new(-dir.Y, dir.X);
-            Vector2[] arrow =
-            {
-                p + dir * 8.5f,
-                p - dir * 5.6f + perp * 5.5f,
-                p - dir * 2.4f,
-                p - dir * 5.6f - perp * 5.5f
-            };
-            canvas.DrawColoredPolygon(arrow, new Color(0.99f, 0.90f, 0.56f, 1f));
-            canvas.DrawPolyline(new Vector2[] { arrow[0], arrow[1], arrow[2], arrow[3], arrow[0] }, new Color(0.16f, 0.10f, 0.04f, 0.96f), 1.4f, true);
+            _arrowPoly[0] = p + dir * 8.5f;
+            _arrowPoly[1] = p - dir * 5.6f + perp * 5.5f;
+            _arrowPoly[2] = p - dir * 2.4f;
+            _arrowPoly[3] = p - dir * 5.6f - perp * 5.5f;
+            _arrowOutline[0] = _arrowPoly[0];
+            _arrowOutline[1] = _arrowPoly[1];
+            _arrowOutline[2] = _arrowPoly[2];
+            _arrowOutline[3] = _arrowPoly[3];
+            _arrowOutline[4] = _arrowPoly[0];
+            canvas.DrawColoredPolygon(_arrowPoly, new Color(0.99f, 0.90f, 0.56f, 1f));
+            canvas.DrawPolyline(_arrowOutline, new Color(0.16f, 0.10f, 0.04f, 0.96f), 1.4f, true);
         }
 
         if (_frameTex != null)

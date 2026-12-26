@@ -10,38 +10,29 @@ public partial class CharacterHitFeedback
     public bool IsShowingGrievous => _grievousAge < G.Lifetime;
     public bool IsShowingGrievousWindup => _windupAge < G.WindupGlintLife;
     public bool IsShowingBreakWindow { get; private set; }
+    private static AudioStream _cachedGrievousSound, _cachedWindupSound;
     private ImmediateMesh _grievousMesh;
     private AudioStreamPlayer3D _grievousSound, _windupSound;
     private float _grievousAge = G.Lifetime, _windupAge = G.WindupGlintLife;
     private Vector3 _grievousOrigin, _grievousDirection, _windupOrigin;
     private bool _grievousFatal;
 
-    // 懒加载重创起手、命中与破防窗口共用的透明网格和两路专属音效。
+    // 预加载重创起手与命中音效，避免首次触发重创时产生磁盘读取卡顿。
+    private static void PreloadGrievousAudio()
+    {
+        _cachedGrievousSound ??= AudioUtils.LoadCached(G.Sound);
+        _cachedWindupSound ??= AudioUtils.LoadCached(G.WindupSound);
+    }
+
+    // 懒初始化重创起手、命中与破防窗口共用的透明网格和两路专属音效（复用共享材质与预加载音效）。
     private void EnsureGrievousVisuals()
     {
         if (_grievousMesh != null) return;
         _grievousMesh = new ImmediateMesh();
-        var material = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            VertexColorUseAsAlbedo = true,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Mix,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled
-        };
-        AddChild(new MeshInstance3D { Mesh = _grievousMesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        _grievousSound = new AudioStreamPlayer3D
-        {
-            Stream = GD.Load<AudioStream>(G.Sound), VolumeDb = G.VolumeDb,
-            UnitSize = C.SoundUnitSize, MaxDistance = C.SoundMaxDistance
-        };
-        _windupSound = new AudioStreamPlayer3D
-        {
-            Stream = GD.Load<AudioStream>(G.WindupSound), VolumeDb = G.WindupVolumeDb,
-            UnitSize = C.SoundUnitSize, MaxDistance = C.SoundMaxDistance
-        };
-        AddChild(_grievousSound);
-        AddChild(_windupSound);
+        AddChild(new MeshInstance3D { Mesh = _grievousMesh, MaterialOverride = VfxMeshBuilder.SharedMixMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        PreloadGrievousAudio();
+        _grievousSound = AudioUtils.CreateCombatPlayer3D(this, _cachedGrievousSound, G.VolumeDb);
+        _windupSound = AudioUtils.CreateCombatPlayer3D(this, _cachedWindupSound, G.WindupVolumeDb);
     }
 
     // 发动专属重创起手时播放金芒闪光、收束聚势环与抽刃蓄势音效。
@@ -108,8 +99,7 @@ public partial class CharacterHitFeedback
         if (_grievousMesh == null) EnsureGrievousVisuals();
         _grievousMesh.ClearSurfaces();
         if (_grievousAge >= G.Lifetime && _windupAge >= G.WindupGlintLife && !IsShowingBreakWindow) return;
-        var camera = GetViewport().GetCamera3D();
-        Vector3 right = camera?.GlobalBasis.X ?? Vector3.Right, up = camera?.GlobalBasis.Y ?? Vector3.Up;
+        SpatialUtils.GetCameraAxes(this, out Vector3 right, out Vector3 up);
         _grievousMesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
         if (IsShowingBreakWindow) DrawBreakWindow(right, up);
         if (_windupAge < G.WindupGlintLife) DrawGrievousWindup(right, up);
@@ -261,11 +251,7 @@ public partial class CharacterHitFeedback
         }
     }
 
-    // 向重创网格写入逐顶点着色的三角形。
+    // 向重创网格写入逐顶点着色的三角形（委托共享特效网格工具）。
     private void GrievousTri(Vector3 a, Vector3 b, Vector3 c, Color ca, Color cb, Color cc)
-    {
-        _grievousMesh.SurfaceSetColor(ca); _grievousMesh.SurfaceAddVertex(a);
-        _grievousMesh.SurfaceSetColor(cb); _grievousMesh.SurfaceAddVertex(b);
-        _grievousMesh.SurfaceSetColor(cc); _grievousMesh.SurfaceAddVertex(c);
-    }
+        => VfxMeshBuilder.Tri(_grievousMesh, a, b, c, ca, cb, cc);
 }

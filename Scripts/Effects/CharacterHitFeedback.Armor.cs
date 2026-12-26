@@ -8,32 +8,24 @@ namespace LvBuBiography;
 public partial class CharacterHitFeedback
 {
     public bool IsShowingArmorGlint => _armorAge < A.GlintLife;
+    private static AudioStream _cachedArmorSound;
     private ImmediateMesh _armorMesh;
     private AudioStreamPlayer3D _armorSound;
     private float _armorAge = A.GlintLife;
     private Vector3 _armorOrigin;
     private ArmorTier _armorTier;
 
-    // 懒加载霸体扛招专用的护体闪环网格与金属钝响声道。
+    // 预加载霸体护体钝响音效，避免首次霸体受击产生磁盘加载卡顿。
+    private static void PreloadArmorAudio() => _cachedArmorSound ??= AudioUtils.LoadCached(A.Sound);
+
+    // 懒初始化霸体扛招专用的护体闪环网格与金属钝响声道（复用共享透明材质与预加载音效）。
     private void EnsureArmorVisuals()
     {
         if (_armorMesh != null) return;
         _armorMesh = new ImmediateMesh();
-        var material = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            VertexColorUseAsAlbedo = true,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Mix,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled
-        };
-        AddChild(new MeshInstance3D { Mesh = _armorMesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        _armorSound = new AudioStreamPlayer3D
-        {
-            Stream = GD.Load<AudioStream>(A.Sound), VolumeDb = A.VolumeDb,
-            UnitSize = C.SoundUnitSize, MaxDistance = C.SoundMaxDistance
-        };
-        AddChild(_armorSound);
+        AddChild(new MeshInstance3D { Mesh = _armorMesh, MaterialOverride = VfxMeshBuilder.SharedMixMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        PreloadArmorAudio();
+        _armorSound = AudioUtils.CreateCombatPlayer3D(this, _cachedArmorSound, A.VolumeDb);
     }
 
     // 霸体成功扛下攻击时在受击点爆发分色护体金环、钝火花与护体钝响。
@@ -77,9 +69,7 @@ public partial class CharacterHitFeedback
         _armorMesh.ClearSurfaces();
         if (_armorAge >= A.GlintLife) return;
 
-        var camera = GetViewport().GetCamera3D();
-        Vector3 right = camera?.GlobalBasis.X ?? Vector3.Right;
-        Vector3 up = camera?.GlobalBasis.Y ?? Vector3.Up;
+        SpatialUtils.GetCameraAxes(this, out Vector3 right, out Vector3 up);
         float t = Mathf.Clamp(_armorAge / A.GlintLife, 0f, D.Unit);
         float fade = D.Unit - t;
         float spread = D.Unit - fade * fade;
@@ -117,11 +107,7 @@ public partial class CharacterHitFeedback
         _armorMesh.SurfaceEnd();
     }
 
-    // 向霸体闪环网格写入逐顶点着色的三角形。
+    // 向霸体闪环网格写入逐顶点着色的三角形（委托共享特效网格工具）。
     private void ArmorTri(Vector3 a, Vector3 b, Vector3 c, Color ca, Color cb, Color cc)
-    {
-        _armorMesh.SurfaceSetColor(ca); _armorMesh.SurfaceAddVertex(a);
-        _armorMesh.SurfaceSetColor(cb); _armorMesh.SurfaceAddVertex(b);
-        _armorMesh.SurfaceSetColor(cc); _armorMesh.SurfaceAddVertex(c);
-    }
+        => VfxMeshBuilder.Tri(_armorMesh, a, b, c, ca, cb, cc);
 }

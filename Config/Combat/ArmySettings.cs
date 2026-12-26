@@ -17,7 +17,7 @@ public static class ArmySettings
     public const string Title = "两 军 混 战", ScoreName = "ArmyStrength", ResultName = "ArmyResult";
     public const float AiStep = .26f, KeepTarget = 1.15f, FocusCost = 3.6f, GeneralCost = 1.15f;
     public const float GeneralDamage = 1.7f, SoldierDamage = .7f, FootContact = 1.04f;
-    public const int HeroLimit = 2, MeleeLimit = 4, BowLimit = 1;
+    public const int HeroLimit = 2, MeleeLimit = 4, BowLimit = 1, MaxPlanBatch = 24;
     public const float SideDelay = .105f, BowDelay = 1.15f, Stagger = .12f;
     public const float HorseBreak = .82f, HorseFlank = .84f, SoldierWindup = .4f;
     public const float WeiIntervene = 3.3f, WeiPriority = 2.6f, ChaseRange = 46f;

@@ -9,6 +9,7 @@ namespace LvBuBiography;
 internal sealed class ArmyBattle
 {
     private readonly SoldierCombatant[] _troops;
+    private readonly Vector3[] _troopPositions;
     private readonly CharacterActor _red, _blue;
     private readonly List<CharacterActor> _redGenerals = new();
     private readonly List<CharacterActor> _blueGenerals = new();
@@ -32,6 +33,7 @@ internal sealed class ArmyBattle
     internal ArmyBattle(SoldierCombatant[] troops, CharacterActor red, CharacterActor blue)
     {
         _troops = troops;
+        _troopPositions = new Vector3[troops.Length];
         _red = red;
         _blue = blue;
         AddGeneral(ArmySide.Red, red);
@@ -188,34 +190,36 @@ internal sealed class ArmyBattle
         if (source == _red) Damage += Mathf.Min(previousHealth, damage);
     }
 
-    // 距离、敌方承受的压力和当前仇恨共同决定下一个目标。
-    private float Cost(SoldierCombatant seeker, Node3D target)
+    // 距离、敌方承受的压力和当前仇恨共同决定下一个目标（复用预缓存位置避免 O(N^2) 原生属性读取）。
+    private float Cost(SoldierCombatant seeker, Vector3 seekerPos, Node3D target, Vector3 targetPos)
     {
         int pressure = _pressure.GetValueOrDefault(target);
-        float cost = seeker.GlobalPosition.DistanceTo(AttackResolver.TargetOrigin(target)) + pressure * C.FocusCost;
+        float cost = seekerPos.DistanceTo(targetPos) + pressure * C.FocusCost;
         if (target is CharacterActor) cost += C.GeneralCost;
         if (seeker.Enemy == target) cost -= C.KeepTarget;
         return cost;
     }
 
     // 近战优先接敌，弓手分散射击；敌方有多名主将时自动择优切敌。
-    private Node3D Choose(SoldierCombatant seeker)
+    private Node3D Choose(SoldierCombatant seeker, Vector3 seekerPos)
     {
         var enemyGenerals = seeker.Side == ArmySide.Red ? _blueGenerals : _redGenerals;
         Node3D best = null;
         float score = float.PositiveInfinity;
-        foreach (var general in enemyGenerals)
+        for (int i = 0; i < enemyGenerals.Count; i++)
         {
+            var general = enemyGenerals[i];
             if (general == null || !GodotObject.IsInstanceValid(general) || general.IsDefeated || general.IsRecoveringFromFall) continue;
-            float next = Cost(seeker, general);
+            float next = Cost(seeker, seekerPos, general, AttackResolver.TargetOrigin(general));
             if (next >= score) continue;
             score = next;
             best = general;
         }
-        foreach (var enemy in _troops)
+        for (int i = 0; i < _troops.Length; i++)
         {
+            var enemy = _troops[i];
             if (enemy.Side == seeker.Side || enemy.IsDefeated) continue;
-            float next = Cost(seeker, enemy);
+            float next = Cost(seeker, seekerPos, enemy, _troopPositions[i]);
             if (next >= score) continue;
             score = next;
             best = enemy;
@@ -223,25 +227,35 @@ internal sealed class ArmyBattle
         return best;
     }
 
-    // 分批重选敌人，先保留已经承诺的交锋，再让空闲单位补位。
+    // 按时间片分批重选敌人（单次上限 MaxPlanBatch），大兵团下平滑摊平索敌耗时并预缓存坐标。
     internal void Plan(float dt)
     {
         for (int i = 0; i < _start.Length; i++) { _start[i] -= dt; _bow[i] -= dt; }
         _nextSearch -= dt;
-        if (_nextSearch > 0 || Over) return;
+        if (_nextSearch > 0 || Over || _troops.Length == 0) return;
         _nextSearch = C.AiStep;
+        int total = _troops.Length;
+        int batchCount = Mathf.Min(total, C.MaxPlanBatch);
         _pressure.Clear();
-        foreach (var unit in _troops)
-            if (!unit.IsDefeated && unit.Busy && unit.Enemy != null)
-                _pressure[unit.Enemy] = _pressure.GetValueOrDefault(unit.Enemy) + 1;
-        for (int n = 0; n < _troops.Length; n++)
+        for (int i = 0; i < total; i++)
         {
-            var unit = _troops[(_cursor + n) % _troops.Length];
+            var unit = _troops[i];
+            if (unit.IsDefeated) continue;
+            _troopPositions[i] = unit.GlobalPosition;
+            int offsetFromCursor = (i - _cursor + total) % total;
+            bool inThisBatch = offsetFromCursor < batchCount;
+            if ((unit.Busy || !inThisBatch) && unit.Enemy != null)
+                _pressure[unit.Enemy] = _pressure.GetValueOrDefault(unit.Enemy) + 1;
+        }
+        for (int n = 0; n < batchCount; n++)
+        {
+            int idx = (_cursor + n) % total;
+            var unit = _troops[idx];
             if (unit.IsDefeated || unit.Busy) continue;
-            unit.Enemy = Choose(unit);
+            unit.Enemy = Choose(unit, _troopPositions[idx]);
             if (unit.Enemy != null) _pressure[unit.Enemy] = _pressure.GetValueOrDefault(unit.Enemy) + 1;
         }
-        _cursor = (_cursor + 1) % _troops.Length;
+        _cursor = (total <= C.MaxPlanBatch ? _cursor + 1 : _cursor + batchCount) % total;
     }
 
     // 各军独立安排出招，同一主将身边仍然限制同时进攻的近战人数。

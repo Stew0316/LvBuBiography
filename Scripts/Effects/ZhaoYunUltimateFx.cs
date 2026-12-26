@@ -14,8 +14,9 @@ public partial class ZhaoYunUltimateFx : Node3D
     private readonly List<ThrustBurst> _bursts = new();
     private readonly List<WhirlRing> _whirls = new();
     private readonly List<TornadoVortex> _tornadoes = new();
+    private readonly Stack<PooledTornadoRig> _tornadoPool = new();
     private readonly List<SkySlamBurst> _slams = new();
-    private readonly List<Ghost> _ghosts = new();
+    private ActorGhostTrail _ghostTrail;
     private readonly RandomNumberGenerator _rng = new() { Seed = 777 };
     private OmniLight3D _flash;
     private AudioStreamPlayer3D _sound;
@@ -26,6 +27,9 @@ public partial class ZhaoYunUltimateFx : Node3D
     private float _chargeBorn = -10f;
     private Vector3 _chargeOrigin;
     private bool _surfaceOpen;
+    private bool _hasGeometry;
+
+    private readonly record struct PooledTornadoRig(MeshInstance3D Outer, MeshInstance3D Inner, ShaderMaterial OuterMat, ShaderMaterial InnerMat);
 
     private sealed class ThrustBurst
     {
@@ -59,18 +63,12 @@ public partial class ZhaoYunUltimateFx : Node3D
         public List<Vector3> SparkVelocities = new();
     }
 
-    private sealed class Ghost
-    {
-        public float Born;
-        public StandardMaterial3D Material;
-        public List<MeshInstance3D> Meshes = new();
-    }
-
-    // 初始化透明叠加发光材质、点光源闪光与三维音效节点。
+    // 初始化透明叠加发光材质、残影池、点光源闪光与三维音效节点。
     public override void _Ready()
     {
         TopLevel = true;
         GlobalTransform = Transform3D.Identity;
+        _ghostTrail = new ActorGhostTrail(this, BaseMaterial3D.BlendModeEnum.Add);
         var material = new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
@@ -86,16 +84,10 @@ public partial class ZhaoYunUltimateFx : Node3D
         AddChild(new MeshInstance3D { Mesh = _mesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         _flash = new OmniLight3D { LightColor = C.SilverBlue, OmniRange = C.FlashRange, LightEnergy = 0f };
         AddChild(_flash);
-        _sound = new AudioStreamPlayer3D
-        {
-            VolumeDb = HitFeedbackSettings.SoundVolumeDb,
-            UnitSize = HitFeedbackSettings.SoundUnitSize,
-            MaxDistance = HitFeedbackSettings.SoundMaxDistance
-        };
-        AddChild(_sound);
-        _chargeSound = GD.Load<AudioStream>(C.ChargeSound);
-        _thrustSound = GD.Load<AudioStream>(C.ThrustSound);
-        _finishSound = GD.Load<AudioStream>(C.FinishSound);
+        _sound = AudioUtils.CreateCombatPlayer3D(this);
+        _chargeSound = AudioUtils.LoadCached(C.ChargeSound);
+        _thrustSound = AudioUtils.LoadCached(C.ThrustSound);
+        _finishSound = AudioUtils.LoadCached(C.FinishSound);
         _tornadoShader = GD.Load<Shader>(C.TornadoShaderPath);
         _sharedTornadoFunnelMesh ??= BuildTornadoFunnelMesh(1.0f);
         _tornadoOuterMesh = _sharedTornadoFunnelMesh;
@@ -224,9 +216,52 @@ public partial class ZhaoYunUltimateFx : Node3D
         SnapshotGhost(actor);
     }
 
-    // 在前方生成体积龙卷风漏斗（双层着色器旋风 + 螺旋风丝 + 飞屑，无底面光圈），持续聚怪并切割。
+    // 在前方生成或复用池化体积龙卷风漏斗（双层着色器旋风 + 螺旋风丝 + 飞屑，无底面光圈），持续聚怪并切割。
     public void SpawnTornado(CharacterActor actor, CharacterSkillDefinition skill, Vector3 center, float tickDamage)
     {
+        var rig = AcquireTornadoRig(center);
+        _tornadoes.Add(new TornadoVortex
+        {
+            Source = actor,
+            Skill = skill,
+            Center = center,
+            Born = _clock,
+            Life = ZU.TornadoDuration,
+            NextTick = _clock + 0.05f,
+            TickDamage = tickDamage,
+            OuterFunnel = rig.Outer,
+            InnerFunnel = rig.Inner,
+            OuterMat = rig.OuterMat,
+            InnerMat = rig.InnerMat
+        });
+        _flash.Position = center + Vector3.Up * 1.4f;
+        _flash.LightEnergy = C.FinalFlashEnergy * 0.75f;
+        _sound.Position = center;
+        _sound.PitchScale = 1.15f;
+        _sound.Stream = _thrustSound;
+        _sound.Play();
+        SnapshotGhost(actor);
+    }
+
+    // 从对象池获取一套双层龙卷风漏斗网格与材质，不足时创建新实例。
+    private PooledTornadoRig AcquireTornadoRig(Vector3 center)
+    {
+        if (_tornadoPool.Count > 0)
+        {
+            var rig = _tornadoPool.Pop();
+            if (GodotObject.IsInstanceValid(rig.Outer) && GodotObject.IsInstanceValid(rig.Inner))
+            {
+                rig.Outer.Position = center;
+                rig.Outer.Scale = Vector3.One;
+                rig.Outer.Visible = true;
+                rig.OuterMat.SetShaderParameter(C.ParamOpacity, 0.0f);
+                rig.Inner.Position = center;
+                rig.Inner.Scale = new Vector3(C.TornadoInnerScale, 1f, C.TornadoInnerScale);
+                rig.Inner.Visible = true;
+                rig.InnerMat.SetShaderParameter(C.ParamOpacity, 0.0f);
+                return rig;
+            }
+        }
         var outerMat = new ShaderMaterial { Shader = _tornadoShader };
         outerMat.SetShaderParameter(C.ParamSpinSpeed, C.TornadoOuterSpin);
         outerMat.SetShaderParameter(C.ParamSwayAmp, C.TornadoOuterSway);
@@ -256,39 +291,32 @@ public partial class ZhaoYunUltimateFx : Node3D
         };
         AddChild(innerNode);
         AddChild(outerNode);
-
-        _tornadoes.Add(new TornadoVortex
-        {
-            Source = actor,
-            Skill = skill,
-            Center = center,
-            Born = _clock,
-            Life = ZU.TornadoDuration,
-            NextTick = _clock + 0.05f,
-            TickDamage = tickDamage,
-            OuterFunnel = outerNode,
-            InnerFunnel = innerNode,
-            OuterMat = outerMat,
-            InnerMat = innerMat
-        });
-        _flash.Position = center + Vector3.Up * 1.4f;
-        _flash.LightEnergy = C.FinalFlashEnergy * 0.75f;
-        _sound.Position = center;
-        _sound.PitchScale = 1.15f;
-        _sound.Stream = _thrustSound;
-        _sound.Play();
-        SnapshotGhost(actor);
+        return new PooledTornadoRig(outerNode, innerNode, outerMat, innerMat);
     }
 
-    // 退出场景树时安全清理残影与龙卷风网格节点。
+    // 隐藏龙卷风漏斗并回收到对象池供下次技能复用。
+    private void RecycleTornadoMeshes(TornadoVortex vortex)
+    {
+        if (GodotObject.IsInstanceValid(vortex.OuterFunnel) && GodotObject.IsInstanceValid(vortex.InnerFunnel))
+        {
+            vortex.OuterFunnel.Visible = false;
+            vortex.InnerFunnel.Visible = false;
+            _tornadoPool.Push(new PooledTornadoRig(vortex.OuterFunnel, vortex.InnerFunnel, vortex.OuterMat, vortex.InnerMat));
+        }
+    }
+
+    // 退出场景树时安全清理全部活跃与池化的龙卷风和残影节点。
     public override void _ExitTree()
     {
         foreach (var vortex in _tornadoes) FreeTornadoMeshes(vortex);
         _tornadoes.Clear();
-        foreach (var ghost in _ghosts)
-            foreach (var mesh in ghost.Meshes)
-                if (GodotObject.IsInstanceValid(mesh)) mesh.QueueFree();
-        _ghosts.Clear();
+        while (_tornadoPool.Count > 0)
+        {
+            var rig = _tornadoPool.Pop();
+            if (GodotObject.IsInstanceValid(rig.Outer)) rig.Outer.QueueFree();
+            if (GodotObject.IsInstanceValid(rig.Inner)) rig.Inner.QueueFree();
+        }
+        _ghostTrail?.DisposeNodes();
     }
 
     // 释放单个龙卷风的体积漏斗网格节点。
@@ -363,22 +391,20 @@ public partial class ZhaoYunUltimateFx : Node3D
     // 中断技能时停止当前音效。
     public void CancelAction() => _sound?.Stop();
 
-    // 清空所有枪芒、龙卷漏斗网格、裂地冲击波与残影实例。
+    // 清空所有枪芒、龙卷漏斗、裂地冲击波与残影实例并回收至对象池。
     public void Clear()
     {
         CancelAction();
         _bursts.Clear();
         _whirls.Clear();
-        foreach (var v in _tornadoes) FreeTornadoMeshes(v);
+        foreach (var v in _tornadoes) RecycleTornadoMeshes(v);
         _tornadoes.Clear();
         _slams.Clear();
         _chargeBorn = -10f;
         _mesh.ClearSurfaces();
+        _hasGeometry = false;
         if (_flash != null) _flash.LightEnergy = 0f;
-        foreach (var ghost in _ghosts)
-            foreach (var mesh in ghost.Meshes)
-                if (GodotObject.IsInstanceValid(mesh)) mesh.QueueFree();
-        _ghosts.Clear();
+        _ghostTrail?.Clear();
     }
 
     // 推进所有特效、龙卷聚怪牵引、周期风刃伤害与残影生命周期并重绘网格。
@@ -393,26 +419,13 @@ public partial class ZhaoYunUltimateFx : Node3D
             var vortex = _tornadoes[i];
             if (_clock - vortex.Born >= vortex.Life || !GodotObject.IsInstanceValid(vortex.Source) || vortex.Source.IsDefeated)
             {
-                FreeTornadoMeshes(vortex);
+                RecycleTornadoMeshes(vortex);
                 _tornadoes.RemoveAt(i);
                 continue;
             }
             AdvanceTornadoVortex(vortex, delta);
         }
-        foreach (var ghost in _ghosts)
-        {
-            float alpha = C.GhostOpacity * Mathf.Max(0f, D.Unit - (_clock - ghost.Born) / C.GhostLife);
-            ghost.Material.AlbedoColor = new Color(C.GhostTint, alpha);
-        }
-        for (int i = _ghosts.Count - 1; i >= 0; i--)
-        {
-            if (_clock - _ghosts[i].Born >= C.GhostLife)
-            {
-                foreach (var mesh in _ghosts[i].Meshes)
-                    if (GodotObject.IsInstanceValid(mesh)) mesh.QueueFree();
-                _ghosts.RemoveAt(i);
-            }
-        }
+        _ghostTrail?.Advance(delta);
         if (_bursts.Count == 0 && _whirls.Count == 0 && _tornadoes.Count == 0 && _slams.Count == 0 &&
             _clock - _chargeBorn >= C.ChargeGlintLife && _flash != null)
             _flash.LightEnergy = 0f;
@@ -449,44 +462,24 @@ public partial class ZhaoYunUltimateFx : Node3D
         }
     }
 
-    // 将当前赵云骨架姿势烘焙为银蓝色半透明残影。
+    // 将当前赵云骨架姿势烘焙到复用的银蓝色半透明残影槽位。
     private void SnapshotGhost(CharacterActor actor)
     {
         if (DisplayServer.GetName() == C.Headless) return;
-        var ghost = new Ghost
-        {
-            Born = _clock,
-            Material = new StandardMaterial3D
-            {
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-                AlbedoColor = new Color(C.GhostTint, C.GhostOpacity)
-            }
-        };
-        foreach (var source in actor.BodyMeshes.Values.Concat(actor.OutfitMeshes).Concat(actor.WeaponMeshes))
-        {
-            if (!source.IsVisibleInTree()) continue;
-            var baked = source.BakeMeshFromCurrentSkeletonPose();
-            var mesh = new MeshInstance3D
-            {
-                Mesh = baked,
-                Transform = source.GlobalTransform,
-                MaterialOverride = ghost.Material,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-            };
-            AddChild(mesh);
-            ghost.Meshes.Add(mesh);
-        }
-        _ghosts.Add(ghost);
+        _ghostTrail?.Snapshot(actor, C.GhostLife, C.GhostTint, C.GhostOpacity, includeHeadgear: false);
     }
 
-    // 绘制全部存活的聚束枪芒、360° 霜风环、盘龙龙卷风柱、惊龙坠裂地冲击波与聚气环。
+    // 绘制全部存活的聚束枪芒、360° 霜风环、盘龙龙卷风柱、惊龙坠裂地冲击波与聚气环（空闲时跳过无效清除）。
     public void Draw()
     {
-        _mesh.ClearSurfaces();
         bool hasCharge = _clock - _chargeBorn < C.ChargeGlintLife;
-        if (_bursts.Count == 0 && _whirls.Count == 0 && _tornadoes.Count == 0 && _slams.Count == 0 && !hasCharge) return;
+        if (_bursts.Count == 0 && _whirls.Count == 0 && _tornadoes.Count == 0 && _slams.Count == 0 && !hasCharge)
+        {
+            if (_hasGeometry) { _mesh.ClearSurfaces(); _hasGeometry = false; }
+            return;
+        }
+        _mesh.ClearSurfaces();
+        _hasGeometry = true;
         var cam = GetViewport()?.GetCamera3D();
         if (cam == null) return;
         Vector3 camPos = cam.GlobalPosition;

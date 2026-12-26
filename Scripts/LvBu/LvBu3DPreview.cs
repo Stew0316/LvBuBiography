@@ -21,7 +21,7 @@ public partial class LvBu3DPreview : Node3D
     [Export] public bool StartNear { get; set; }
     private Node3D _courtyardStage;
     private CharacterActor _actor;
-    private Camera3D _camera;
+    private BattleCameraRig _camera;
     private LightningSlash _fx;
     private BladeWave _bladeFx;
     private TrainingDummy _dummy;
@@ -34,16 +34,18 @@ public partial class LvBu3DPreview : Node3D
     private Button _sweepButton, _dashButton, _heavyButton, _guardButton;
     private Button _turnSlashButton;
     private Button _groundCleaveButton, _zyChargeButton, _zyWhirlButton, _dodgeButton;
-    private float _hitShake;
+    private float _hitShake { get => _camera?.HitShakeRemaining ?? 0f; set { if (_camera != null) _camera.HitShakeRemaining = value; } }
     private Label _helpLabel;
     private Button _ultimateButton;
     private ProgressBar _rageBar;
-    private float _ultimateShake, _ultimateShakeStrength;
+    private float _ultimateShake { get => _camera?.CombatKickRemaining ?? 0f; set { if (_camera != null) _camera.CombatKickRemaining = value; } }
+    private float _ultimateShakeStrength { get => _camera?.CombatKickStrength ?? 0f; set { if (_camera != null) _camera.CombatKickStrength = value; } }
     private readonly List<ShaderMaterial> _flags = new();
-    private bool _demo, _paused, _slow;
+    private bool _demo, _paused, _slow, _forceLegacyUiSync;
     private float _demoTime, _stageClock;
     private float _cameraYaw=C.CameraYaw, _zoom=C.CameraSize;
     private int _demoAttack=-1, _attacks, _thunders, _trailSamples, _impacts;
+    private bool ShouldSyncLegacyUi => _combatHud == null || _debugDrawerOpen || _forceLegacyUiSync;
 
     // 装入演武院、武将、士卒展示和调试验证入口。
     public override void _Ready()
@@ -61,6 +63,7 @@ public partial class LvBu3DPreview : Node3D
         _horse=GetNodeOrNull<HorseMount>(HorseRunSettings.NodePath);
         _soldiers=GetNodeOrNull<SoldierDisplay>(SoldierSettings.Display);
         _horse?.ResetMount(waitForCall:true);
+        _forceLegacyUiSync = IsProgressionValidationSession();
         BuildActor();BuildWeiYan();BuildZhaoYun();BuildCamera();BuildInterface();
         Localization.LanguageChanged+=RefreshLocalizedUi;
         _dummy=GD.Load<PackedScene>(TrainingDummySettings.ScenePath).Instantiate<TrainingDummy>();
@@ -132,13 +135,18 @@ public partial class LvBu3DPreview : Node3D
         RefreshLocalizedProgression();
         RefreshLocalizedEnvironment();
         RefreshLocalizedHud();
-        UpdateStatusAndButtons();
+        UpdateStatusAndButtons(forceLegacy: true);
     }
 
-    // 按当前角色状态、演武模式和语言刷新状态栏与底部控制按钮文字。
-    private void UpdateStatusAndButtons()
+    // 按当前角色状态、演武模式和语言刷新状态栏与底部控制按钮文字（收起 F8 调试台时跳过隐藏旧面板的高频文本重建）。
+    private void UpdateStatusAndButtons(bool forceLegacy = false)
     {
         if(_status==null || _actor==null)return;
+        if(!forceLegacy && !ShouldSyncLegacyUi)
+        {
+            AdvanceGourdState();
+            return;
+        }
         bool isWeiYan=_actor==_weiYan;
         bool isZhaoYun=_actor==_zhaoYun;
         string separator=Localization.Tr(L.CourtyardStatusSeparator);
@@ -245,36 +253,28 @@ public partial class LvBu3DPreview : Node3D
     private void OnPostureBreak() => TriggerCombatKick(PosturePresentation.Shake);
     // 专属重创命中时触发比破防更强的震屏。
     private void OnGrievousLanded(CharacterActor victim) => TriggerCombatKick(GrievousSettings.Shake);
-    // 触发短暂横向震屏用于破防、完美格挡与拼刀等关键交锋反馈。
-    private void TriggerCombatKick(float strength)
-    {
-        _ultimateShakeStrength=_ultimateShake>0?Mathf.Max(_ultimateShakeStrength,strength):strength;
-        _ultimateShake=WarGodSettings.ShakeLife;
-    }
+    // 触发短暂横向震屏用于破防、完美格挡与拼刀等关键交锋反馈（委托通用战斗镜头组件）。
+    private void TriggerCombatKick(float strength) => _camera?.TriggerCombatKick(strength);
     // 统计受控武将的士卒命中与敌将连击，保留原有重击震屏。
     private void OnCombatHit(DamageInfo hit)
     {
         if(hit.Attacker==_actor && hit.Defender is SoldierCombatant unit)CountSoldierHit(unit);
         NotifyHudComboHit(hit);
         if(hit.Weight==ImpactWeight.Heavy && (hit.Attacker==_actor || hit.Defender==_actor))
-            _hitShake=HitFeedbackSettings.CameraLife;
+            _camera?.TriggerHitShake();
     }
-    // 递归遍历节点及其所有后代节点。
-    private static IEnumerable<Node> Descendants(Node node)
-    {
-        yield return node;
-        foreach(Node child in node.GetChildren())foreach(Node found in Descendants(child))yield return found;
-    }
-    // 创建演武场正交摄像机并初始化视角。
+    // 递归遍历节点及其所有后代节点（委托共享节点工具）。
+    private static IEnumerable<Node> Descendants(Node node) => NodeUtils.Descendants(node);
+    // 创建通用战斗正交摄像机组件并初始化视角。
     private void BuildCamera()
     {
-        _camera=new Camera3D {Current=true,Projection=Camera3D.ProjectionType.Orthogonal,Near=C.CameraNear,Far=C.CameraFar};
-        AddChild(_camera);UpdateCamera();
+        _camera = new BattleCameraRig { YawDegrees = _cameraYaw, PitchDegrees = C.CameraPitch, Zoom = _zoom, Distance = C.CameraDistance };
+        AddChild(_camera);
+        UpdateCamera();
     }
     // 演武跟随武将，混战向敌将偏移少许，双骑对练保留中点镜头。
     private void UpdateCamera()
     {
-        float yaw=Mathf.DegToRad(_cameraYaw),pitch=Mathf.DegToRad(C.CameraPitch);
         Vector3 focus=_zoom<C.FollowThreshold || _duel?_actor.Position+C.CloseFocus:
             _soldiers!=null?_actor.Position+SoldierGroupSettings.CameraOffset:C.CameraFocus;
         if(_actor.IsMounted)focus=(_actor.GlobalPosition+C.CloseFocus).Lerp(_horse.GlobalPosition+RidingSettings.CameraFocus,_horse.SeatedBlend);
@@ -287,8 +287,9 @@ public partial class LvBu3DPreview : Node3D
             if(_weiYan.IsRecoveringFromFall)enemy=_weiYan.FallCameraFocus(enemy);
             focus=focus.Lerp(enemy,D.Half);
         }
-        _camera.Position=focus+new Vector3(Mathf.Sin(yaw)*Mathf.Cos(pitch),Mathf.Sin(pitch),Mathf.Cos(yaw)*Mathf.Cos(pitch))*C.CameraDistance;
-        _camera.Size=_zoom;_camera.LookAt(focus);
+        _camera.YawDegrees = _cameraYaw;
+        _camera.Zoom = _zoom;
+        _camera.ApplyFocus(focus);
     }
     // 发起当前角色的普攻连击或战前装备的主动绝技。
     private void Attack(bool thunder=false)
@@ -338,13 +339,8 @@ public partial class LvBu3DPreview : Node3D
     private static bool Down(Key a,Key b)=>Input.IsPhysicalKeyPressed(a)||Input.IsPhysicalKeyPressed(b);
     // 读取键盘方向输入并返回二维移动轴向量。
     private static Vector2 ReadMoveAxes()=>new((Down(Key.D,Key.Right)?1:0)-(Down(Key.A,Key.Left)?1:0),(Down(Key.S,Key.Down)?1:0)-(Down(Key.W,Key.Up)?1:0));
-    // 按当前摄像机水平朝向将输入轴转换为世界空间移动方向。
-    private Vector3 MoveDirection(Vector2 axes)
-    {
-        if(axes.LengthSquared()<=0)return Vector3.Zero;
-        Vector3 right=_camera.GlobalBasis.X,down=_camera.GlobalBasis.Z;right.Y=down.Y=0;
-        return (right.Normalized()*axes.X+down.Normalized()*axes.Y).Normalized();
-    }
+    // 按当前摄像机水平朝向将输入轴转换为世界空间移动方向（委托通用战斗镜头组件）。
+    private Vector3 MoveDirection(Vector2 axes) => _camera?.ProjectMoveDirection(axes) ?? Vector3.Zero;
     // 朝当前输入方向触发闪避动作。
     private void UseDodge()
     {
@@ -411,12 +407,8 @@ public partial class LvBu3DPreview : Node3D
             AdvanceEnvironment(dt*rate);
         }
         AdvanceCombatHud(_paused?0f:dt*rate);
-        if(!_paused)_ultimateShake=Mathf.Max(0,_ultimateShake-dt*rate);
+        if(!_paused)_camera?.AdvanceShake(dt*rate);
         UpdateCamera();
-        if(_ultimateShake>0)
-            _camera.Position+=_camera.GlobalBasis.X*(Mathf.Sin(_ultimateShake*WarGodSettings.ShakeFrequency)*_ultimateShakeStrength*_ultimateShake/WarGodSettings.ShakeLife);
-        if(!_paused)_hitShake=Mathf.Max(0,_hitShake-dt*rate);
-        if(_hitShake>0)_camera.Position+=_camera.GlobalBasis.Y*(Mathf.Sin(_hitShake*HitFeedbackSettings.CameraFrequency)*HitFeedbackSettings.CameraStrength*_hitShake/HitFeedbackSettings.CameraLife);
         if (_armyMode) RefreshArmies();
         UpdateStatusAndButtons();
     }

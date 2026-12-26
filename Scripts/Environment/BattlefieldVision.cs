@@ -16,6 +16,7 @@ public partial class BattlefieldVision : Node
     public ElevationZone ObserverElevation { get; private set; } = ElevationZone.Flat;
     public Vector4 WorldBounds => _worldBounds;
 
+    private static ImageTexture _sharedCloudLut;
     private Camera3D _camera;
     private MeshInstance3D _overlayQuad;
     private ShaderMaterial _overlayMat;
@@ -56,7 +57,152 @@ public partial class BattlefieldVision : Node
         _overlayQuad = null;
     }
 
-    // 将全屏深度重建阴影遮罩挂接到当前镜头，并按给定世界边界初始化动态视野纹理。
+    // 构建或复用 256×256 无缝平铺棉花糖云层查找表（R=云体SDF，G=光照偏移SDF，B=中频积云噪波，A=高频棉絮噪波）。
+    private static ImageTexture GetOrBuildCloudLut()
+    {
+        if (GodotObject.IsInstanceValid(_sharedCloudLut)) return _sharedCloudLut;
+        int n = E.CloudLutSize;
+        var rng = new RandomNumberGenerator { Seed = E.CloudLutRngSeed };
+        int clusterCount = E.CloudLutClusterCount;
+        int maxPuffsPerCluster = E.CloudLutMaxPuffsPerCluster;
+        var clusterCenters = new Vector2[clusterCount];
+        var clusterBoundSq = new float[clusterCount];
+        var puffOffsets = new Vector2[clusterCount, maxPuffsPerCluster];
+        var puffRadii = new float[clusterCount, maxPuffsPerCluster];
+        var puffCounts = new int[clusterCount];
+        var clusterFuse = new float[clusterCount];
+
+        // 在 [0, 1)^2 环面内分层抖动布置 11 朵错落积云，保证任意平铺无缝衔接。
+        for (int c = 0; c < clusterCount; c++)
+        {
+            int gx = c % 4;
+            int gy = c / 4;
+            float cx = (gx + 0.18f + rng.Randf() * 0.64f) / 4.0f;
+            float cy = (gy + 0.18f + rng.Randf() * 0.64f) / 3.0f;
+            clusterCenters[c] = new Vector2(cx, cy);
+            float sc = 0.022f + rng.Randf() * 0.015f;
+            float ang = rng.Randf() * Mathf.Tau;
+            float ca = Mathf.Cos(ang), sa = Mathf.Sin(ang);
+            clusterFuse[c] = sc * 0.55f;
+
+            int pc = 0;
+            void AddPuff(float lx, float ly, float r)
+            {
+                puffOffsets[c, pc] = new Vector2(lx * ca - ly * sa, lx * sa + ly * ca) * sc;
+                puffRadii[c, pc] = r * sc;
+                pc++;
+            }
+            AddPuff(0f, -0.12f, 2.55f);
+            AddPuff(-2.35f + rng.RandfRange(-0.45f, 0.45f), 0.30f + rng.RandfRange(-0.35f, 0.35f), 1.85f + rng.Randf() * 0.65f);
+            AddPuff(2.40f + rng.RandfRange(-0.45f, 0.45f), 0.25f + rng.RandfRange(-0.35f, 0.35f), 1.85f + rng.Randf() * 0.65f);
+            AddPuff(-1.15f + rng.RandfRange(-0.40f, 0.40f), -1.65f + rng.RandfRange(-0.35f, 0.35f), 1.60f + rng.Randf() * 0.60f);
+            AddPuff(1.30f + rng.RandfRange(-0.40f, 0.40f), -1.50f + rng.RandfRange(-0.35f, 0.35f), 1.55f + rng.Randf() * 0.60f);
+            AddPuff(0.15f + rng.RandfRange(-0.55f, 0.55f), 1.70f + rng.RandfRange(-0.35f, 0.35f), 1.50f + rng.Randf() * 0.55f);
+            if (rng.Randf() > 0.25f)
+                AddPuff((rng.Randf() > 0.5f ? 3.85f : -3.85f) + rng.RandfRange(-0.45f, 0.45f), 0.70f + rng.RandfRange(-0.35f, 0.35f), 1.35f + rng.Randf() * 0.55f);
+            puffCounts[c] = pc;
+            float bound = sc * 9.5f;
+            clusterBoundSq[c] = bound * bound;
+        }
+
+        // 计算环面无缝棉花糖云群距离场。
+        float EvalCloudSdf(float u, float v)
+        {
+            float minD = 0.35f;
+            const float interFuse = 0.024f;
+            for (int c = 0; c < clusterCount; c++)
+            {
+                float dx = u - clusterCenters[c].X;
+                dx -= Mathf.Round(dx);
+                float dy = v - clusterCenters[c].Y;
+                dy -= Mathf.Round(dy);
+                if (dx * dx + dy * dy > clusterBoundSq[c]) continue;
+
+                float cd = 0.35f;
+                float kf = clusterFuse[c];
+                int pc = puffCounts[c];
+                for (int p = 0; p < pc; p++)
+                {
+                    float px = dx - puffOffsets[c, p].X;
+                    float py = dy - puffOffsets[c, p].Y;
+                    float d = Mathf.Sqrt(px * px + py * py) - puffRadii[c, p];
+                    cd = SmoothMin(cd, d, kf);
+                }
+                minD = SmoothMin(minD, cd, interFuse);
+            }
+            return minD;
+        }
+
+        var bytes = new byte[n * n * 4];
+        const float sdfScale = 0.24f;
+        const float sunShiftU = -0.024f;
+        const float sunShiftV = -0.020f;
+        for (int py = 0; py < n; py++)
+        {
+            float v = (py + 0.5f) / n;
+            int row = py * n;
+            for (int px = 0; px < n; px++)
+            {
+                float u = (px + 0.5f) / n;
+                float warpX = (PeriodicValueNoise(u, v, 4, 17u) - 0.5f) * 0.032f;
+                float warpY = (PeriodicValueNoise(u, v, 4, 53u) - 0.5f) * 0.032f;
+                float dBase = EvalCloudSdf(u + warpX, v + warpY);
+                float dSun = EvalCloudSdf(u + warpX + sunShiftU, v + warpY + sunShiftV);
+
+                float tuft = PeriodicValueNoise(u, v, 8, 101u) * 0.5714f
+                    + PeriodicValueNoise(u, v, 16, 211u) * 0.2857f
+                    + PeriodicValueNoise(u, v, 32, 307u) * 0.1429f;
+                float cotton = PeriodicValueNoise(u, v, 20, 409u) * 0.6667f
+                    + PeriodicValueNoise(u, v, 40, 521u) * 0.3333f;
+
+                int o = (row + px) * 4;
+                bytes[o] = (byte)Mathf.Clamp(Mathf.RoundToInt((dBase / sdfScale * 0.5f + 0.5f) * 255f), 0, 255);
+                bytes[o + 1] = (byte)Mathf.Clamp(Mathf.RoundToInt((dSun / sdfScale * 0.5f + 0.5f) * 255f), 0, 255);
+                bytes[o + 2] = (byte)Mathf.Clamp(Mathf.RoundToInt(tuft * 255f), 0, 255);
+                bytes[o + 3] = (byte)Mathf.Clamp(Mathf.RoundToInt(cotton * 255f), 0, 255);
+            }
+        }
+        var img = Image.CreateFromData(n, n, false, Image.Format.Rgba8, bytes);
+        _sharedCloudLut = ImageTexture.CreateFromImage(img);
+        return _sharedCloudLut;
+    }
+
+    // 多项式平滑最小值，用于自然融合重叠云泡形成饱满积云轮廓。
+    private static float SmoothMin(float a, float b, float k)
+    {
+        float h = Mathf.Max(k - Mathf.Abs(a - b), 0f) / k;
+        return Mathf.Min(a, b) - h * h * k * 0.25f;
+    }
+
+    // 环面周期哈希值，用于生成严格无缝平铺的云团噪波纹理。
+    private static float PeriodicHash(int ix, int iy, int period, uint seed)
+    {
+        int wx = ((ix % period) + period) % period;
+        int wy = ((iy % period) + period) % period;
+        uint h = (uint)(wx * 374761393 + wy * 668265263) ^ (seed * 1274126177u);
+        h = (h ^ (h >> 13)) * 1274126177u;
+        return ((h ^ (h >> 16)) & 0x00FFFFFFu) / 16777215f;
+    }
+
+    // 环面无缝平滑值噪波（C2 五次缓动插值）。
+    private static float PeriodicValueNoise(float u, float v, int period, uint seed)
+    {
+        float x = u * period;
+        float y = v * period;
+        int ix = Mathf.FloorToInt(x);
+        int iy = Mathf.FloorToInt(y);
+        float fx = x - ix;
+        float fy = y - iy;
+        float ux = fx * fx * fx * (fx * (fx * 6f - 15f) + 10f);
+        float uy = fy * fy * fy * (fy * (fy * 6f - 15f) + 10f);
+        float v00 = PeriodicHash(ix, iy, period, seed);
+        float v10 = PeriodicHash(ix + 1, iy, period, seed);
+        float v01 = PeriodicHash(ix, iy + 1, period, seed);
+        float v11 = PeriodicHash(ix + 1, iy + 1, period, seed);
+        return Mathf.Lerp(Mathf.Lerp(v00, v10, ux), Mathf.Lerp(v01, v11, ux), uy);
+    }
+
+    // 将全屏深度重建阴影遮罩挂接到当前镜头，并按给定世界边界初始化动态视野纹理与棉花糖云雾查找表。
     public void Setup(
         Camera3D camera,
         Vector4? worldBounds = null,
@@ -78,6 +224,7 @@ public partial class BattlefieldVision : Node
 
         _overlayMat = new ShaderMaterial { Shader = GD.Load<Shader>(E.VisionShaderPath) };
         _overlayMat.SetShaderParameter(E.ParamVisibilityTex, _visibilityTex);
+        _overlayMat.SetShaderParameter(E.ParamCloudLut, GetOrBuildCloudLut());
         _overlayMat.SetShaderParameter(E.ParamWorldBounds, _worldBounds);
         _overlayMat.SetShaderParameter(E.ParamShadowStrength, 0f);
         _overlayMat.SetShaderParameter(E.ParamValleyMistHeight, E.ValleyMistHeight);

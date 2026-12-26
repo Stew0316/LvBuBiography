@@ -48,8 +48,15 @@ public partial class LvBu3DPreview
         _gourdButton.TooltipText=Localization.Tr(L.GourdTooltip);
         if (_gourdLabel!=null) _gourdLabel.Text=Localization.Tr(L.GourdLabel);
     }
-    // 随武将切换刷新葫芦和两项战斗数值。
+    // 随武将切换刷新葫芦状态并同步旧版数值标签。
     private void UpdateGourdHud()
+    {
+        if (_gourdButton==null) return;
+        AdvanceGourdState();
+        UpdateLegacyGourdLabels();
+    }
+    // 推进葫芦液位、回血缓动与龙髓着色器参数，供新版 HUD 与旧版按钮共用。
+    private void AdvanceGourdState()
     {
         if (_gourdButton==null) return;
         int cap=Mathf.Max(1,_actor.GourdCapacity);
@@ -114,6 +121,12 @@ public partial class LvBu3DPreview
         _gourdMaterial.SetShaderParameter(G.MotionParameter,_gourdMotion);
         _gourdMaterial.SetShaderParameter(G.LevelParameter,_gourdLevel);
         _gourdButton.Disabled=_paused || !_actor.CanDrink;
+    }
+    // 刷新旧版隐藏葫芦面板的数值与状态文本，仅在调试抽屉或验证模式下调用。
+    private void UpdateLegacyGourdLabels()
+    {
+        if (_gourdButton==null) return;
+        int cap=Mathf.Max(1,_actor.GourdCapacity);
         _gourdCount.Text=Localization.Format(L.GourdCount,_actor.GourdCharges,cap);
         _gourdState.Text=Localization.Tr(_actor.IsDrinking?L.GourdDrinking:_actor.GourdCharges<=0?L.GourdEmpty:_actor.Health>=_actor.EffectiveMaxHealth?L.GourdFull:_paused || !_actor.CanDrink?L.GourdBusy:L.GourdReady);
         _gourdHealth.Text=Localization.Format(L.GourdHealth,Mathf.Ceil(_gourdShownHealth),_actor.EffectiveMaxHealth);
