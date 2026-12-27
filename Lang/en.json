@@ -525,5 +525,23 @@
   "hud.dir_northeast": "Northeast",
   "hud.portrait_initial_weiyan": "W",
   "hud.portrait_initial_zhaoyun": "Z",
-  "hud.portrait_initial_default": "G"
+  "hud.portrait_initial_default": "G",
+
+  "jiuyuan.window_title": "Lv Bu Biography · Jiuyuan",
+  "jiuyuan.title": "Jiuyuan",
+  "jiuyuan.subtitle": "Wuyuan Frontier · Hometown",
+  "jiuyuan.zone_format": "Location: {0}",
+  "jiuyuan.zone_village": "Village Lane",
+  "jiuyuan.zone_lvbu_front": "Lv Bu's Front Yard",
+  "jiuyuan.zone_lvbu_backyard": "Lv Bu's Backyard (Training)",
+  "jiuyuan.zone_gaoshun": "Gao Shun's Home",
+  "jiuyuan.zone_diaochan": "Diaochan's Home",
+  "jiuyuan.zone_well": "Village Well",
+  "jiuyuan.zone_outpost": "Southeast Outpost (To Jinyang)",
+  "jiuyuan.btn_overview": "Overview  V",
+  "jiuyuan.btn_follow": "Follow  V",
+  "jiuyuan.btn_orbit": "Orbit  Q",
+  "jiuyuan.btn_reset": "Home  R",
+  "jiuyuan.btn_arena": "Arena  F9",
+  "jiuyuan.help": "WASD Move · Shift Sprint · Space Dodge · J/LMB Slash · K Thunder · Wheel Zoom · V Overview · Q Orbit · F9 Arena"
 }

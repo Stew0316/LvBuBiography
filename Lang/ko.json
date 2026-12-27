@@ -525,5 +525,23 @@
   "hud.dir_northeast": "동북측",
   "hud.portrait_initial_weiyan": "위",
   "hud.portrait_initial_zhaoyun": "조",
-  "hud.portrait_initial_default": "장"
+  "hud.portrait_initial_default": "장",
+
+  "jiuyuan.window_title": "여포전 · 병주 구원",
+  "jiuyuan.title": "구 원",
+  "jiuyuan.subtitle": "오원군 구원현 · 변방 고향",
+  "jiuyuan.zone_format": "현재 위치: {0}",
+  "jiuyuan.zone_village": "구원 마을길",
+  "jiuyuan.zone_lvbu_front": "여포 집 앞마당",
+  "jiuyuan.zone_lvbu_backyard": "여포 집 뒷마당 (수련장)",
+  "jiuyuan.zone_gaoshun": "고순의 집",
+  "jiuyuan.zone_diaochan": "초선의 집",
+  "jiuyuan.zone_well": "마을 우물",
+  "jiuyuan.zone_outpost": "동남 초소 (진양 방면)",
+  "jiuyuan.btn_overview": "전체 조망  V",
+  "jiuyuan.btn_follow": "여포 추적  V",
+  "jiuyuan.btn_orbit": "시점 회전  Q",
+  "jiuyuan.btn_reset": "집 앞으로  R",
+  "jiuyuan.btn_arena": "연무장 이동  F9",
+  "jiuyuan.help": "WASD 이동 · Shift 질주 · Space 회피 · J/좌클릭 베기 · K 뇌정참 · 휠 줌 · V 조망 · Q 회전 · F9 연무장"
 }

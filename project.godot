@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="吕布 · 雷霆演武"
-run/main_scene="res://Scene/LvBu3DPreview.tscn"
+run/main_scene="res://Scene/JiuyuanVillage.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 config/icon="res://icon.svg"
 

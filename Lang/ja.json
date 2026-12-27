@@ -525,5 +525,23 @@
   "hud.dir_northeast": "北東側",
   "hud.portrait_initial_weiyan": "魏",
   "hud.portrait_initial_zhaoyun": "趙",
-  "hud.portrait_initial_default": "将"
+  "hud.portrait_initial_default": "将",
+
+  "jiuyuan.window_title": "呂布伝 · 并州九原",
+  "jiuyuan.title": "九 原",
+  "jiuyuan.subtitle": "五原郡九原県 · 辺境の故郷",
+  "jiuyuan.zone_format": "現在地：{0}",
+  "jiuyuan.zone_village": "九原の村道",
+  "jiuyuan.zone_lvbu_front": "呂布家の前庭",
+  "jiuyuan.zone_lvbu_backyard": "呂布家の裏庭（鍛錬場）",
+  "jiuyuan.zone_gaoshun": "高順の家",
+  "jiuyuan.zone_diaochan": "貂蝉の家",
+  "jiuyuan.zone_well": "村の古井戸",
+  "jiuyuan.zone_outpost": "南東の哨所（晋陽へ）",
+  "jiuyuan.btn_overview": "全体俯瞰  V",
+  "jiuyuan.btn_follow": "追従視点  V",
+  "jiuyuan.btn_orbit": "視点回転  Q",
+  "jiuyuan.btn_reset": "自宅前へ  R",
+  "jiuyuan.btn_arena": "演武場へ  F9",
+  "jiuyuan.help": "WASD 移動 · Shift 疾走 · Space 回避 · J/左クリック 斬撃 · K 雷霆斬 · ホイール 拡縮 · V 俯瞰 · Q 回転 · F9 演武場"
 }

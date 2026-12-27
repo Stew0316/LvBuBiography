@@ -471,4 +471,22 @@ public static class LocalizationKeys
     public const string HudPortraitInitialWeiYan = "hud.portrait_initial_weiyan";
     public const string HudPortraitInitialZhaoYun = "hud.portrait_initial_zhaoyun";
     public const string HudPortraitInitialDefault = "hud.portrait_initial_default";
+
+    public const string JiuyuanWindowTitle = "jiuyuan.window_title";
+    public const string JiuyuanTitle = "jiuyuan.title";
+    public const string JiuyuanSubtitle = "jiuyuan.subtitle";
+    public const string JiuyuanZoneFormat = "jiuyuan.zone_format";
+    public const string JiuyuanZoneVillage = "jiuyuan.zone_village";
+    public const string JiuyuanZoneLvBuFront = "jiuyuan.zone_lvbu_front";
+    public const string JiuyuanZoneLvBuBackyard = "jiuyuan.zone_lvbu_backyard";
+    public const string JiuyuanZoneGaoShun = "jiuyuan.zone_gaoshun";
+    public const string JiuyuanZoneDiaochan = "jiuyuan.zone_diaochan";
+    public const string JiuyuanZoneWell = "jiuyuan.zone_well";
+    public const string JiuyuanZoneOutpost = "jiuyuan.zone_outpost";
+    public const string JiuyuanBtnOverview = "jiuyuan.btn_overview";
+    public const string JiuyuanBtnFollow = "jiuyuan.btn_follow";
+    public const string JiuyuanBtnOrbit = "jiuyuan.btn_orbit";
+    public const string JiuyuanBtnReset = "jiuyuan.btn_reset";
+    public const string JiuyuanBtnArena = "jiuyuan.btn_arena";
+    public const string JiuyuanHelp = "jiuyuan.help";
 }

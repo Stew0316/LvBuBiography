@@ -525,5 +525,23 @@
   "hud.dir_northeast": "东北侧",
   "hud.portrait_initial_weiyan": "魏",
   "hud.portrait_initial_zhaoyun": "赵",
-  "hud.portrait_initial_default": "将"
+  "hud.portrait_initial_default": "将",
+
+  "jiuyuan.window_title": "吕布传 · 并州九原",
+  "jiuyuan.title": "九 原",
+  "jiuyuan.subtitle": "五原郡九原县 · 边塞故里",
+  "jiuyuan.zone_format": "当前位置：{0}",
+  "jiuyuan.zone_village": "九原乡道",
+  "jiuyuan.zone_lvbu_front": "吕布家前院",
+  "jiuyuan.zone_lvbu_backyard": "吕布家后院（演武）",
+  "jiuyuan.zone_gaoshun": "高顺家",
+  "jiuyuan.zone_diaochan": "貂蝉家",
+  "jiuyuan.zone_well": "村心古井",
+  "jiuyuan.zone_outpost": "东南哨口（往晋阳）",
+  "jiuyuan.btn_overview": "全景俯瞰  V",
+  "jiuyuan.btn_follow": "跟随吕布  V",
+  "jiuyuan.btn_orbit": "旋转视角  Q",
+  "jiuyuan.btn_reset": "回家门口  R",
+  "jiuyuan.btn_arena": "前往演武场  F9",
+  "jiuyuan.help": "WASD 移动 · Shift 奔跑 · 空格 闪避 · J/左键 挥刀 · K 雷霆斩 · 滚轮 缩放 · V 全景 · Q 旋转 · F9 演武场"
 }
