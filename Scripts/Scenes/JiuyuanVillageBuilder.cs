@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using I = LvBuBiography.LvBuHouseInteriorSettings;
 using J = LvBuBiography.JiuyuanSettings;
 
 namespace LvBuBiography;
@@ -268,8 +269,8 @@ public sealed class JiuyuanVillageBuilder
         float outer = Smoothstep(J.VillageFlatRadius, J.TerrainHalfExtent - 2f, dist);
         if (outer <= 0.001f) return 0f;
 
-        float seRoadDist = DistanceToSegment(new Vector2(x, z), new Vector2(23.5f, 19.5f), new Vector2(68f, 54f));
-        float neRoadDist = DistanceToSegment(new Vector2(x, z), new Vector2(21.5f, -15.5f), new Vector2(38f, -54f));
+        float seRoadDist = DistanceToSegment(new Vector2(x, z), J.SeRoadCarveStart, J.SeRoadCarveEnd);
+        float neRoadDist = DistanceToSegment(new Vector2(x, z), J.NeRoadCarveStart, J.NeRoadCarveEnd);
         float roadCarve = Mathf.Min(Smoothstep(2.4f, 6.5f, seRoadDist), Smoothstep(2.2f, 5.5f, neRoadDist));
 
         float ridge = Mathf.Sin(x * 0.14f + 0.8f) * Mathf.Cos(z * 0.13f - 0.5f) * 0.5f + 0.5f;
@@ -300,14 +301,7 @@ public sealed class JiuyuanVillageBuilder
         parent.AddChild(stoneRoot);
         var stoneMat = GetGrainMaterial(J.StoneGrayColor);
 
-        Vector3[] diaochanStones =
-        {
-            new(20.9f, 0.02f, 2.2f),
-            new(21.4f, 0.02f, 0.8f),
-            new(22.1f, 0.02f, -0.5f),
-            new(23.0f, 0.02f, -1.7f)
-        };
-        foreach (var pos in diaochanStones)
+        foreach (var pos in J.DiaochanSteppingStones)
             AddBoxVisual(stoneRoot, pos, new Vector3(1.25f, 0.06f, 0.90f), stoneMat, yaw: 0.15f);
     }
 
@@ -343,8 +337,8 @@ public sealed class JiuyuanVillageBuilder
         var placements = new List<(Transform3D xform, Color col)>(J.GrassTuftCount);
         for (int attempt = 0; attempt < J.GrassTuftCount * 4 && placements.Count < J.GrassTuftCount; attempt++)
         {
-            float wx = (float)(rng.NextDouble() * 2.0 - 1.0) * 56f;
-            float wz = (float)(rng.NextDouble() * 2.0 - 1.0) * 48f;
+            float wx = (float)(rng.NextDouble() * 2.0 - 1.0) * J.GrassScatterHalfX;
+            float wz = (float)(rng.NextDouble() * 2.0 - 1.0) * J.GrassScatterHalfZ;
             var p = new Vector2(wx, wz);
             if (SampleRoadMask(p) > 0.14f || SampleYardMask(p) > 0.12f) continue;
 
@@ -383,10 +377,22 @@ public sealed class JiuyuanVillageBuilder
         var root = new Node3D { Name = "LvBuCompound" };
         StageRoot.AddChild(root);
 
-        // 1. 吕布家两层汉代主屋（混元 3D 高模，1.55x 体量）
+        // 1. 吕布家两层汉代主屋（混元 3D 高模，按比例加大气势；留出前门与后门靠近交互空间）
         var houseNode = PlaceHighPolyModel(root, "LvBuTwoStoryHouse", J.ModelLvBuTwoStoryHouse,
-            J.LvBuHouseCenter, yaw: 0f, scale: Vector3.One);
-        AddStaticBoxColliderNode(houseNode, new Vector3(0f, 3.8f, 0f), new Vector3(10.5f, 7.6f, 7.8f));
+            J.LvBuHouseCenter, yaw: 0f, scale: Vector3.One * J.LvBuHouseScale);
+        AddStaticBoxColliderNode(houseNode, new Vector3(0f, 3.8f * J.LvBuHouseScale, 0f),
+            new Vector3(9.9f, 7.6f, 7.1f) * J.LvBuHouseScale);
+
+        // 1.1 吕布家室外可进出双扇木前门（正南台阶正中）与通往后院的后门（东侧）及石阶
+        var extFrontDoor = PlaceHighPolyModel(root, "LvBuExteriorFrontDoor", I.ModelDoubleDoor,
+            I.ExteriorFrontDoorPos, yaw: I.ExteriorFrontDoorYaw, scale: Vector3.One * I.ExteriorFrontDoorScale);
+        LvBuHouseInteriorBuilder.ApplyInteriorFurnitureMaterial(extFrontDoor);
+        var extBackDoor = PlaceHighPolyModel(root, "LvBuExteriorBackDoor", I.ModelDoubleDoor,
+            I.ExteriorBackDoorPos, yaw: I.ExteriorBackDoorYaw, scale: Vector3.One * I.ExteriorBackDoorScale);
+        LvBuHouseInteriorBuilder.ApplyInteriorFurnitureMaterial(extBackDoor);
+        AddBoxVisual(root, I.ExteriorBackDoorPos + new Vector3(0.72f, -0.34f, 0f), new Vector3(0.95f, 0.28f, 2.25f), GetGrainMaterial(J.StoneGrayColor));
+        AddExteriorDoorWarmLight(root, I.ExteriorFrontDoorPos + new Vector3(0f, 1.15f, 0.55f));
+        AddExteriorDoorWarmLight(root, I.ExteriorBackDoorPos + new Vector3(0.55f, 1.15f, 0f));
 
         // 2. 包裹两层主屋与后院的完整连体院墙（无内部隔断）与高模门楼
         BuildLvBuUnifiedWalls(root);
@@ -501,7 +507,7 @@ public sealed class JiuyuanVillageBuilder
             MaterialOverride = waterMat
         });
 
-        int rockCount = 24;
+        int rockCount = 28;
         var rng = new Random(901);
         for (int i = 0; i < rockCount; i++)
         {
@@ -533,15 +539,15 @@ public sealed class JiuyuanVillageBuilder
             J.GaoShunHouseCenter, yaw: 0.30f, scale: Vector3.One);
         AddStaticBoxColliderNode(house, new Vector3(0f, 2.6f, 0f), new Vector3(8.4f, 5.2f, 6.2f));
 
-        AddModularPalisadeSegment(root, new Vector3(-33.5f, 0f, 0.5f), new Vector3(-33.5f, 0f, 13.8f), heightScale: 0.72f);
-        AddModularPalisadeSegment(root, new Vector3(-33.5f, 0f, 13.8f), new Vector3(-28.0f, 0f, 13.8f), heightScale: 0.72f);
-        AddModularPalisadeSegment(root, new Vector3(-24.2f, 0f, 13.8f), new Vector3(-22.5f, 0f, 13.8f), heightScale: 0.72f);
-        AddModularPalisadeSegment(root, new Vector3(-22.5f, 0f, 13.8f), new Vector3(-22.5f, 0f, 7.5f), heightScale: 0.72f);
+        AddModularPalisadeSegment(root, new Vector3(-43.5f, 0f, -0.5f), new Vector3(-43.5f, 0f, 14.5f), heightScale: 0.72f);
+        AddModularPalisadeSegment(root, new Vector3(-43.5f, 0f, 14.5f), new Vector3(-37.5f, 0f, 14.5f), heightScale: 0.72f);
+        AddModularPalisadeSegment(root, new Vector3(-33.3f, 0f, 14.5f), new Vector3(-30.5f, 0f, 14.5f), heightScale: 0.72f);
+        AddModularPalisadeSegment(root, new Vector3(-30.5f, 0f, 14.5f), new Vector3(-30.5f, 0f, 7.5f), heightScale: 0.72f);
 
         var crateMat = GetGrainMaterial(J.WarmTimberColor);
-        AddSolidBox(root, new Vector3(-24.8f, 0.48f, 8.8f), new Vector3(1.28f, 0.96f, 0.92f), crateMat, yaw: 0.25f);
-        AddSolidBox(root, new Vector3(-23.6f, 0.40f, 8.0f), new Vector3(1.06f, 0.80f, 0.84f), crateMat, yaw: 0.25f);
-        PlaceHighPolyModel(root, "GaoShunHay", J.ModelHaystack, new Vector3(-30.6f, 0f, 11.2f), yaw: 1.2f, scale: Vector3.One * 0.68f);
+        AddSolidBox(root, new Vector3(-33.2f, 0.48f, 9.2f), new Vector3(1.28f, 0.96f, 0.92f), crateMat, yaw: 0.25f);
+        AddSolidBox(root, new Vector3(-32.0f, 0.40f, 8.3f), new Vector3(1.06f, 0.80f, 0.84f), crateMat, yaw: 0.25f);
+        PlaceHighPolyModel(root, "GaoShunHay", J.ModelHaystack, new Vector3(-40.2f, 0f, 11.4f), yaw: 1.2f, scale: Vector3.One * 0.68f);
     }
 
     // 构建吕布家对街东侧的貂蝉家（在正南墙开设宽敞大门楼直通乡道，院内三棵真实古桃树错落点缀）。
@@ -602,8 +608,8 @@ public sealed class JiuyuanVillageBuilder
         var sw = PlaceHighPolyModel(root, "SwThatchedCottage", J.ModelThatchedCottage,
             J.SwCottagePos, yaw: J.SwCottageYaw, scale: Vector3.One);
         AddStaticBoxColliderNode(sw, new Vector3(0f, 2.2f, 0f), new Vector3(6.6f, 4.4f, 5.2f));
-        AddModularPalisadeSegment(root, new Vector3(-14.5f, 0f, 18.0f), new Vector3(-14.5f, 0f, 25.5f), heightScale: 0.66f);
-        AddModularPalisadeSegment(root, new Vector3(-14.5f, 0f, 25.5f), new Vector3(-5.0f, 0f, 25.5f), heightScale: 0.66f);
+        AddModularPalisadeSegment(root, new Vector3(-18.8f, 0f, 21.5f), new Vector3(-18.8f, 0f, 29.5f), heightScale: 0.66f);
+        AddModularPalisadeSegment(root, new Vector3(-18.8f, 0f, 29.5f), new Vector3(-8.8f, 0f, 29.5f), heightScale: 0.66f);
 
         var sh = PlaceHighPolyModel(root, "SouthGreyHut", J.ModelHanSingleTileHouse,
             J.SouthHutPos, yaw: J.SouthHutYaw, scale: Vector3.One * J.SouthHutModelScale);
@@ -614,12 +620,12 @@ public sealed class JiuyuanVillageBuilder
         AddStaticBoxColliderNode(ec, new Vector3(0f, 2.2f, 0f), new Vector3(6.6f, 4.4f, 5.2f));
 
         var northHay = PlaceHighPolyModel(root, "NorthHayMound", J.ModelHaystack,
-            new Vector3(16.2f, 0f, -16.8f), yaw: 2.1f, scale: Vector3.One * 1.05f);
+            J.NorthHayPos, yaw: 2.1f, scale: Vector3.One * 1.05f);
         AddStaticCylinderColliderNode(northHay, 1.3f, 1.9f);
 
         var woodMat = GetGrainMaterial(J.WarmTimberColor);
-        AddSolidBox(root, new Vector3(19.2f, 0.28f, -16.2f), new Vector3(2.2f, 0.36f, 0.52f), woodMat, yaw: 0.3f);
-        AddSolidBox(root, new Vector3(19.6f, 0.28f, -17.0f), new Vector3(1.9f, 0.36f, 0.48f), woodMat, yaw: 0.3f);
+        AddSolidBox(root, J.NorthTimberLogA, new Vector3(2.2f, 0.36f, 0.52f), woodMat, yaw: 0.3f);
+        AddSolidBox(root, J.NorthTimberLogB, new Vector3(1.9f, 0.36f, 0.48f), woodMat, yaw: 0.3f);
     }
 
     // 构建外围模块化原木栅栏与东南哨口（混元 3D 原木哨门、混元 3D 木瞭望架、木拒马与风动边旗）。
@@ -747,19 +753,9 @@ public sealed class JiuyuanVillageBuilder
         }
 
         // 复用混元 3D 边塞岩石
-        Vector4[] boulders =
+        for (int i = 0; i < J.FrontierBoulderSpecs.Length; i++)
         {
-            new(-41.0f, -13.0f, 1.05f, 0.6f),
-            new(-36.5f, 20.5f, 0.92f, 1.9f),
-            new(44.5f, 4.5f, 1.15f, 0.4f),
-            new(39.0f, -16.5f, 0.98f, 2.2f),
-            new(-27.5f, -25.5f, 1.25f, 1.1f),
-            new(9.5f, -26.5f, 1.05f, 2.7f),
-            new(30.5f, 26.5f, 0.88f, 0.8f)
-        };
-        for (int i = 0; i < boulders.Length; i++)
-        {
-            var b = boulders[i];
+            var b = J.FrontierBoulderSpecs[i];
             float y = SampleTerrainHeight(b.X, b.Y);
             PlaceHighPolyModel(foliage, $"FrontierBoulder_{i}", J.ModelFrontierBoulder,
                 new Vector3(b.X, y - 0.12f, b.Y), yaw: b.W, scale: Vector3.One * b.Z);
@@ -870,7 +866,24 @@ public sealed class JiuyuanVillageBuilder
         return holder;
     }
 
+    // 在吕布家室外前门与后门门洞处添加微弱室内透出的暖点光，让门体自然显眼且不破坏地表质感。
+    private static void AddExteriorDoorWarmLight(Node3D parent, Vector3 pos)
+    {
+        parent.AddChild(new OmniLight3D
+        {
+            Position = pos,
+            LightColor = I.DoorGlowColor,
+            LightEnergy = 0.75f,
+            OmniRange = 3.2f,
+            OmniAttenuation = 1.8f,
+            ShadowEnabled = false
+        });
+    }
+
     // 为带有 glTF 顶点色或镂空叶面贴图的高模材质启用顶点色反照率、单株叶色微调与双面 Alpha 裁切，并锁定最高精度 LOD 防止移动时模型跳变。
+    public static void ApplyHighPolyVertexMaterial(Node root, Color? foliageTint = null) => EnableVertexColorAlbedo(root, foliageTint);
+
+    // 内部实现：遍历节点网格表面并覆写高模材质属性与 LOD 锁定。
     private static void EnableVertexColorAlbedo(Node root, Color? foliageTint = null)
     {
         foreach (var node in NodeUtils.Descendants(root))
